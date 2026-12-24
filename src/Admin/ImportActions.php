@@ -177,6 +177,15 @@ final readonly class ImportActions {
 
 		list( $uses, $parts, $supplied, $seen, $alike ) = array_map( self::map( ... ), array( 'use', 'part', 'supplied', 'seen', 'alike' ) );
 
+		// Before anything else, so that no part is created for a form that is out of date.
+		foreach ( $host->source->groups as $group ) {
+			foreach ( $group->options as $option ) {
+				if ( $option->is_visible && self::seen( $option ) !== ( $seen[ $group->field_id ][ $option->index ] ?? null ) ) {
+					return array( 'error', array( __( 'The options have changed while you were reading. Nothing was saved.', 'casoware-custom-choices' ) ) );
+				}
+			}
+		}
+
 		$creates  = self::text( 'create' );
 		$created  = '' === $creates ? new WP_REST_Response() : self::create_part( $creates );
 		$mapping  = array();
@@ -189,8 +198,6 @@ final readonly class ImportActions {
 
 				if ( ! $option->is_visible ) {
 					$decision = $host->decision( $group, $option );
-				} elseif ( self::seen( $option ) !== $at( $seen ) ) {
-					return array( 'error', array( __( 'The options have changed while you were reading. Nothing was saved.', 'casoware-custom-choices' ) ) );
 				} elseif ( "$group->field_id:$option->index" === $creates && 201 !== $created->get_status() ) {
 					$decision   = null;
 					$problems[] = "$option->label: " . ( $created->get_data()['message'] ?? '' );

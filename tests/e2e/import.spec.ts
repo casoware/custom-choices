@@ -272,6 +272,20 @@ test(
 		await bracket
 			.getByLabel( 'SKU', { exact: true } )
 			.fill( 'DEMO-BRACKET' );
+		await dropdownsOf( page, 850, [
+			dropdown( [ [ 'Bracket', '2.75', 1 ] ] ),
+		] );
+		await press(
+			page,
+			'Create a draft and choose it',
+			'have changed while you were reading'
+		);
+
+		// Nothing was created, so the SKU is still free.
+		await bracket.getByText( 'There is no such product yet' ).click();
+		await bracket
+			.getByLabel( 'SKU', { exact: true } )
+			.fill( 'DEMO-BRACKET' );
 		await press(
 			page,
 			'Create a draft and choose it',

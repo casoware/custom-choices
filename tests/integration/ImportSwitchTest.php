@@ -71,10 +71,14 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertTrue( $this->importer->activate( 800 ), 'The approval is still good, because nothing has changed.' );
 		$this->assertSame( array( true ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
 		$this->assertTrue( $this->importer->roll_back( 800 ) );
+
+		$this->assertTrue( $this->importer->activate( 800 ), 'That the definition is paused is no obstacle.' );
+		$this->assertSame( array( true ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
 		$this->assertSame( $row, $this->row() );
 
 		$events = array_column( $this->importer->states( array( 800 ) )[800]->record->history, 'event' );
-		$this->assertSame( array( 'decided', 'approved', 'applied', 'activated', 'rolled_back', 'activated', 'rolled_back' ), $events );
+		$this->assertSame( array( 'decided', 'approved', 'applied', 'activated', 'rolled_back', 'activated', 'rolled_back', 'activated', 'rolled_back' ), $events );
 	}
 
 	public function test_carts_and_orders_from_before_and_after(): void {
