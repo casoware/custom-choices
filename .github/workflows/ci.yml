@@ -44,6 +44,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: node tests/fixtures/verify.cjs
       - run: npm ci
       - run: npm run check
 
