@@ -90,7 +90,11 @@ export async function openStaff(
 	get: < T >( route: string ) => Promise< T >;
 	close: () => Promise< void >;
 } > {
-	const page: Page = await browser.newPage( { baseURL } );
+	// Staff have JavaScript, also when the test switched it off for the shopper.
+	const page: Page = await browser.newPage( {
+		baseURL,
+		javaScriptEnabled: true,
+	} );
 	await logIn( page, 'manager' );
 	const nonce = await (
 		await page.request.get( '/wp-admin/admin-ajax.php?action=rest-nonce' )
@@ -164,5 +168,23 @@ export function comparable( order: StoredOrder ): Record< string, unknown > {
 		line_items: items( copy.line_items ),
 		shipping_lines: items( copy.shipping_lines ),
 		tax_lines: items( copy.tax_lines ),
+	};
+}
+
+/**
+ * A record as a browser without JavaScript leaves it: a script of WooCommerce tells where the visitor came from.
+ *
+ * @param record
+ */
+export function withoutAttribution(
+	record: Record< string, unknown >
+): Record< string, unknown > {
+	return {
+		...record,
+		meta_data: Object.fromEntries(
+			Object.entries( record.meta_data as object ).filter(
+				( [ key ] ) => ! key.startsWith( '_wc_order_attribution_' )
+			)
+		),
 	};
 }

@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import suite from '../fixtures/BUILDER-CASES.json';
-import { comparable, groupOf, openStaff, type StoredOrder } from './record';
+import {
+	comparable,
+	groupOf,
+	openStaff,
+	withoutAttribution,
+	type StoredOrder,
+} from './record';
 import {
 	button,
 	chooseCable,
@@ -355,3 +361,55 @@ for ( const form of FORMS ) {
 		} );
 	}
 }
+
+/*
+ * The same purchase without a script: the page shows the price, then the form buys at it, then the shortcode checkout
+ * takes the order. The Checkout block needs a script, so a block theme uses the shortcode page here too.
+ */
+test.describe( 'without JavaScript', () => {
+	test.use( { javaScriptEnabled: false } );
+
+	test( 'C01 classic form to classic checkout as guest without JavaScript', async ( {
+		page,
+		store,
+		browser,
+		baseURL,
+	} ) => {
+		const entry = vector( 'C01' );
+		await store.useCheckout( 'classic' );
+		await openCable( page, store, 'classic' );
+		// C01 answers every question, so nothing of its record comes from a field that nobody touched.
+		const no = page.locator(
+			'input[type="hidden"][name="cwchoice[toggles][sleeve]"]'
+		);
+		await expect( no ).toHaveCount( 0 );
+		await chooseCable( page );
+		await page.locator( '#pa_finish' ).selectOption( 'black' );
+		await button( page ).click();
+		await expect( total( page ) ).toHaveText(
+			money( entry.expect.preCouponSubtotal )
+		);
+		// The page has every answer again. It took none out, and the second form says both "no" and "yes" for the sleeve.
+		await expect(
+			page.locator( '[data-cwchoice-removed] li' )
+		).toHaveCount( 0 );
+		await expect( no ).toHaveCount( 1 );
+		await expect( page.locator( '#cwchoice-100-sleeve' ) ).toBeChecked();
+		await button( page ).click();
+		await expect(
+			page.getByText( /added to your cart/i ).first()
+		).toBeVisible();
+		await placeOrder( page, 'classic' );
+
+		const staff = await openStaff( browser, baseURL );
+		const orders = await staff.get< StoredOrder[] >( 'orders' );
+		await staff.close();
+		expect( orders ).toHaveLength( 1 );
+		const [ order ] = orders as [ StoredOrder ];
+		expectTheVector( order, entry, 1 );
+		await expectStock( store, entry.expect.demand );
+		expect( comparable( order ) ).toStrictEqual(
+			withoutAttribution( record( 'C01' ) )
+		);
+	} );
+} );
