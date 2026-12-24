@@ -1,30 +1,18 @@
 import type { Page } from '@playwright/test';
-import { button, chooseCable, chooseFinish, FORMS, openCable } from './shopper';
+import {
+	button,
+	chooseCable,
+	chooseFinish,
+	FORMS,
+	groups,
+	openCable,
+	rows,
+} from './shopper';
 import { expect, test } from './store';
-
-interface Group {
-	id: string;
-	version: number;
-	state: string;
-	subtotal: number;
-}
 
 const total = ( page: Page ) => page.locator( '[data-cwchoice-total]' );
 const errors = ( page: Page ) =>
 	page.locator( '[data-cwchoice-messages] .cwchoice-errors' );
-async function groups( page: Page ): Promise< Group[] > {
-	const cart = await page.request.get( '/wp-json/wc/store/v1/cart' );
-	return ( await cart.json() ).extensions[ 'casoware-custom-choices' ].groups;
-}
-
-async function rows( page: Page ): Promise< string[] > {
-	const cart = await page.request.get( '/wp-json/wc/store/v1/cart' );
-	return ( await cart.json() ).items.map(
-		( item: { totals: { line_subtotal: string } } ) =>
-			item.totals.line_subtotal
-	);
-}
-
 for ( const form of FORMS ) {
 	test(
 		`the ${ form } form follows every change and sells what it shows`,

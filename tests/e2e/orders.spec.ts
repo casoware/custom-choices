@@ -3,23 +3,15 @@ import {
 	button,
 	chooseCable,
 	chooseFinish,
-	fillCheckoutBlock,
-	fillClassicCheckout,
+	logIn,
 	openCable,
+	placeOrder,
 } from './shopper';
 import { expect, test, type Store } from './store';
 
 // The cable of C01 from the product page to the screens that show the order, in both themes with their own checkout.
 
 const NAMES = [ 'Cab', 'Len Long', 'Sleeve Blk', 'Label Set', 'Adapter' ];
-
-async function logIn( page: Page, login: string ): Promise< void > {
-	await page.goto( '/wp-login.php' );
-	await page.locator( '#user_login' ).fill( login );
-	await page.locator( '#user_pass' ).fill( login );
-	await page.locator( '#wp-submit' ).click();
-	await page.waitForURL( /(my-account|wp-admin)/ );
-}
 
 async function buyCable( page: Page, store: Store ): Promise< number > {
 	await openCable( page, store, 'classic' );
@@ -33,17 +25,7 @@ async function buyCable( page: Page, store: Store ): Promise< number > {
 		'Added to your cart.'
 	);
 
-	if ( store.theme === 'classic' ) {
-		await page.goto( '/classic-checkout/' );
-		await fillClassicCheckout( page );
-		await page.locator( '#place_order' ).click();
-	} else {
-		await page.goto( '/checkout/' );
-		await fillCheckoutBlock( page );
-		await page.getByRole( 'button', { name: 'Place Order' } ).click();
-	}
-
-	await expect( page ).toHaveURL( /\/order-received\// );
+	await placeOrder( page, store.theme );
 	const [ order ] = await store.orders();
 	return order?.id ?? 0;
 }

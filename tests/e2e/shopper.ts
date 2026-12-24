@@ -41,6 +41,36 @@ export async function chooseFinish(
 	}
 }
 
+export interface Group {
+	id: string;
+	version: number;
+	state: string;
+	subtotal: number;
+}
+
+/**
+ * The configured products in the cart of this shopper.
+ *
+ * @param page
+ */
+export async function groups( page: Page ): Promise< Group[] > {
+	const cart = await page.request.get( '/wp-json/wc/store/v1/cart' );
+	return ( await cart.json() ).extensions[ 'casoware-custom-choices' ].groups;
+}
+
+/**
+ * The amount of every row in the cart of this shopper.
+ *
+ * @param page
+ */
+export async function rows( page: Page ): Promise< string[] > {
+	const cart = await page.request.get( '/wp-json/wc/store/v1/cart' );
+	return ( await cart.json() ).items.map(
+		( item: { totals: { line_subtotal: string } } ) =>
+			item.totals.line_subtotal
+	);
+}
+
 /**
  * The cable of C01: 121.20 with the adapter, 109.00 without it.
  *
@@ -76,6 +106,7 @@ export async function fillCheckoutBlock( page: Page ): Promise< void > {
 		.getByLabel( 'Address', { exact: true } )
 		.fill( '100 Example Street' );
 	await field( 'City' ).fill( 'Springfield' );
+	await field( 'Phone' ).fill( '2175550100' );
 
 	// The block sends the address a moment after the last key, and ignores a click on its button that comes first.
 	const sent = page.waitForResponse( ( response ) =>
@@ -83,4 +114,41 @@ export async function fillCheckoutBlock( page: Page ): Promise< void > {
 	);
 	await field( 'ZIP Code' ).fill( '62701' );
 	await sent;
+}
+
+/**
+ * The users of a test store have their name as password.
+ *
+ * @param page
+ * @param login Such as `customer` or `manager`.
+ */
+export async function logIn( page: Page, login: string ): Promise< void > {
+	await page.goto( '/wp-login.php' );
+	await page.locator( '#user_login' ).fill( login );
+	await page.locator( '#user_pass' ).fill( login );
+	await page.locator( '#wp-submit' ).click();
+	await page.waitForURL( /(my-account|wp-admin)/ );
+}
+
+/**
+ * Fill the checkout with the address of the tests, place the order and wait for its confirmation.
+ *
+ * @param page
+ * @param checkout The shortcode page or the block page.
+ */
+export async function placeOrder(
+	page: Page,
+	checkout: 'classic' | 'block'
+): Promise< void > {
+	if ( checkout === 'classic' ) {
+		await page.goto( '/classic-checkout/' );
+		await fillClassicCheckout( page );
+		await page.locator( '#place_order' ).click();
+	} else {
+		await page.goto( '/checkout/' );
+		await fillCheckoutBlock( page );
+		await page.getByRole( 'button', { name: 'Place Order' } ).click();
+	}
+
+	await expect( page ).toHaveURL( /\/order-received\// );
 }

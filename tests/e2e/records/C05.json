@@ -1,0 +1,579 @@
+{
+	"parent_id": 0,
+	"status": "processing",
+	"currency": "USD",
+	"prices_include_tax": false,
+	"discount_total": "0.00",
+	"discount_tax": "0.00",
+	"shipping_total": "12.00",
+	"shipping_tax": "0.00",
+	"cart_tax": "11.52",
+	"total": "138.72",
+	"total_tax": "11.52",
+	"billing": {
+		"first_name": "Alex",
+		"last_name": "Example",
+		"company": "",
+		"address_1": "100 Example Street",
+		"address_2": "",
+		"city": "Springfield",
+		"state": "IL",
+		"postcode": "62701",
+		"country": "US",
+		"email": "alex@shop.test",
+		"phone": "2175550100"
+	},
+	"shipping": {
+		"first_name": "Alex",
+		"last_name": "Example",
+		"company": "",
+		"address_1": "100 Example Street",
+		"address_2": "",
+		"city": "Springfield",
+		"state": "IL",
+		"postcode": "62701",
+		"country": "US",
+		"phone": "2175550100"
+	},
+	"payment_method": "cod",
+	"payment_method_title": "Cash on delivery",
+	"transaction_id": "",
+	"customer_note": "",
+	"date_completed": null,
+	"date_paid": null,
+	"meta_data": {
+		"is_vat_exempt": "no",
+		"_cwchoice_snapshot_<group>": {
+			"adjustments": [
+				{
+					"amount": -400,
+					"id": "hostDeal",
+					"path": "host",
+					"source": "offer"
+				}
+			],
+			"answers": [
+				{
+					"codes": [],
+					"instructions": [],
+					"label": "Length",
+					"labels": [
+						"Long"
+					],
+					"node": "length",
+					"outcome": "bindings",
+					"path": "length",
+					"private": false,
+					"type": "select",
+					"value": "long"
+				},
+				{
+					"codes": [],
+					"instructions": [],
+					"label": "Sleeve",
+					"labels": [],
+					"node": "sleeve",
+					"outcome": "value",
+					"path": "sleeve",
+					"private": false,
+					"type": "toggle",
+					"value": false
+				},
+				{
+					"codes": [],
+					"instructions": [],
+					"label": "Label text",
+					"labels": [],
+					"node": "label",
+					"outcome": "value",
+					"path": "label",
+					"private": false,
+					"type": "text",
+					"value": "BENCH"
+				}
+			],
+			"contentHashes": {
+				"cable@7": "5d5456b9f0fb0e3baf58f630251be72ca81278d32feb8fdcae4536e1520b3c01"
+			},
+			"currency": "USD",
+			"decimals": 2,
+			"engine": 1,
+			"group": "<group>",
+			"groupRevision": 2,
+			"lines": [
+				{
+					"amount": 7600,
+					"backordered": false,
+					"catalogAmount": 8000,
+					"charges": {
+						"hostDeal": -400,
+						"merchandise": 8000
+					},
+					"fulfillment": null,
+					"independent": false,
+					"item": {
+						"discount": 0,
+						"subtotal": 7600,
+						"subtotalTax": 760,
+						"taxes": {
+							"1": {
+								"subtotal": 760,
+								"total": 760
+							}
+						},
+						"total": 7600,
+						"totalTax": 760
+					},
+					"label": "",
+					"name": "Cab - Black",
+					"node": "",
+					"onSale": true,
+					"parent": "",
+					"path": "host",
+					"perHost": true,
+					"priceMode": "catalog",
+					"product": {
+						"attributes": {
+							"pa_finish": "black"
+						},
+						"effectiveSku": "CAB-BLK",
+						"familySku": "CAB",
+						"ownSku": "CAB-BLK",
+						"productId": 100,
+						"quantityMode": "parent",
+						"skuSource": "own",
+						"stockOwnerId": 100,
+						"variationId": 101
+					},
+					"removable": false,
+					"role": "host",
+					"units": 2
+				},
+				{
+					"amount": 1800,
+					"backordered": false,
+					"catalogAmount": 1800,
+					"charges": {
+						"merchandise": 1800
+					},
+					"fulfillment": "virtual",
+					"independent": false,
+					"item": {
+						"discount": 0,
+						"subtotal": 1800,
+						"subtotalTax": 180,
+						"taxes": {
+							"1": {
+								"subtotal": 180,
+								"total": 180
+							}
+						},
+						"total": 1800,
+						"totalTax": 180
+					},
+					"label": "Length",
+					"name": "Len Long",
+					"node": "length",
+					"onSale": false,
+					"parent": "host",
+					"path": "length",
+					"perHost": true,
+					"priceMode": "catalog",
+					"product": {
+						"attributes": {},
+						"effectiveSku": "LEN-LONG",
+						"familySku": "",
+						"ownSku": "LEN-LONG",
+						"productId": 600,
+						"quantityMode": "untracked",
+						"skuSource": "own",
+						"stockOwnerId": null,
+						"variationId": null
+					},
+					"removable": false,
+					"role": "length",
+					"units": 2
+				},
+				{
+					"amount": 500,
+					"backordered": false,
+					"catalogAmount": 500,
+					"charges": {
+						"merchandise": 500
+					},
+					"fulfillment": "virtual",
+					"independent": false,
+					"item": {
+						"discount": 0,
+						"subtotal": 500,
+						"subtotalTax": 50,
+						"taxes": {
+							"1": {
+								"subtotal": 50,
+								"total": 50
+							}
+						},
+						"total": 500,
+						"totalTax": 50
+					},
+					"label": "Label text",
+					"name": "Label Set",
+					"node": "label",
+					"onSale": false,
+					"parent": "host",
+					"path": "setup",
+					"perHost": false,
+					"priceMode": "catalog",
+					"product": {
+						"attributes": {},
+						"effectiveSku": "LABEL-SET",
+						"familySku": "",
+						"ownSku": "LABEL-SET",
+						"productId": 602,
+						"quantityMode": "untracked",
+						"skuSource": "own",
+						"stockOwnerId": null,
+						"variationId": null
+					},
+					"removable": false,
+					"role": "setup",
+					"units": 1
+				},
+				{
+					"amount": 1620,
+					"backordered": false,
+					"catalogAmount": 1800,
+					"charges": {
+						"merchandise": 1620
+					},
+					"fulfillment": "loose",
+					"independent": false,
+					"item": {
+						"discount": 0,
+						"subtotal": 1620,
+						"subtotalTax": 162,
+						"taxes": {
+							"1": {
+								"subtotal": 162,
+								"total": 162
+							}
+						},
+						"total": 1620,
+						"totalTax": 162
+					},
+					"label": "Add an adapter",
+					"name": "Adapter",
+					"node": "offer",
+					"onSale": true,
+					"parent": "host",
+					"path": "offer",
+					"perHost": false,
+					"priceMode": "percentPayable",
+					"product": {
+						"attributes": {},
+						"effectiveSku": "ADAPTER",
+						"familySku": "",
+						"ownSku": "ADAPTER",
+						"productId": 300,
+						"quantityMode": "own",
+						"skuSource": "own",
+						"stockOwnerId": 300,
+						"variationId": null
+					},
+					"removable": true,
+					"role": "offer",
+					"units": 1
+				}
+			],
+			"locale": "en_US",
+			"packages": [
+				{
+					"containers": 2,
+					"contents": {
+						"host": 2
+					},
+					"grams": 0,
+					"id": "assembly",
+					"value": 7600
+				},
+				{
+					"containers": 1,
+					"contents": {
+						"offer": 1
+					},
+					"grams": 200,
+					"id": "separate",
+					"value": 1620
+				}
+			],
+			"planFingerprint": "df0a20228879a15aad7200a2fb506296a657e2b59440816fb97ce723f5e3a587",
+			"priceList": "",
+			"quoteFingerprint": "0d99770e7608aa410ce64e378263ab8ee9fe646da86b179f3d2f52aa1547a4f0",
+			"schema": 1,
+			"selection": {
+				"answers": {
+					"label": "BENCH",
+					"length": "long",
+					"sleeve": false
+				},
+				"attributes": {
+					"pa_finish": "black"
+				},
+				"choices": [
+					{
+						"path": "offer",
+						"productId": 300,
+						"units": 1
+					}
+				],
+				"definitionRevision": "cable@7",
+				"hostId": 100,
+				"quantity": 2,
+				"variationId": 101
+			},
+			"subtotal": 11520,
+			"taxIncluded": false,
+			"taxRemoved": false
+		},
+		"_wc_order_attribution_source_type": "typein",
+		"_wc_order_attribution_utm_source": "(direct)",
+		"_wc_order_attribution_session_count": "1",
+		"_wc_order_attribution_device_type": "Desktop"
+	},
+	"line_items": [
+		{
+			"name": "Cab - Black",
+			"product_id": 100,
+			"variation_id": 101,
+			"quantity": 2,
+			"tax_class": "",
+			"subtotal": "76.00",
+			"subtotal_tax": "7.60",
+			"total": "76.00",
+			"total_tax": "7.60",
+			"taxes": [
+				{
+					"id": 1,
+					"total": "7.60",
+					"subtotal": "7.60"
+				}
+			],
+			"meta_data": [
+				{
+					"key": "pa_finish",
+					"value": "black",
+					"display_key": "Finish",
+					"display_value": "Black"
+				},
+				{
+					"key": "_cwchoice_group",
+					"value": {
+						"group": "<group>",
+						"path": "host",
+						"role": "host",
+						"revision": 2
+					},
+					"display_key": "_cwchoice_group",
+					"display_value": {
+						"group": "<group>",
+						"path": "host",
+						"role": "host",
+						"revision": 2
+					}
+				},
+				{
+					"key": "_reduced_stock",
+					"value": "2",
+					"display_key": "_reduced_stock",
+					"display_value": "2"
+				}
+			],
+			"sku": "CAB-BLK",
+			"global_unique_id": "",
+			"price": 38,
+			"image": {
+				"id": 0,
+				"src": ""
+			},
+			"parent_name": "Cab"
+		},
+		{
+			"name": "Len Long",
+			"product_id": 600,
+			"variation_id": 0,
+			"quantity": 2,
+			"tax_class": "",
+			"subtotal": "18.00",
+			"subtotal_tax": "1.80",
+			"total": "18.00",
+			"total_tax": "1.80",
+			"taxes": [
+				{
+					"id": 1,
+					"total": "1.80",
+					"subtotal": "1.80"
+				}
+			],
+			"meta_data": [
+				{
+					"key": "_cwchoice_group",
+					"value": {
+						"group": "<group>",
+						"path": "length",
+						"role": "length",
+						"revision": 2
+					},
+					"display_key": "_cwchoice_group",
+					"display_value": {
+						"group": "<group>",
+						"path": "length",
+						"role": "length",
+						"revision": 2
+					}
+				}
+			],
+			"sku": "LEN-LONG",
+			"global_unique_id": "",
+			"price": 9,
+			"image": {
+				"id": "",
+				"src": ""
+			},
+			"parent_name": null
+		},
+		{
+			"name": "Label Set",
+			"product_id": 602,
+			"variation_id": 0,
+			"quantity": 1,
+			"tax_class": "",
+			"subtotal": "5.00",
+			"subtotal_tax": "0.50",
+			"total": "5.00",
+			"total_tax": "0.50",
+			"taxes": [
+				{
+					"id": 1,
+					"total": "0.50",
+					"subtotal": "0.50"
+				}
+			],
+			"meta_data": [
+				{
+					"key": "_cwchoice_group",
+					"value": {
+						"group": "<group>",
+						"path": "setup",
+						"role": "setup",
+						"revision": 2
+					},
+					"display_key": "_cwchoice_group",
+					"display_value": {
+						"group": "<group>",
+						"path": "setup",
+						"role": "setup",
+						"revision": 2
+					}
+				}
+			],
+			"sku": "LABEL-SET",
+			"global_unique_id": "",
+			"price": 5,
+			"image": {
+				"id": "",
+				"src": ""
+			},
+			"parent_name": null
+		},
+		{
+			"name": "Adapter",
+			"product_id": 300,
+			"variation_id": 0,
+			"quantity": 1,
+			"tax_class": "",
+			"subtotal": "16.20",
+			"subtotal_tax": "1.62",
+			"total": "16.20",
+			"total_tax": "1.62",
+			"taxes": [
+				{
+					"id": 1,
+					"total": "1.62",
+					"subtotal": "1.62"
+				}
+			],
+			"meta_data": [
+				{
+					"key": "_cwchoice_group",
+					"value": {
+						"group": "<group>",
+						"path": "offer",
+						"role": "offer",
+						"revision": 2
+					},
+					"display_key": "_cwchoice_group",
+					"display_value": {
+						"group": "<group>",
+						"path": "offer",
+						"role": "offer",
+						"revision": 2
+					}
+				},
+				{
+					"key": "_reduced_stock",
+					"value": "1",
+					"display_key": "_reduced_stock",
+					"display_value": "1"
+				}
+			],
+			"sku": "ADAPTER",
+			"global_unique_id": "",
+			"price": 16.2,
+			"image": {
+				"id": "",
+				"src": ""
+			},
+			"parent_name": null
+		}
+	],
+	"tax_lines": [
+		{
+			"rate_code": "US-IL-TAX-1",
+			"rate_id": 1,
+			"label": "Tax",
+			"compound": false,
+			"tax_total": "11.52",
+			"shipping_tax_total": "0.00",
+			"rate_percent": 10,
+			"meta_data": []
+		}
+	],
+	"shipping_lines": [
+		{
+			"method_title": "Flat rate",
+			"method_id": "flat_rate",
+			"instance_id": "1",
+			"total": "12.00",
+			"total_tax": "0.00",
+			"taxes": [],
+			"tax_status": "taxable",
+			"meta_data": [
+				{
+					"key": "Items",
+					"value": "Cab - Black &times; 2, Adapter &times; 1",
+					"display_key": "Items",
+					"display_value": "Cab - Black &times; 2, Adapter &times; 1"
+				}
+			]
+		}
+	],
+	"fee_lines": [],
+	"coupon_lines": [],
+	"refunds": [],
+	"is_editable": false,
+	"needs_payment": false,
+	"needs_processing": true,
+	"date_completed_gmt": null,
+	"date_paid_gmt": null,
+	"currency_symbol": "$"
+}

@@ -35,6 +35,7 @@ Do not weaken a check to make it pass. Add a test when a rule about money, stock
 `bin/test-env` starts a complete WooCommerce store in containers. It takes less than a minute once the images are on your machine, publishes no port and cannot reach the network. Leave about 6 GB of memory free for each store.
 
 ```bash
+npm ci && npm run build
 bin/test-env up                  # current WordPress and WooCommerce, PHP 8.3, classic theme, HPOS
 bin/composer integration
 bin/composer http
