@@ -1,6 +1,6 @@
 {
   "about": "Every vector with the milestone that completes it and the tests that run it, written as path::method for PHPUnit and as the path of the file for Playwright. A finished milestone leaves no vector without a test.",
-  "finished": ["M1"],
+  "finished": ["M1", "M2"],
   "vectors": {
     "C01": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts"]},
     "C02": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts", "tests/e2e/groups.spec.ts"]},
@@ -17,12 +17,12 @@
     "C13": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C14": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C15": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
-    "C16": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
+    "C16": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/http/CartVectorsTest.php::test_c16_a_duplicate_submission_replays_the_result"]},
     "C17": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C18": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C19": {"milestone": "M2", "tests": ["tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C20": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
-    "C21": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
+    "C21": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/http/CartVectorsTest.php::test_c21_a_replaced_group_does_not_count_its_old_units"]},
     "C22": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C23": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
     "C24": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
