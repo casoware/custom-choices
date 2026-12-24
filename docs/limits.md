@@ -55,7 +55,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - The checks of the shortcode pages and of the blocks are the same. Extensions that replace the cart page with one of their own show the texts, which are ordinary item data, and may show controls that the shop then refuses.
 - The Store API answers a checkout that a product keeps closed with the status 409, as WooCommerce does for every cart with an error. The reason is in the errors of the cart.
 - A configured product is added, changed and removed as a whole. When something fails, the cart is put back as it was. What another extension did in the meantime outside the cart, for example a message that it sent when an item was added, cannot be undone.
-- Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The log names the product group.
+- Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The shopper is asked to contact the shop. The log below WooCommerce > Status has one entry with the product, the amount that was expected and the one that was found.
 - A price that goes down is applied with a notice. A price that goes up, or a choice that is no longer available, closes the checkout until the shopper agrees or changes the product.
 - WooCommerce does not protect a cart that two browser tabs change with its own controls at the same moment: the last one wins. The configured products in it are complete either way.
 

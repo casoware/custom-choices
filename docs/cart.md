@@ -42,6 +42,29 @@ A configured product that waits in a cart is checked again with every page.
 
 All of this works without JavaScript in the shortcode pages.
 
+## Taxes
+
+Every row is a product with its own tax class, and WooCommerce calculates its tax like that of any other product: with prices entered with or without tax, several rates, another address in the checkout, or a customer who pays none.
+
+- A part that costs extra is taxed at the rate of its own class. The cart and the order show each rate.
+- A part that is included costs nothing in its own row. Its share of the price is taxed with the main product. Ask your tax adviser when the two have different rates, or give the part a price.
+
+## Coupons
+
+A coupon works on rows, not on the configured product as a whole. It never changes what a choice costs, only what is taken off at the end.
+
+| Coupon | Takes off |
+|---|---|
+| Percentage | The percentage of every row it applies to, the parts included |
+| Fixed amount for the cart | The amount once, spread over all rows |
+| Fixed amount for a product | The amount for every unit of every row it applies to: 2.00 is taken off the cable and again off its adapter |
+| Only for certain products or categories | Something only off the rows with these products. Name the main product and its parts to cover all of it. |
+| Not for products on sale | Nothing off rows whose product is on sale in the shop. A part that is only cheaper here through an offer counts as not on sale. |
+| Fixed amount for the cart, but not for products on sale or excluded ones | Nothing at all once such a product is in the cart: WooCommerce then refuses the coupon |
+| For a limited number of items | Something off that many units, and every part counts as units of its own |
+
+The editor says under "Taxes and coupons to know about" when a tax class or one of your coupons does something like that with the definition, and says it again before publishing. You can publish all the same. It looks at up to 25 main products and the 100 newest coupons, and names coupons only to people who may edit them.
+
 ## Checkout and stock
 
 The order has one item for every row of the cart, and WooCommerce holds and takes their stock as for any other product.
