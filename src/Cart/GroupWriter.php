@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Cart;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Quote\CartRows;
 use Casoware\CustomChoices\Quote\Offer;
+use Casoware\CustomChoices\Quote\Rejection;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -55,7 +56,8 @@ final class GroupWriter {
 			$cart->calculate_totals();
 
 			if ( ! $this->prices->is_verified( $group_id ) ) {
-				throw new RuntimeException( 'The rows do not add up to the plan.' );
+				// RowPrices has logged which rows, and what they should be.
+				throw Rejection::because( 'commit_failed' );
 			}
 
 			$complete();

@@ -136,7 +136,7 @@ final class Assessor {
 
 		foreach ( $this->found as $id => $assessment ) {
 			if ( GroupState::Ok === $assessment->state && ! $this->prices->is_verified( (string) $id ) ) {
-				$this->found[ $id ] = new Assessment( GroupState::Blocked, Rejection::because( 'quote_changed', '', $assessment->offer ), $assessment->offer );
+				$this->found[ $id ] = new Assessment( GroupState::Blocked, Rejection::because( 'quote_changed', '', $assessment->offer ), $assessment->offer, is_off: true );
 			}
 		}
 	}
