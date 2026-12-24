@@ -88,6 +88,7 @@ final class LibraryPage {
 			'nonce'      => wp_create_nonce( 'wp_rest' ),
 			'adminUrl'   => admin_url(),
 			'pageUrl'    => admin_url( 'admin.php?page=' . self::SLUG ),
+			'importUrl'  => ImportPage::url(),
 			'decimals'   => wc_get_price_decimals(),
 			'currency'   => array(
 				'symbol'            => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),

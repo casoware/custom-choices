@@ -1,0 +1,251 @@
+// The import of dropdowns, below Custom Choices.
+
+$line: #dcdcde;
+$quiet: #50575e;
+
+.cwchoice-import {
+	max-width: 1100px;
+
+	h2 {
+		margin: 24px 0 8px;
+		font-size: 16px;
+	}
+
+	h3 {
+		margin: 0 0 8px;
+		font-size: 14px;
+	}
+
+	p {
+		max-width: 75ch;
+	}
+
+	[hidden] {
+		display: none;
+	}
+
+	.cwchoice-lead {
+		margin: 4px 0 12px;
+	}
+
+	summary {
+		width: fit-content;
+		color: #2271b1;
+		cursor: pointer;
+	}
+}
+
+.cwchoice-import .cwchoice-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+	gap: 16px;
+
+	> section {
+		padding: 12px 16px;
+		border: 1px solid $line;
+		background: #fff;
+	}
+
+	h2 {
+		margin-block-start: 0;
+	}
+
+	fieldset label {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-block: 6px;
+	}
+
+	legend {
+		padding: 0;
+	}
+
+	input[type="file"] {
+		max-width: 100%;
+		margin-block: 6px;
+	}
+}
+
+.cwchoice-import .cwchoice-buttons,
+.cwchoice-import .cwchoice-facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	max-width: none;
+}
+
+.cwchoice-import .cwchoice-quiet {
+	color: $quiet;
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.cwchoice-import .cwchoice-table {
+
+	th .cwchoice-quiet {
+		display: block;
+	}
+
+	td,
+	th {
+		overflow-wrap: break-word;
+	}
+
+	.cwchoice-check {
+		width: 28px;
+		padding-inline: 8px;
+	}
+
+	.is-different td {
+		font-weight: 600;
+	}
+}
+
+.cwchoice-import .cwchoice-badge {
+	display: inline-block;
+	padding: 1px 7px;
+	border-radius: 2px;
+	background: #e2e4e7;
+	color: #2c3338;
+	font-size: 12px;
+	white-space: nowrap;
+
+	&.is-good {
+		background: #dff0e3;
+		color: #00450c;
+	}
+
+	&.is-open {
+		background: #f5e6ab;
+		color: #4a3500;
+	}
+
+	&.is-bad {
+		background: #facfd2;
+		color: #691c1c;
+	}
+}
+
+.cwchoice-import .cwchoice-problems {
+	margin: 8px 0;
+
+	li {
+		max-width: 75ch;
+		margin: 4px 0;
+		padding: 2px 0 2px 10px;
+		border-inline-start: 3px solid #dba617;
+
+		&.is-blocking {
+			border-color: #d63638;
+		}
+	}
+}
+
+.cwchoice-import .cwchoice-group {
+	margin-block-end: 12px;
+	padding: 12px 16px;
+	border: 1px solid $line;
+	background: #fff;
+}
+
+.cwchoice-import .cwchoice-option {
+	min-width: 0;
+	margin: 0;
+	padding: 10px 0;
+	border-block-start: 1px solid $line;
+
+	// The line belongs to the group of fields and not to its name.
+	legend {
+		float: inline-start;
+		width: 100%;
+		margin-block-end: 6px;
+		padding: 0;
+		font-weight: 600;
+
+		+ * {
+			clear: both;
+		}
+	}
+
+	.cwchoice-price {
+		color: $quiet;
+		font-weight: 400;
+	}
+
+	p {
+		margin: 6px 0;
+	}
+
+	details {
+		margin-block: 6px;
+	}
+}
+
+.cwchoice-import .cwchoice-fields {
+	display: flex;
+	clear: both;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+
+	label {
+		flex: 0 1 240px;
+		font-size: 12px;
+	}
+
+	input,
+	select {
+		display: block;
+		width: 100%;
+		max-width: none;
+		margin: 2px 0 0;
+	}
+}
+
+.cwchoice-import .cwchoice-candidates {
+	margin: 0 0 6px;
+}
+
+.cwchoice-import .cwchoice-history {
+	margin: 0;
+}
+
+@media screen and (max-width: 782px) {
+
+	.cwchoice-import .cwchoice-fields label {
+		flex-basis: 100%;
+		font-size: 14px;
+	}
+
+	// Every row becomes a card, and each cell says what it is.
+	.cwchoice-import .cwchoice-table {
+
+		thead {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+
+		tr {
+			display: block;
+			padding: 8px 0;
+		}
+
+		tbody th,
+		tbody td {
+			display: block;
+			width: auto;
+			padding: 4px 10px;
+		}
+
+		.cwchoice-check:empty {
+			display: none;
+		}
+
+		td[data-label]::before {
+			content: attr(data-label) ": ";
+			color: $quiet;
+			font-weight: 400;
+		}
+	}
+}

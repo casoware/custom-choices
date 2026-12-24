@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
+use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Admin\ProductModes;
 use Casoware\CustomChoices\Admin\ProductNotices;
@@ -177,7 +178,11 @@ final class Plugin {
 		( new ProductModes() )->register();
 		$watch->register();
 		( new ProductNotices( $watch, $search ) )->register();
-		( new Importer( $database, $definitions, $publisher, $leases ) )->register();
+
+		$importer = new Importer( $database, $definitions, $publisher, $leases );
+
+		$importer->register();
+		( new ImportPage( $importer ) )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */

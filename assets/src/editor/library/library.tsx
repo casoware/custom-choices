@@ -123,6 +123,11 @@ export function Library() {
 								) }
 					</a>
 				) ) }
+			{ ! isEmpty && (
+				<a className="page-title-action" href={ settings.importUrl }>
+					{ __( 'Import dropdowns', 'casoware-custom-choices' ) }
+				</a>
+			) }
 			<hr className="wp-header-end" />
 			{ said && (
 				<Notice
@@ -254,6 +259,14 @@ const Empty = () => (
 				</span>
 			</a>
 		</div>
+		<p>
+			<a href={ settings.importUrl }>
+				{ __(
+					'Import dropdowns that products have from another plugin',
+					'casoware-custom-choices'
+				) }
+			</a>
+		</p>
 	</div>
 );
 

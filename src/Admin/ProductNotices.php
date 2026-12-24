@@ -6,7 +6,6 @@ namespace Casoware\CustomChoices\Admin;
 
 use Casoware\CustomChoices\Catalog\BrokenDefinition;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
-use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Quote\TargetText;
 use stdClass;
@@ -105,7 +104,7 @@ final readonly class ProductNotices {
 			$link   = (string) get_edit_post_link( $edited );
 			$name   = $names[ $id ] ?? TargetText::missing( $id );
 
-			echo '<li>', '' === $link ? esc_html( $name ) : sprintf( '<a href="%s">%s</a>', esc_url( $link ), esc_html( $name ) ), ': ', esc_html( self::reason( $problem ) ), '</li>';
+			echo '<li>', '' === $link ? esc_html( $name ) : sprintf( '<a href="%s">%s</a>', esc_url( $link ), esc_html( $name ) ), ': ', esc_html( self::reason( $problem->issue->error ) ), '</li>';
 		}
 
 		$more = count( $definition->problems ) - self::MOST_PROBLEMS;
@@ -118,8 +117,9 @@ final readonly class ProductNotices {
 		echo '</ul>';
 	}
 
-	private static function reason( ProductProblem $problem ): string {
-		return match ( $problem->issue->error ) {
+	/** Why a product does not fit, in the words that come after its name. */
+	public static function reason( IssueCode $problem ): string {
+		return match ( $problem ) {
 			IssueCode::NotAComponent       => __( 'it is not approved as a part. Change its sales channels.', 'casoware-custom-choices' ),
 			IssueCode::ComponentOnlyDetach => __( 'it is offered as an item of its own, and is not sold on its own.', 'casoware-custom-choices' ),
 			IssueCode::MissingPrice        => __( 'it has no price.', 'casoware-custom-choices' ),

@@ -11,6 +11,7 @@ module.exports = {
 		'cart-classic': './assets/src/cart-classic/index.ts',
 		'block/index': './assets/src/block/index.ts',
 		'product-panel': './assets/src/product-panel/index.ts',
+		import: './assets/src/import/index.ts',
 	},
 	output: {
 		...defaultConfig.output,

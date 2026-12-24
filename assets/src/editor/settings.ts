@@ -7,6 +7,8 @@ interface Settings {
 	nonce: string;
 	adminUrl: string;
 	pageUrl: string;
+	/** The screen that imports old dropdowns. */
+	importUrl: string;
 	decimals: number;
 	currency: {
 		symbol: string;
