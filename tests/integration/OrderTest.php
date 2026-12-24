@@ -130,7 +130,7 @@ final class OrderTest extends StoreTestCase {
 
 		$draft = wc_get_orders( array( 'status' => 'checkout-draft' ) )[0];
 		$old   = array_keys( $draft->get_items() );
-		$this->assertSame( array( $cable, $lamp ), $this->recorded( $draft ) );
+		$this->assert_recorded( array( $cable, $lamp ), $draft );
 
 		$this->change_both( $cable, $lamp );
 		$order = $this->place( 'Store API' );
@@ -152,7 +152,7 @@ final class OrderTest extends StoreTestCase {
 		$first = $this->placed_orders()[0];
 
 		$this->assertNotSame( $first->get_id(), $order->get_id() );
-		$this->assertSame( array( $cable, $lamp ), $this->recorded( $first ) );
+		$this->assert_recorded( array( $cable, $lamp ), $first );
 		$this->assertSame( 2, $this->snapshot( $first, $cable )->data['selection']['quantity'] );
 		$this->assert_only_the_changed_cable( $order, $cable );
 	}
@@ -180,7 +180,7 @@ final class OrderTest extends StoreTestCase {
 		$this->next_request();
 		$order = $this->place( $channel );
 
-		$this->assertSame( array(), $this->recorded( $order ) );
+		$this->assert_recorded( array(), $order );
 		$this->assertSame( '', current( $order->get_items() )->get_meta( '_cwchoice_group' ) );
 	}
 
@@ -487,7 +487,7 @@ final class OrderTest extends StoreTestCase {
 	}
 
 	private function assert_only_the_changed_cable( WC_Order $order, string $cable ): void {
-		$this->assertSame( array( $cable ), $this->recorded( $order ), 'The snapshot of a removed group goes' );
+		$this->assert_recorded( array( $cable ), $order, 'The snapshot of a removed group goes' );
 
 		$snapshot = $this->snapshot( $order, $cable );
 		$items    = ( new SnapshotRepository() )->items( $order )[ $cable ];
@@ -504,12 +504,18 @@ final class OrderTest extends StoreTestCase {
 	}
 
 	/**
-	 * @return list<string> Groups with a snapshot in the order.
+	 * The order has one snapshot for each of these groups and no other. WooCommerce promises no order for the
+	 * metadata of an order, so neither does this.
+	 *
+	 * @param list<string> $groups
 	 */
-	private function recorded( WC_Order $order ): array {
-		$keys = array_filter( array_column( array_map( static fn( object $meta ): array => $meta->get_data(), $order->get_meta_data() ), 'key' ), static fn( string $key ): bool => str_starts_with( $key, '_cwchoice_snapshot_' ) );
+	private function assert_recorded( array $groups, WC_Order $order, string $message = '' ): void {
+		$keys     = array_filter( array_column( array_map( static fn( object $meta ): array => $meta->get_data(), $order->get_meta_data() ), 'key' ), static fn( string $key ): bool => str_starts_with( $key, '_cwchoice_snapshot_' ) );
+		$recorded = array_map( static fn( string $key ): string => substr( $key, strlen( '_cwchoice_snapshot_' ) ), $keys );
 
-		return array_values( array_map( static fn( string $key ): string => substr( $key, strlen( '_cwchoice_snapshot_' ) ), $keys ) );
+		sort( $groups );
+		sort( $recorded );
+		$this->assertSame( $groups, $recorded, $message );
 	}
 
 	/**
