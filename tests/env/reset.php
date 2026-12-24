@@ -36,6 +36,9 @@ declare( strict_types=1 );
 
 	$database->close();
 
+	// WordPress works without exceptions, and this setting holds for the whole process.
+	mysqli_report( MYSQLI_REPORT_OFF );
+
 	if ( '' !== (string) getenv( 'CWCHOICE_CACHE' ) ) {
 		$redis = stream_socket_client( 'tcp://redis:6379', $code, $message, 5 );
 

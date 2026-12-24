@@ -18,7 +18,7 @@ foreach ( ClassLoader::getRegisteredLoaders() as $cwchoice_loader ) {
 
 $_SERVER['HTTP_HOST']       = 'shop.test';
 $_SERVER['SERVER_NAME']     = 'shop.test';
-$_SERVER['REQUEST_URI']     = '/';
+$_SERVER['REQUEST_URI']   ??= '/';
 $_SERVER['REQUEST_METHOD']  = 'GET';
 $_SERVER['REMOTE_ADDR']     = '192.0.2.1';
 $_SERVER['HTTP_USER_AGENT'] = 'PHPUnit';

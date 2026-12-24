@@ -1,0 +1,196 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Tests\Http;
+
+use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Leases;
+use Casoware\CustomChoices\Storage\Migrator;
+use Casoware\CustomChoices\Storage\Refused;
+use Casoware\CustomChoices\Storage\Schema;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+
+/** What a Worker can do. Each method runs in a process of its own. */
+final class Tasks {
+	private const PLUGIN = 'casoware-custom-choices/casoware-custom-choices.php';
+
+	/** Publish a draft: the new revision, or the reason of the refusal. */
+	public static function publish( string $key, int $lock_version, ?int $expected_revision ): int|string {
+		try {
+			return (int) DefinitionStore::open()->publish( $key, $lock_version, $expected_revision )->published_revision;
+		} catch ( Refused $refused ) {
+			return $refused->error->value;
+		}
+	}
+
+	/** Read a number from a file, wait, and write the next one. Only a lease keeps two processes from reading the same. */
+	public static function count( string $file, int $rounds ): string {
+		$leases = new Leases();
+
+		try {
+			for ( $round = 0; $round < $rounds; $round++ ) {
+				$leases->hold(
+					'counter',
+					10,
+					20,
+					static function () use ( $file ): void {
+						$number = (int) file_get_contents( $file );
+						usleep( 5000 );
+						file_put_contents( $file, (string) ( $number + 1 ) );
+					}
+				);
+			}
+		} catch ( Refused $refused ) {
+			return $refused->error->value;
+		}
+
+		return 'done';
+	}
+
+	/** Try to take one lease once: whether it worked. The lease is not released. */
+	public static function take( string $name, int $seconds, int $wait ): bool {
+		return null !== ( new Leases() )->acquire( $name, $seconds, $wait );
+	}
+
+	/** Take a lease and die. */
+	public static function take_and_die( string $name, int $seconds ): void {
+		( new Leases() )->acquire( $name, $seconds );
+		self::die();
+	}
+
+	/**
+	 * Put the site back to an older version, start the migration, and die when a statement contains this text.
+	 *
+	 * @param list<string> $missing Tables that the older version did not have.
+	 */
+	public static function migrate_and_die( int $version, array $missing, string $text ): void {
+		foreach ( $missing as $table ) {
+			$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'DROP TABLE %i', Database::table( $table ) ) );
+		}
+
+		update_option( Migrator::OPTION, (string) $version );
+		add_filter(
+			'query',
+			static function ( string $query ) use ( $text ): string {
+				if ( str_contains( $query, $text ) ) {
+					self::die();
+				}
+
+				return $query;
+			}
+		);
+		( new Migrator( DefinitionStore::database(), new Leases() ) )->migrate();
+	}
+
+	/**
+	 * Delete the plugin as WordPress does, except for its files.
+	 *
+	 * @return array<string, mixed> See state().
+	 */
+	public static function uninstall( bool $network_wide = false ): array {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		deactivate_plugins( self::PLUGIN, false, $network_wide );
+		$cleanup = as_has_scheduled_action( 'cwchoice_cleanup' );
+		uninstall_plugin( self::PLUGIN );
+
+		return array( 'cleanup' => $cleanup ) + self::state();
+	}
+
+	/**
+	 * What the plugin has on the current site.
+	 *
+	 * @return array{tables: list<string>, version: mixed, settings: mixed, capabilities: list<string>}
+	 */
+	public static function state(): array {
+		$capable = array();
+
+		foreach ( wp_roles()->role_objects as $name => $role ) {
+			if ( $role->has_cap( 'cwchoice_manage' ) || $role->has_cap( 'cwchoice_fulfill' ) ) {
+				$capable[] = $name;
+			}
+		}
+
+		return array(
+			'tables'       => self::tables(),
+			'version'      => get_option( Migrator::OPTION ),
+			'settings'     => get_option( 'cwchoice_settings' ),
+			'capabilities' => $capable,
+		);
+	}
+
+	/**
+	 * The state of a site, read from the main site, where the plugin is not active any more.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function state_of( int $site_id ): array {
+		switch_to_blog( $site_id );
+
+		return self::state();
+	}
+
+	/** Turn the single store into a network with WordPress' own installer; wp-config.php stays as it is. */
+	public static function create_network(): bool {
+		define( 'WP_INSTALLING_NETWORK', true );
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		require_once ABSPATH . 'wp-admin/includes/network.php';
+
+		foreach ( $GLOBALS['wpdb']->tables( 'ms_global' ) as $table => $name ) {
+			$GLOBALS['wpdb']->$table = $name;
+		}
+
+		install_network();
+
+		return true === populate_network( 1, 'shop.test', 'admin@shop.test', 'Network', '/', false );
+	}
+
+	/** Activate WooCommerce and the plugin for the network, and add a site. */
+	public static function add_site( string $path ): int {
+		update_site_option( 'active_sitewide_plugins', array_fill_keys( array( 'woocommerce/woocommerce.php', self::PLUGIN ), time() ) );
+		$site_id = wp_insert_site(
+			array(
+				'domain'  => 'shop.test',
+				'path'    => $path,
+				'title'   => $path,
+				'user_id' => 1,
+			)
+		);
+
+		return is_int( $site_id ) ? $site_id : 0;
+	}
+
+	/**
+	 * Delete a site and return the tables that the plugin had there and still has.
+	 *
+	 * @return list<string>
+	 */
+	public static function delete_site( int $site_id ): array {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		wp_delete_site( $site_id );
+
+		return array_values( array_filter( $GLOBALS['wpdb']->get_col( 'SHOW TABLES' ), static fn( string $table ): bool => str_contains( $table, "_{$site_id}_cwchoice_" ) ) );
+	}
+
+	public static function create_definition( string $fixture ): int {
+		return DefinitionStore::publish( $fixture )->id;
+	}
+
+	public static function set_settings( mixed $settings ): bool {
+		return update_option( 'cwchoice_settings', $settings );
+	}
+
+	/**
+	 * @return list<string> Those of Schema::TABLES that exist.
+	 */
+	public static function tables(): array {
+		$existing = $GLOBALS['wpdb']->get_col( 'SHOW TABLES' );
+
+		return array_values( array_filter( Schema::TABLES, static fn( string $table ): bool => in_array( Database::table( $table ), $existing, true ) ) );
+	}
+
+	private static function die(): never {
+		posix_kill( (int) getmypid(), 9 );
+		exit;
+	}
+}

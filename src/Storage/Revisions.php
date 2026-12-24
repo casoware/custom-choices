@@ -1,0 +1,68 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Storage;
+
+use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Engine\Definition;
+use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
+
+/**
+ * Published documents. A revision is written once: there is no way to change or delete one here, because carts
+ * and orders name it, and a document that was changed in the database is refused.
+ */
+final readonly class Revisions {
+	public function __construct( private Database $database ) {}
+
+	/**
+	 * @return Definition|null Null when the revision does not exist.
+	 * @throws StorageFailure When the document is not the one that was published.
+	 */
+	public function get( int $definition_id, int $revision ): ?Definition {
+		$row = $this->database->rows( 'SELECT document, content_hash FROM %i WHERE definition_id = %d AND revision = %d', Database::table( 'revisions' ), $definition_id, $revision )[0] ?? null;
+
+		if ( null === $row ) {
+			return null;
+		}
+
+		if ( hash( 'sha256', (string) $row['document'] ) !== $row['content_hash'] ) {
+			throw new StorageFailure( sprintf( 'Revision %d of definition %d is damaged.', (int) $revision, (int) $definition_id ) );
+		}
+
+		return Definition::from_json( (string) $row['document'] );
+	}
+
+	/**
+	 * @return list<StoredRevision> Newest first.
+	 */
+	public function history( int $definition_id ): array {
+		return array_map(
+			static fn( array $row ): StoredRevision => new StoredRevision( (int) $row['revision'], (int) $row['schema_version'], (string) $row['content_hash'], (int) $row['author'], Database::moment( (string) $row['created_at'] ) ),
+			$this->database->rows( 'SELECT revision, schema_version, content_hash, author, created_at FROM %i WHERE definition_id = %d ORDER BY revision DESC', Database::table( 'revisions' ), $definition_id )
+		);
+	}
+
+	/** The highest number in use, null before the first revision. */
+	public function latest( int $definition_id ): ?int {
+		$latest = $this->database->value( 'SELECT MAX(revision) FROM %i WHERE definition_id = %d', Database::table( 'revisions' ), $definition_id );
+
+		return null === $latest ? null : (int) $latest;
+	}
+
+	/** Definitions publishes; nothing else calls this. */
+	public function add( int $definition_id, Definition $definition ): void {
+		$this->database->insert(
+			'revisions',
+			array(
+				'definition_id'  => $definition_id,
+				'revision'       => $definition->revision,
+				'document'       => $definition->canonical_json(),
+				'schema_version' => DefinitionShapes::SCHEMA_VERSION,
+				'content_hash'   => $definition->content_hash(),
+				'author'         => get_current_user_id(),
+				'created_at'     => Database::date( Clock::now() ),
+			)
+		);
+	}
+}

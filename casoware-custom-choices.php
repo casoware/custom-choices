@@ -32,6 +32,7 @@ require_once CWCHOICE_PATH . 'src/Autoloader.php';
 \Casoware\CustomChoices\Autoloader::register();
 
 register_activation_hook( __FILE__, array( \Casoware\CustomChoices\Plugin::class, 'activate' ) );
+register_deactivation_hook( __FILE__, array( \Casoware\CustomChoices\Plugin::class, 'deactivate' ) );
 
 \Casoware\CustomChoices\Plugin::boot();
 

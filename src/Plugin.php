@@ -4,11 +4,17 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices;
 
+use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Leases;
+use Casoware\CustomChoices\Storage\Maintenance;
+use Casoware\CustomChoices\Storage\Migrator;
+use Casoware\CustomChoices\Storage\Requests;
+
 /**
  * The one place that creates and connects the objects of the plugin.
  */
 final class Plugin {
-	private const CAPABILITIES = array( 'cwchoice_manage', 'cwchoice_fulfill' );
+	public const CAPABILITIES = array( 'cwchoice_manage', 'cwchoice_fulfill' );
 
 	private const ROLES = array( 'administrator', 'shop_manager' );
 
@@ -25,7 +31,13 @@ final class Plugin {
 	public static function start(): void {
 		if ( ! Requirements::is_met( Requirements::woocommerce_version() ) ) {
 			add_action( 'admin_notices', array( Requirements::class, 'render_notice' ) );
+			return;
 		}
+
+		$database = new Database( $GLOBALS['wpdb'] );
+		$leases   = new Leases();
+
+		( new Maintenance( new Migrator( $database, $leases ), new Requests( $database ), $leases ) )->register();
 	}
 
 	public static function activate(): void {
@@ -39,6 +51,19 @@ final class Plugin {
 			foreach ( self::CAPABILITIES as $capability ) {
 				$role->add_cap( $capability );
 			}
+		}
+
+		Maintenance::schedule();
+	}
+
+	/**
+	 * @param bool $network_wide Whether the plugin is switched off for a whole network.
+	 */
+	public static function deactivate( bool $network_wide = false ): void {
+		if ( $network_wide ) {
+			Database::on_every_site( Maintenance::unschedule( ... ) );
+		} else {
+			Maintenance::unschedule();
 		}
 	}
 }
