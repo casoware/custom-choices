@@ -31,7 +31,8 @@ final class OrderTest extends StoreTestCase {
 	#[DataProvider( 'vectors' )]
 	public function test_a_vector_up_to_the_stored_order( Vector $vector, string $channel ): void {
 		$this->patch_catalog( $vector->catalog );
-		DefinitionStore::publish( $vector->inputs[0]->definitionRevision );
+		$key = $vector->inputs[0]->definitionRevision;
+		DefinitionStore::publish( $key, get_object_vars( $vector->documents[ $key ] ) );
 		$group = LiveCart::add( Json::canonical( $vector->inputs[0] ) );
 		$plan  = LiveCart::quotes()->again( $group->selection, $group->id )->plan;
 		$this->next_request();
@@ -106,7 +107,7 @@ final class OrderTest extends StoreTestCase {
 		$selection->definitionRevision = 'mat@1+cable@7';
 		$selection->answers->mounting  = 'loose';
 
-		$shop = 'Store API' === $channel ? new StoreApiChannel( $this->rest( ... ) ) : new ClassicChannel( $this->capture( ... ), $this->next_request( ... ) );
+		$shop = $this->shop( $channel );
 		$shop->quote( 'both', Json::canonical( $selection ) );
 		$this->assertSame( array(), $shop->commit( 'both' )->messages );
 
@@ -149,6 +150,117 @@ final class OrderTest extends StoreTestCase {
 		$answer = $this->snapshot( $this->place( 'Store API' ), $group->id )->answers()[0];
 
 		$this->assertSame( array( 'mounting', 'base', array( 'Base' ), array( 'Supplied bracket' ) ), array( $answer['path'], $answer['outcome'], $answer['labels'], $answer['instructions'] ) );
+	}
+
+	/**
+	 * V15 and V33 the whole way: the shopper is asked for the color of the shade, and the answer is on every later
+	 * screen. The variation itself has none, because it stands for all colors.
+	 */
+	#[DataProvider( 'channels' )]
+	public function test_a_child_attribute_that_the_shopper_chose_is_kept( string $channel ): void {
+		DefinitionStore::publish( 'lamp@1' );
+		$selection = Vectors::copy( Vectors::get( 'V15' )->inputs[0] );
+		$shop      = $this->shop( $channel );
+		$shop->quote( 'open', Json::canonical( $selection ) );
+		$refused = $shop->commit( 'open' );
+
+		$this->assertNotSame( array(), $refused->messages );
+		$this->assertSame( 'Store API' === $channel ? 'missing_attribute' : null, $refused->issues[0]['error'] ?? null );
+		$this->assertSame( array(), LiveCart::rows() );
+
+		$selection->bindingAttributes = (object) array( 'shade' => (object) array( 'pa_color' => 'blue' ) );
+		$shop->quote( 'blue', Json::canonical( $selection ) );
+		$this->assertSame( array(), $shop->commit( 'blue' )->messages );
+		$group = (string) array_key_first( LiveCart::rows() );
+		$this->next_request();
+		$row = WC()->cart->get_cart()[ LiveCart::key( $group, 'shade' ) ];
+		$this->assertSame( array( 830, 831, array( 'attribute_pa_color' => 'blue' ) ), array( $row['product_id'], $row['variation_id'], $row['variation'] ) );
+
+		$order = $this->place( $channel );
+		$item  = ( new SnapshotRepository() )->items( $order )[ $group ]['shade'];
+		$line  = $this->snapshot( $order, $group )->lines()['shade'];
+
+		$this->assertSame( array( 830, 831, 'blue' ), array( $item->get_product_id(), $item->get_variation_id(), $item->get_meta( 'pa_color' ) ) );
+		$this->assertSame( array( 830, 831, array( 'pa_color' => 'blue' ) ), array( $line['product']['productId'], $line['product']['variationId'], $line['product']['attributes'] ) );
+		$this->assertSame( 4200, LiveCart::minor( $order->get_subtotal() ) );
+
+		foreach ( array( $this->page( $order ), $this->email( $order ), $this->email( $order, true ), $this->staff_screen( $order ) ) as $html ) {
+			$this->assertStringContainsString( 'Blue', self::text( $html ) );
+		}
+	}
+
+	/**
+	 * Two lines of one group that take from the same stock count together, in the cart and at the checkout, and the
+	 * order reduces the stock by both.
+	 *
+	 * @param array<string, mixed> $first  Product of the first line.
+	 * @param array<string, mixed> $second Product of the second line.
+	 */
+	#[DataProvider( 'shared_stock' )]
+	public function test_two_lines_on_one_stock_count_together( string $channel, array $first, array $second ): void {
+		$this->patch_catalog( array( 203 => array( 'stock' => 4 ) ) );
+		$binding = static fn( string $role, array $product ): object => (object) array(
+			'role'        => $role,
+			'units'       => (object) array(
+				'per'   => 'host',
+				'count' => 1,
+			),
+			'price'       => (object) array( 'mode' => 'catalog' ),
+			'fulfillment' => 'loose',
+			...$product,
+		);
+		$nodes   = json_decode( DefinitionStore::fixture( 'lamp@1' ) )->nodes;
+
+		$nodes[0]->options[0]->outcome  = 'bindings';
+		$nodes[0]->options[0]->bindings = array( $binding( 'one', $first ), $binding( 'two', $second ) );
+		DefinitionStore::publish( 'lamp@1', array( 'nodes' => $nodes ) );
+		$owner = wc_get_product( $first['variationId'] ?? $first['productId'] )->get_stock_managed_by_id();
+		$shop  = $this->shop( $channel );
+
+		// Four in stock: enough for either line of three lamps, and not for both.
+		$shop->quote( 'three', Selections::lamp( 3, 'none' ) );
+		$refused = $shop->commit( 'three' );
+		$this->assertNotSame( array(), $refused->messages );
+		$this->assertSame( 'Store API' === $channel ? array( 'insufficient_stock', $owner ) : null, null === $refused->issues ? null : array( $refused->issues[0]['error'], $refused->issues[0]['owner'] ) );
+		$this->assertSame( array(), LiveCart::rows() );
+
+		$shop->quote( 'two', Selections::lamp( 2, 'none' ) );
+		$this->assertSame( array(), $shop->commit( 'two' )->messages );
+		wc_update_product_stock( $owner, 3 );
+		$this->next_request();
+		$this->assertStringContainsString( 'stock', $this->submit( $channel, 'cod' ) );
+		$this->assertSame( array(), $this->placed_orders() );
+
+		wc_update_product_stock( $owner, 4 );
+		$this->next_request();
+		$order = $this->place( $channel );
+		$this->assertSame(
+			array(
+				$owner => 4,
+				800    => 2,
+			),
+			$this->reduced_stock( $order )
+		);
+		$this->assertSame( 0, wc_get_product( $owner )->get_stock_quantity() );
+	}
+
+	/**
+	 * @return array<string, array{string, array<string, mixed>, array<string, mixed>}>
+	 */
+	public static function shared_stock(): array {
+		$end  = static fn( int $id, string $side ): array => array(
+			'productId'   => 200,
+			'variationId' => $id,
+			'attributes'  => (object) array( 'pa_end' => $side ),
+		);
+		$sets = array();
+
+		foreach ( self::CHANNELS as $channel ) {
+			$sets[ "two variations that count at their parent, $channel" ] = array( $channel, $end( 201, 'left' ), $end( 202, 'right' ) );
+			$sets[ "one product twice, $channel" ]                         = array( $channel, array( 'productId' => 203 ), array( 'productId' => 203 ) );
+		}
+
+		return $sets;
 	}
 
 	/** A refund has to know which lines shrink with each returned unit. */
@@ -602,6 +714,11 @@ final class OrderTest extends StoreTestCase {
 		$this->assertCount( 5, $order->get_items() );
 	}
 
+	/** The product page that goes with a checkout. */
+	private function shop( string $channel ): Channel {
+		return 'Store API' === $channel ? new StoreApiChannel( $this->rest( ... ) ) : new ClassicChannel( $this->capture( ... ), $this->next_request( ... ) );
+	}
+
 	private function snapshot( WC_Order $order, string $group_id ): Snapshot {
 		$snapshot = ( new SnapshotRepository() )->read( $order, $group_id );
 		$this->assertNotNull( $snapshot );
@@ -625,16 +742,6 @@ final class OrderTest extends StoreTestCase {
 	}
 
 	/**
-	 * In the form of the vectors.
-	 *
-	 * @param array<string, WC_Order_Item_Product> $items
-	 * @return list<array{string, int, int, int}>
-	 */
-	private static function rows( array $items ): array {
-		return array_map( static fn( string $path, WC_Order_Item_Product $item ): array => array( $path, $item->get_variation_id() ?: $item->get_product_id(), $item->get_quantity(), LiveCart::minor( $item->get_subtotal() ) ), array_keys( $items ), $items ); // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
-	}
-
-	/**
 	 * Units by owner of the stock, as the snapshot tells them.
 	 *
 	 * @return array<int, int>
@@ -653,25 +760,6 @@ final class OrderTest extends StoreTestCase {
 
 		ksort( $demand );
 		return $demand;
-	}
-
-	/**
-	 * @return array<int, int> What WooCommerce took from the stock for the order.
-	 */
-	private function reduced_stock( WC_Order $order ): array {
-		$reduced = array();
-
-		foreach ( $order->get_items() as $item ) {
-			$units = (int) $item->get_meta( '_reduced_stock' );
-
-			if ( $item instanceof WC_Order_Item_Product && 0 !== $units ) {
-				$owner             = $item->get_product()->get_stock_managed_by_id();
-				$reduced[ $owner ] = ( $reduced[ $owner ] ?? 0 ) + $units;
-			}
-		}
-
-		ksort( $reduced );
-		return $reduced;
 	}
 
 	private function assert_only_exact_numbers( mixed $value ): void {

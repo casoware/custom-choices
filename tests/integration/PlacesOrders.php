@@ -4,9 +4,11 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Tests\Support\LiveCart;
 use WC_Order;
+use WC_Order_Item_Product;
 
-/** Submits the cart through both checkouts of WooCommerce. For a StoreTestCase. */
+/** Submits the cart through both checkouts of WooCommerce, and reads what they stored. For a StoreTestCase. */
 trait PlacesOrders {
 	private const CHANNELS = array( 'classic checkout', 'Store API' );
 
@@ -62,5 +64,34 @@ trait PlacesOrders {
 		);
 
 		return 200 === $placed->get_status() ? '' : (string) $placed->get_data()['message'];
+	}
+
+	/**
+	 * In the form of the vectors.
+	 *
+	 * @param array<string, WC_Order_Item_Product> $items
+	 * @return list<array{string, int, int, int}>
+	 */
+	private static function rows( array $items ): array {
+		return array_map( static fn( string $path, WC_Order_Item_Product $item ): array => array( $path, $item->get_variation_id() ?: $item->get_product_id(), $item->get_quantity(), LiveCart::minor( $item->get_subtotal() ) ), array_keys( $items ), $items ); // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
+	}
+
+	/**
+	 * @return array<int, int> What WooCommerce took from the stock for the order.
+	 */
+	private function reduced_stock( WC_Order $order ): array {
+		$reduced = array();
+
+		foreach ( $order->get_items() as $item ) {
+			$units = (int) $item->get_meta( '_reduced_stock' );
+
+			if ( $item instanceof WC_Order_Item_Product && 0 !== $units ) {
+				$owner             = $item->get_product()->get_stock_managed_by_id();
+				$reduced[ $owner ] = ( $reduced[ $owner ] ?? 0 ) + $units;
+			}
+		}
+
+		ksort( $reduced );
+		return $reduced;
 	}
 }

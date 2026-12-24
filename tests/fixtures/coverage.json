@@ -86,7 +86,7 @@
     "V30": {"milestone": "M3", "tests": []},
     "V31": {"milestone": "M3", "tests": []},
     "V32": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
-    "V33": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store"]},
+    "V33": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order"]},
     "V34": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_mapped_dropdowns_charge_the_old_amounts"]},
     "V35": {"milestone": "M3", "tests": []}
   }

@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan\Line;
+use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
@@ -24,6 +25,8 @@ use stdClass;
  */
 #[Group( 'Q05a' )]
 final class GroupCartVectorsTest extends StoreTestCase {
+	use PlacesOrders;
+
 	private Vector $vector;
 	private Channel $channel;
 
@@ -142,12 +145,44 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			$plans[ $name ] = null === $group ? null : array( LiveCart::rows()[ $id ], json_decode( $group->selection, true ), (string) wp_json_encode( LiveCart::quotes()->again( $group->selection, $id )->plan?->to_array() ) );
 		}
 
-		return array(
+		$result = array(
 			'messages' => $this->answer->messages,
 			'plans'    => $plans,
 			'retail'   => LiveCart::retail(),
 			'totals'   => WC()->cart->get_totals(),
 		);
+
+		// The step "pay" has placed the order already, and left an empty cart.
+		if ( array() === $error && in_array( 'checkout', $vector->actions, true ) && ! in_array( 'pay', $vector->actions, true ) ) {
+			$this->assert_order_like_cart( $vector->expect['demand'] ?? null );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * From the cart to the stored order, the only one. What is in the cart was compared with the vector already.
+	 *
+	 * @param array<int, int>|null $demand Of the vector.
+	 */
+	private function assert_order_like_cart( ?array $demand ): void {
+		$groups = LiveCart::groups()->groups();
+		$rows   = LiveCart::rows();
+		$order  = $this->place( $this->channel instanceof ClassicChannel ? 'classic checkout' : 'Store API' );
+		$stored = new SnapshotRepository();
+
+		$this->assertCount( 1, $this->placed_orders() );
+		$this->assertNotSame( array(), $groups );
+		$this->assertSame( $rows, array_map( self::rows( ... ), $stored->items( $order ) ) );
+
+		foreach ( $groups as $id => $group ) {
+			$this->assertEquals( json_decode( $group->selection, true ), $stored->read( $order, $id )?->data['selection'] );
+		}
+
+		if ( null !== $demand ) {
+			ksort( $demand );
+			$this->assertSame( $demand, $this->reduced_stock( $order ) );
+		}
 	}
 
 	/**
@@ -320,8 +355,9 @@ final class GroupCartVectorsTest extends StoreTestCase {
 
 		$ids    = array( 601, ...array_keys( $this->vector->expect['demand'] ) );
 		$before = array_map( static fn( int $id ): int => (int) get_post_meta( $id, '_stock', true ), array_combine( $ids, $ids ) );
-		$this->assertSame( 'success', $this->submit_classic_checkout( 'cod' )['result'] );
+		$this->assert_order_like_cart( $this->vector->expect['demand'] );
 		$this->next_request();
+		$this->assertSame( array(), WC()->cart->get_cart() );
 		$taken = array_map( static fn( int $id ): int => $before[ $id ] - (int) get_post_meta( $id, '_stock', true ), array_combine( $ids, $ids ) );
 
 		$this->counts['decrement601'] = $taken[601];
