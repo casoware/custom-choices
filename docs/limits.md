@@ -37,9 +37,9 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - The [import](import.md) reads lists of options that are stored in the product field `_product_addons`, on simple and variable products, with amounts for each unit. Groups for many products are counted and not converted. Options with a percentage, a flat fee or a discount, and other types of fields, are named and left alone.
 - One product can have dropdowns of up to 1 MiB. A product file can have up to 16 MiB and 50,000 rows, and the dropdowns in it up to 8 MiB.
 - The switch needs database tables that can change together (InnoDB, the standard of MySQL and MariaDB). Without them it is refused.
-- The import and the other plugin cannot know of each other. When somebody edits the dropdowns of a switched product there and saves them, both plugins offer options. The import shows the status *Dropdowns twice* for it.
+- The import and the other plugin cannot know of each other. When somebody edits the dropdowns of a switched product there and saves them, the product page can show the options of both, and nothing refuses that. The import shows the status *Dropdowns twice* for it. A product that is added with choices of the definition costs what the definition says. An amount that the other plugin adds to its price does not count, so a shopper can choose an old option there and get it neither charged nor in the box. A product that is added without the definition costs what the other plugin says. Fees that another plugin adds to the cart as a whole are not looked at.
 - A cart from before the switch keeps an option that was not required, at its old price. The part behind the new option is not taken from the stock for it.
-- A product with old dropdowns can also get a definition that somebody writes by hand. The plugin does not prevent that, and the shopper then sees both.
+- A definition cannot be published, rolled back or resumed for a product while the plugin that made the dropdowns is active and charges for options of the product, with its own dropdowns or with a group for many products. This is checked at that moment only. It is not checked again when somebody saves dropdowns later, activates the other plugin later, or moves a product with dropdowns into a category that a published definition applies to.
 
 ## Product form
 

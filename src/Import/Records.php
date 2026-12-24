@@ -118,12 +118,12 @@ final readonly class Records {
 	 */
 	private function state_of( int $id, array $rows ): HostState {
 		$groups = $rows[ StoreReader::GROUPS ] ?? array();
-		$empty  = array_filter( $groups, static fn( array $row ): bool => in_array( $row['text'], StoreReader::EMPTY, true ) );
+		$filled = StoreReader::filled( $groups );
 
 		return new HostState(
 			HostRecord::from_json( $id, $rows[ self::META ][0]['text'] ?? null ),
-			array_values( array_diff_key( $groups, $empty ) ),
-			array_values( $empty ),
+			$filled,
+			array_values( array_filter( $groups, static fn( array $row ): bool => ! in_array( $row, $filled, true ) ) ),
 			$rows[ self::BACKUP ] ?? array(),
 			$this->definitions->find( DocumentBuilder::key( $id ) )
 		);

@@ -19,7 +19,7 @@ final readonly class StoreReader {
 	public const OPT_OUT = '_product_addons_exclude_global';
 
 	/** How an empty list is stored: nothing to import and nothing that charges. */
-	public const EMPTY = array( '', 'a:0:{}', '[]' );
+	private const EMPTY = array( '', 'a:0:{}', '[]' );
 
 	public function __construct( private Database $database ) {}
 
@@ -53,19 +53,34 @@ final readonly class StoreReader {
 		$hosts = array();
 
 		foreach ( $this->rows( $ids, self::GROUPS, self::OPT_OUT ) as $id => $rows ) {
-			$texts = array_values( array_diff( array_column( $rows[ self::GROUPS ] ?? array(), 'text' ), self::EMPTY ) );
+			$texts = array_column( self::filled( $rows[ self::GROUPS ] ?? array() ), 'text' );
 
 			if ( array() === $texts ) {
 				continue;
 			}
 
-			$host = GroupReader::host( $id, $texts[0], array( '1' ) === array_column( $rows[ self::OPT_OUT ] ?? array(), 'text' ) );
+			$host = GroupReader::host( $id, $texts[0], self::is_opt_out( $rows[ self::OPT_OUT ] ?? array() ) );
 
 			// Nobody can say which of several values another plugin would use.
 			$hosts[ $id ] = 1 === count( $rows[ self::GROUPS ] ) ? $host : new SourceHost( $id, '', $host->format, $host->digest, $host->content_digest, $host->excludes_global, null, array(), array( new Problem( IssueCode::MalformedSource, (string) $id, 'several_values', self::GROUPS ) ) );
 		}
 
 		return $hosts;
+	}
+
+	/**
+	 * Rows with dropdowns, without those that hold an empty list.
+	 *
+	 * @param list<array{id: int, text: string}> $rows Of StoreReader::GROUPS.
+	 * @return list<array{id: int, text: string}>
+	 */
+	public static function filled( array $rows ): array {
+		return array_values( array_filter( $rows, static fn( array $row ): bool => ! in_array( $row['text'], self::EMPTY, true ) ) );
+	}
+
+	/** @param list<array{id: int, text: string}> $rows Of StoreReader::OPT_OUT. */
+	public static function is_opt_out( array $rows ): bool {
+		return array( '1' ) === array_column( $rows, 'text' );
 	}
 
 	/**

@@ -52,6 +52,7 @@ final class DefinitionsText {
 			'unreachable'             => __( 'No shopper can ever get past this point, or see it.', 'casoware-custom-choices' ),
 			'invalid_reference'       => __( 'This refers to something that does not exist.', 'casoware-custom-choices' ),
 			'ambiguous_replacement'   => __( 'Two definitions replace the same one for a product, so nobody can say which one counts.', 'casoware-custom-choices' ),
+			'owner_conflict'          => __( 'Another plugin already charges for options of this product. Import its dropdowns, remove them there, or exclude the product from this definition.', 'casoware-custom-choices' ),
 			'duplicate_key'           => __( 'There is already a definition with this ID. It may be in the trash.', 'casoware-custom-choices' ),
 			'lease_busy'              => __( 'Another save is still running. Please try again in a moment.', 'casoware-custom-choices' ),
 			'commit_failed'           => __( 'The change could not be stored. Nothing was changed. Please try again.', 'casoware-custom-choices' ),

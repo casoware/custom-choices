@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { dropdown, dropdownsOf, FIELD, IMPORT, press } from './imports';
+import { SCREEN } from './editor-steps';
 import { logIn } from './shopper';
 import { expect, test } from './store';
 
@@ -453,5 +454,36 @@ test(
 			'casoware-custom-choices-import'
 		);
 		await stranger.dispose();
+	}
+);
+
+test(
+	'the editor names a product that still has old dropdowns',
+	Q13,
+	async ( { page, store } ) => {
+		await store.publish( 'cable@7' );
+		await store.useDouble( 'price_owner' );
+		await logIn( page, 'manager' );
+		await dropdownsOf( page, 100, [ dropdown() ] );
+		await page.goto( `${ SCREEN }&definition=cable` );
+		await page
+			.getByRole( 'navigation', { name: 'Parts of the definition' } )
+			.getByRole( 'button', { name: 'Add an adapter' } )
+			.click();
+		await page
+			.getByLabel( 'Label', { exact: true } )
+			.first()
+			.fill( 'Adapters' );
+		await page
+			.getByText( '1 problem keeps this from being published' )
+			.click();
+		const problem = page.locator( '.cwchoice-issues li' );
+		await expect( problem ).toContainText(
+			'Import its dropdowns, remove them there, or exclude the product from this definition.'
+		);
+		await expect( problem.getByRole( 'link' ) ).toHaveAttribute(
+			'href',
+			/post=100&action=edit/
+		);
 	}
 );

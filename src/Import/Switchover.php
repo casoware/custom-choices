@@ -282,9 +282,27 @@ final readonly class Switchover {
 			ImportRefused::because( IssueCode::SourceChanged, (string) $host_id, 'changed_since_approval' );
 		}
 
-		$key       = $state->definition->key;
-		$draft     = $this->definitions->save_draft( $key, $state->definition->lock_version, $state->definition->title, Json::canonical( DocumentBuilder::with_host( $planned->document, $host_id ) ) );
-		$published = $this->publisher->publish( $key, $draft->lock_version, $draft->published_revision );
+		$key   = $state->definition->key;
+		$draft = $this->definitions->save_draft( $key, $state->definition->lock_version, $state->definition->title, Json::canonical( DocumentBuilder::with_host( $planned->document, $host_id ) ) );
+
+		$this->publisher->take_over( $key, $draft->lock_version, $draft->published_revision, fn( StoredDefinition $published ) => $this->move( $state, $published ) );
+
+		$this->records->write(
+			$state->record->with(
+				'activated',
+				array(
+					'active'  => array( 'backup' => $found ),
+					'pending' => null,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Take the old dropdowns away from whoever reads them, now that the definition is published.
+	 */
+	private function move( HostState $state, StoredDefinition $published ): void {
+		$host_id = $state->record->host_id;
 
 		foreach ( $state->legacy as $row ) {
 			// WordPress reconnects silently, which would lose the publication. The row moves only when that is there.
@@ -297,7 +315,7 @@ final readonly class Switchover {
 				$host_id,
 				StoreReader::GROUPS,
 				Database::table( 'definitions' ),
-				$key,
+				$published->key,
 				DefinitionStatus::Published->value,
 				(int) $published->published_revision
 			);
@@ -313,16 +331,6 @@ final readonly class Switchover {
 		if ( ! in_array( get_post_meta( $host_id, StoreReader::GROUPS, true ), array( '', array(), false ), true ) ) {
 			ImportRefused::because( IssueCode::OwnerConflict, (string) $host_id, 'still_served' );
 		}
-
-		$this->records->write(
-			$state->record->with(
-				'activated',
-				array(
-					'active'  => array( 'backup' => $found ),
-					'pending' => null,
-				)
-			)
-		);
 	}
 
 	/**
@@ -465,7 +473,7 @@ final readonly class Switchover {
 		$path     = (string) $host_id;
 		$problems = match ( true ) {
 			$error instanceof UnfitProducts => array(
-				...array_map( static fn( ProductProblem $problem ): Problem => new Problem( $problem->issue->error, $path, 'product_not_ready', number: $problem->product_id ), $error->problems ),
+				...array_map( static fn( ProductProblem $problem ): Problem => new Problem( $problem->issue->error, $path, IssueCode::OwnerConflict === $problem->issue->error ? 'still_served' : 'product_not_ready', number: $problem->product_id ), $error->problems ),
 				...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $path ), $error->issues ),
 			),
 			$error instanceof InvalidInput  => array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $path ), $error->issues ),

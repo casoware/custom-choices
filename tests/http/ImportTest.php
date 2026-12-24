@@ -172,6 +172,27 @@ final class ImportTest extends HttpTestCase {
 		$this->assertSame( array( '13.00', '13.00' ), $this->subtotals() );
 	}
 
+	/** Nobody can refuse that. The rows of a definition keep the amounts of their plan, whatever others add to them. */
+	public function test_dropdowns_that_are_saved_again_after_the_switch_charge_nothing_beside_the_definition(): void {
+		$this->use_double( 'price_owner' );
+		$this->assertTrue( Worker::run( 'switch_import', array( 'activate', 850 ) ) );
+		$row = array_column( Vectors::get( 'V21' )->legacy['groups'], null, 'host' )['850'];
+		ImportStore::put( 850, array( ImportStore::group( $row, array( 'default' => '1' ) ) ) );
+		Log::clear();
+
+		$both = $this->shopper();
+		$this->add_with_definition( $both );
+		$this->assertNotSame( array(), Log::read( 'price-owner' ), 'The other plugin wanted 4.00 for its own option.' );
+		$this->assertSame( array( 900, 400 ), $this->prices( $both ) );
+		$this->assertSame( 200, $this->checkout( $both )->status );
+		$this->assertSame( array( '13.00' ), $this->subtotals() );
+
+		// An add without the definition has only the option of the other plugin.
+		$alone = $this->shopper();
+		$this->add_with_dropdown( $alone );
+		$this->assertSame( array( 1300 ), $this->prices( $alone ) );
+	}
+
 	/** @param bool|null $is_new Null when either is right. */
 	private function assert_owner( ?bool $is_new ): void {
 		wp_cache_flush();

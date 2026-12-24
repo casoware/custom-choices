@@ -109,8 +109,17 @@ If a page cache or a delivery network holds your product pages, empty it for the
 - Orders stay as they are and show what was chosen.
 - A cart with choices of the definition cannot be paid for until the shopper has put the product together again.
 - The definition stays in the library, paused and for no product. You can switch again later.
+- An earlier revision of it was for the product. While the other plugin is active, the library refuses to publish that revision again, because both would then offer options. Use the switch, which puts the dropdowns aside in the same step.
 
 Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*.
+
+## A definition of your own instead
+
+You can also write a definition by hand for a product that has old dropdowns, or for a category that contains such products. While the plugin that made the dropdowns is active, it cannot be published, rolled back or resumed for them, and the editor names each product. There are three ways out:
+
+- import the dropdowns, as above
+- remove the dropdowns of the product in the other plugin. If a group for many products applies to it, exclude the product from the group there.
+- exclude the product from the definition, under **Where it applies**
 
 ## Before you remove the plugin
 

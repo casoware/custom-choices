@@ -14,6 +14,7 @@ use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Storage\StoredDefinition;
+use Closure;
 
 /**
  * Puts a definition in force after it has been compared with the other definitions of all its hosts and with the
@@ -59,6 +60,44 @@ final readonly class Publisher {
 		$this->check( null === $stored || $stored->published_revision !== $expected_revision ? null : $this->definitions->upcoming( $stored ) );
 
 		return $this->definitions->publish( $key, $lock_version, $expected_revision );
+	}
+
+	/**
+	 * Put a definition in force while another plugin stops to charge for the options of its hosts.
+	 *
+	 * That plugin charges until it has let go, so this asks about it afterwards instead of before, and in the same
+	 * transaction: when it still charges for any host, nothing has happened. Whoever calls this and lets go of nothing
+	 * is refused as by publish().
+	 *
+	 * @param Closure(StoredDefinition): void $let_go Changes only the database. It is undone with the publication.
+	 * @throws InvalidInput  As publish().
+	 * @throws UnfitProducts As publish().
+	 * @throws Refused       With stale_revision.
+	 */
+	public function take_over( string $key, int $lock_version, ?int $expected_revision, Closure $let_go ): StoredDefinition {
+		$stored     = $this->seen( $key, $lock_version );
+		$definition = null === $stored || $stored->published_revision !== $expected_revision ? null : $this->definitions->upcoming( $stored );
+
+		$this->check( $definition, true );
+
+		return $this->database->atomically(
+			function () use ( $key, $lock_version, $expected_revision, $definition, $let_go ): StoredDefinition {
+				$published = $this->definitions->publish( $key, $lock_version, $expected_revision );
+				$let_go( $published );
+				$after = 0;
+
+				while ( null !== $after && null !== $definition ) {
+					$found = $this->products->owned( $definition, $after );
+					$after = $found->next;
+
+					if ( array() !== $found->problems ) {
+						throw new UnfitProducts( $found->problems ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- As in check().
+					}
+				}
+
+				return $published;
+			}
+		);
 	}
 
 	/**
@@ -124,9 +163,10 @@ final readonly class Publisher {
 	}
 
 	/**
-	 * @param Definition|null $definition Null when the operation itself will refuse.
+	 * @param Definition|null $definition      Null when the operation itself will refuse.
+	 * @param bool            $has_other_owner See PublicationCheck::check().
 	 */
-	private function check( ?Definition $definition ): void {
+	private function check( ?Definition $definition, bool $has_other_owner = false ): void {
 		if ( null === $definition ) {
 			return;
 		}
@@ -139,7 +179,7 @@ final readonly class Publisher {
 		$after    = 0;
 
 		do {
-			$found    = $this->look( $definition, $after );
+			$found    = $this->look( $definition, $after, $has_other_owner );
 			$issues   = array( ...$issues, ...$found->issues );
 			$problems = array( ...$problems, ...$found->problems );
 			$after    = $found->next;
@@ -160,8 +200,8 @@ final readonly class Publisher {
 		InvalidInput::throw_if( $issues );
 	}
 
-	private function look( Definition $definition, int $after ): Findings {
-		$products = $this->products->check( $definition, $after );
+	private function look( Definition $definition, int $after, bool $has_other_owner = false ): Findings {
+		$products = $this->products->check( $definition, $after, has_other_owner: $has_other_owner );
 
 		return new Findings( 0 === $after ? self::once( array( ...( new Publication() )->check( $definition ), ...$this->conflicts( $definition ) ) ) : array(), $products->problems, $products->next );
 	}

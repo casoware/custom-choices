@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
@@ -183,7 +184,7 @@ final class PublicationCheckTest extends StoreTestCase {
 	}
 
 	private static function check(): PublicationCheck {
-		return new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes() );
+		return new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes(), new ActiveOwner( DefinitionStore::database() ) );
 	}
 
 	/**

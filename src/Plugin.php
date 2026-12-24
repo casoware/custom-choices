@@ -29,6 +29,7 @@ use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Order\OrderView;
 use Casoware\CustomChoices\Order\Recorder;
@@ -165,7 +166,7 @@ final class Plugin {
 		$catalog     = new SnapshotBuilder( $database );
 		$revisions   = new Revisions( $database );
 		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
-		$check       = new PublicationCheck( $database, $catalog, $quotes );
+		$check       = new PublicationCheck( $database, $catalog, $quotes, new ActiveOwner( $database ) );
 		$publisher   = new Publisher( $database, $definitions, $check );
 		$search      = new LibrarySearch( $database );
 		$usage       = new ProductUsage( $database );

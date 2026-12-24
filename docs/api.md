@@ -101,7 +101,7 @@ Every change sends the `lockVersion` of the definition that you have read. When 
 
 ### Checks
 
-Publishing, rolling back and resuming check the document, the other definitions of the same products, and every product behind a choice. A problem is answered with 422: `issues` lists what is wrong and where, and `problems` names the products that do not fit. `validate` says the same beforehand. Both `validate` and `impact` look at some of the products at a time: send `next` as `cursor` until it is `null`, and for `impact` also the `basis` of the first part.
+Publishing, rolling back and resuming check the document, the other definitions of the same products, and every product behind a choice. A problem is answered with 422: `issues` lists what is wrong and where, and `problems` names the products that do not fit, also those for whose options another plugin charges (`owner_conflict`). `validate` says the same beforehand. Both `validate` and `impact` look at some of the products at a time: send `next` as `cursor` until it is `null`, and for `impact` also the `basis` of the first part.
 
 ### Preview
 

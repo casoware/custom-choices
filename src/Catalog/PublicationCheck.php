@@ -40,7 +40,7 @@ final readonly class PublicationCheck {
 
 	private Targets $targets;
 
-	public function __construct( private Database $database, private SnapshotBuilder $catalog, private RequiredChoices $choices ) {
+	public function __construct( private Database $database, private SnapshotBuilder $catalog, private RequiredChoices $choices, private OtherOwners $owners ) {
 		$this->targets = new Targets( $database );
 	}
 
@@ -52,9 +52,10 @@ final readonly class PublicationCheck {
 	 * unfinished products, which nobody buys on their own anyway. Of such a host only that counts what keeps a product
 	 * from being sold that is sold now.
 	 *
-	 * @param int $after `next` of the page before, 0 for the first page.
+	 * @param int  $after           `next` of the page before, 0 for the first page.
+	 * @param bool $has_other_owner Whether to leave that out. Only for Publisher::take_over(), which asks owned() later.
 	 */
-	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE ): ProblemsPage {
+	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE, bool $has_other_owner = false ): ProblemsPage {
 		$change = new TargetsChange( $this->database, $definition->id, $definition );
 		$page   = $change->page( $after, $limit );
 		$hosts  = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) || array() !== $host->after->issues );
@@ -67,6 +68,8 @@ final readonly class PublicationCheck {
 			$own  += array_fill_keys( array( end( $ids ), ...$host->variation_ids ), true );
 		}
 
+		$product_ids = array_values( array_unique( array_column( $hosts, 'product_id' ) ) );
+
 		$problems = array_filter(
 			$this->hosts( $ids, $definition ),
 			static fn( ProductProblem $problem ): bool => isset( $own[ $problem->product_id ] ) && ( isset( $named[ $problem->product_id ] ) || ! in_array( $problem->issue->error, self::NOT_SOLD_YET, true ) || $problem->is_unclear )
@@ -76,14 +79,38 @@ final readonly class PublicationCheck {
 			self::once(
 				array(
 					...array_values( $problems ),
+					...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ),
 					...( 0 === $after ? array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $change->missing() ) : array() ),
 					...( 0 === $after ? $this->parts( $definition ) : array() ),
 					...( 0 === $after ? $this->own_items( $definition ) : array() ),
-					...$this->offered_elsewhere( array_values( array_unique( array_column( $hosts, 'product_id' ) ) ), $definition ),
+					...$this->offered_elsewhere( $product_ids, $definition ),
 				)
 			),
 			$page->next
 		);
+	}
+
+	/**
+	 * Hosts for whose options another plugin charges, and nothing else that check() looks at.
+	 *
+	 * @param int $after `next` of the page before, 0 for the first page.
+	 */
+	public function owned( Definition $definition, int $after = 0, int $limit = self::PAGE ): ProblemsPage {
+		$page  = ( new TargetsChange( $this->database, $definition->id, $definition ) )->page( $after, $limit );
+		$hosts = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) );
+
+		return new ProblemsPage( $this->conflicts_with_owners( array_values( array_unique( array_column( $hosts, 'product_id' ) ) ) ), $page->next );
+	}
+
+	/**
+	 * A shopper would see the options of both. That counts for every host, however the target names it and whether it is
+	 * for sale yet: nobody looks at it again when it is.
+	 *
+	 * @param list<int> $product_ids
+	 * @return list<ProductProblem>
+	 */
+	private function conflicts_with_owners( array $product_ids ): array {
+		return array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::OwnerConflict, self::HOST, $id ), array() === $product_ids ? array() : $this->owners->charging_for( $product_ids ) );
 	}
 
 	/**

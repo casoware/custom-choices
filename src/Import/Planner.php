@@ -46,16 +46,17 @@ final readonly class Planner {
 	 * @param string                                          $scope    See ImportPlan::SCOPES.
 	 */
 	public function plan( Source $source, array $mappings, string $scope ): ImportPlan {
-		$ids     = array_keys( $source->hosts );
-		$globals = GlobalGroups::read( $this->database );
-		$found   = $this->found( $ids );
-		$stored  = Source::STORE === $source->format ? $source->hosts : $this->store->hosts( $ids );
-		$rows    = $this->store->rows( $ids, StoreReader::GROUPS );
-		$parts   = $this->found( self::part_ids( $source, $mappings ) );
-		$views   = $this->catalog->build( array( ...$ids, ...self::variations( $found ), ...array_keys( $parts ) ) );
-		$guesses = array();
-		$hosts   = array();
-		$shop    = array(
+		$ids      = array_keys( $source->hosts );
+		$globals  = GlobalGroups::read( $this->database );
+		$applying = $globals->applying_to( array_map( static fn( SourceHost $host ): bool => $host->excludes_global, $source->hosts ) );
+		$found    = $this->found( $ids );
+		$stored   = Source::STORE === $source->format ? $source->hosts : $this->store->hosts( $ids );
+		$rows     = $this->store->rows( $ids, StoreReader::GROUPS );
+		$parts    = $this->found( self::part_ids( $source, $mappings ) );
+		$views    = $this->catalog->build( array( ...$ids, ...self::variations( $found ), ...array_keys( $parts ) ) );
+		$guesses  = array();
+		$hosts    = array();
+		$shop     = array(
 			'currency'    => $views->prices->currency,
 			'decimals'    => $views->prices->decimals,
 			'taxIncluded' => $views->prices->tax_included,
@@ -63,7 +64,7 @@ final readonly class Planner {
 
 		foreach ( $source->hosts as $id => $host ) {
 			$facts      = $found[ $id ] ?? null;
-			$global_ids = $globals->applying_to( $id, $host->excludes_global );
+			$global_ids = $applying[ $id ];
 			$problems   = array( ...$host->problems, ...self::host_problems( $host, $facts, $stored[ $id ] ?? null ) );
 			$mapping    = array();
 			$used       = array();

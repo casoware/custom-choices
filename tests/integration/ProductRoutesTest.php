@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Rest\ProductsCreation;
@@ -183,7 +184,7 @@ final class ProductRoutesTest extends StoreTestCase {
 		wp_cache_flush();
 
 		$database = DefinitionStore::database();
-		$check    = new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes() );
+		$check    = new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes(), new ActiveOwner( $database ) );
 		$codes    = array();
 
 		foreach ( $this->rest( 'GET', self::BASE . '/search?perPage=100' )->get_data()['items'] as $product ) {

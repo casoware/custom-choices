@@ -15,6 +15,7 @@ namespace Casoware\CustomChoices\Tests\Perf;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Quote\ImpactReport;
 use Casoware\CustomChoices\Storage\Database;
@@ -138,7 +139,7 @@ echo_line(
 	max( array_column( $cwchoice_parts, 2 ) )
 );
 
-list( $cwchoice_conflicts, $cwchoice_ms, $cwchoice_queries, $cwchoice_memory ) = measure( static fn() => ( new Publisher( $cwchoice_database, DefinitionStore::open(), new PublicationCheck( $cwchoice_database, new SnapshotBuilder( $cwchoice_database ), LiveCart::quotes() ) ) )->conflicts( $cwchoice_after ) );
+list( $cwchoice_conflicts, $cwchoice_ms, $cwchoice_queries, $cwchoice_memory ) = measure( static fn() => ( new Publisher( $cwchoice_database, DefinitionStore::open(), new PublicationCheck( $cwchoice_database, new SnapshotBuilder( $cwchoice_database ), LiveCart::quotes(), new ActiveOwner( $cwchoice_database ) ) ) )->conflicts( $cwchoice_after ) );
 echo_line( 'Check before publishing: %d conflicts, %.0f ms, %d statements, peak memory %.0f MB.', count( $cwchoice_conflicts ), $cwchoice_ms, $cwchoice_queries, $cwchoice_memory );
 
 // The definition is in no cart and no order.

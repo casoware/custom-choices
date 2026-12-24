@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Catalog\UnfitProducts;
@@ -304,7 +305,7 @@ final class TargetsTest extends StoreTestCase {
 	}
 
 	private function publisher(): Publisher {
-		return new Publisher( DefinitionStore::database(), DefinitionStore::open(), new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes() ) );
+		return new Publisher( DefinitionStore::database(), DefinitionStore::open(), new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes(), new ActiveOwner( DefinitionStore::database() ) ) );
 	}
 
 	/**

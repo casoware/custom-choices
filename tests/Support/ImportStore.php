@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Support;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\DocumentBuilder;
@@ -22,7 +23,7 @@ final class ImportStore {
 	public static function open(): Importer {
 		$database    = DefinitionStore::database();
 		$definitions = DefinitionStore::open();
-		$check       = new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes() );
+		$check       = new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes(), new ActiveOwner( $database ) );
 
 		return new Importer( $database, $definitions, new Publisher( $database, $definitions, $check ), new Leases() );
 	}
