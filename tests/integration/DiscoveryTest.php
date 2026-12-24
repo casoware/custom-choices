@@ -146,7 +146,7 @@ final class DiscoveryTest extends StoreTestCase {
 	public function test_only_staff_find_a_component_in_a_list( Closure $read ): void {
 		foreach ( array(
 			'manager'  => true,
-			null       => false,
+			''         => false,
 			'customer' => false,
 		) as $login => $is_listed ) {
 			// The caches stay: what staff have just read must not reach the public.
