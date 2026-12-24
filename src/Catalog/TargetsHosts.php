@@ -1,0 +1,204 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Catalog;
+
+use Casoware\CustomChoices\Engine\Catalog\HostProfile;
+use Casoware\CustomChoices\Engine\Definition\Target;
+use Casoware\CustomChoices\Storage\Database;
+
+/**
+ * The products of the store as targets see them. It reads the database and no cache, with the same number of
+ * statements for one product as for a hundred.
+ */
+final readonly class TargetsHosts {
+	private const CATEGORY = 'product_cat';
+	private const TAG      = 'product_tag';
+	private const TYPE     = 'product_type';
+
+	/** What WooCommerce assumes for a product without a type. */
+	private const DEFAULT_TYPE = 'simple';
+
+	public function __construct( private Database $database ) {}
+
+	/**
+	 * @param list<int> $product_ids No variations.
+	 * @return array<int, HostProfile> By product, also for one that does not exist.
+	 */
+	public function profiles( array $product_ids ): array {
+		if ( array() === $product_ids ) {
+			return array();
+		}
+
+		$terms = array();
+		$types = array();
+		$rows  = $this->database->rows(
+			'SELECT r.object_id AS product, x.taxonomy, x.term_id AS term, t.slug FROM %i r JOIN %i x ON x.term_taxonomy_id = r.term_taxonomy_id JOIN %i t ON t.term_id = x.term_id
+			WHERE x.taxonomy IN (%s, %s, %s) AND r.object_id ' . self::one_of( $product_ids ) . ' ORDER BY t.name, t.term_id',
+			Database::store_table( 'term_relationships' ),
+			Database::store_table( 'term_taxonomy' ),
+			Database::store_table( 'terms' ),
+			self::CATEGORY,
+			self::TAG,
+			self::TYPE,
+			...$product_ids
+		);
+
+		foreach ( $rows as $row ) {
+			$id = (int) $row['product'];
+
+			if ( self::TYPE === $row['taxonomy'] ) {
+				$types[ $id ] ??= (string) $row['slug'];
+			} else {
+				$terms[ $id ][ $row['taxonomy'] ][] = (int) $row['term'];
+			}
+		}
+
+		$has_categories = array() !== array_filter( $terms, static fn( array $of_product ): bool => isset( $of_product[ self::CATEGORY ] ) );
+		$parents        = $has_categories ? $this->category_parents() : array();
+		$profiles       = array();
+
+		foreach ( $product_ids as $id ) {
+			$profiles[ $id ] = new HostProfile( $id, null, $types[ $id ] ?? self::DEFAULT_TYPE, self::with_parents( $terms[ $id ][ self::CATEGORY ] ?? array(), $parents ), $terms[ $id ][ self::TAG ] ?? array() );
+		}
+
+		return $profiles;
+	}
+
+	/**
+	 * The enabled variations of some products.
+	 *
+	 * @param list<int> $product_ids
+	 * @return array<int, list<int>> By product, in the order of the shop.
+	 */
+	public function variations( array $product_ids ): array {
+		$found = array();
+
+		if ( array() === $product_ids ) {
+			return $found;
+		}
+
+		$rows = $this->database->rows(
+			"SELECT ID AS id, post_parent AS product FROM %i WHERE post_type = 'product_variation' AND post_status = 'publish' AND post_parent " . self::one_of( $product_ids ) . ' ORDER BY menu_order, ID',
+			Database::store_table( 'posts' ),
+			...$product_ids
+		);
+
+		foreach ( $rows as $row ) {
+			$found[ (int) $row['product'] ][] = (int) $row['id'];
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Products that targets can name: the published ones, and those that a target names by its ID, published or not.
+	 *
+	 * The list can contain products that no target names, for example when a target also asks for a type, and never
+	 * misses one. Resolver decides.
+	 *
+	 * @param list<Target> $targets
+	 * @param int          $after   Last product of the page before.
+	 * @return list<int> By ID. A page that is not full is the last one.
+	 */
+	public function page( array $targets, int $after, int $limit ): array {
+		$others     = array_filter( $targets, static fn( Target $target ): bool => null === $target->product_id && null === $target->variation_id );
+		$categories = array_filter( array_column( $others, 'category' ) );
+		$is_wide    = array() !== array_filter( $others, static fn( Target $target ): bool => null === $target->category && null === $target->tag );
+		$posts      = Database::store_table( 'posts' );
+
+		// No object has the ID 0, so a list is never empty.
+		$ids        = array( 0, ...array_filter( array_column( $targets, 'product_id' ) ) );
+		$variations = array( 0, ...array_filter( array_column( $targets, 'variation_id' ) ) );
+		$terms      = array( 0, ...array_filter( array_column( $others, 'tag' ) ), ...( array() === $categories ? array() : self::with_children( $categories, $this->category_parents() ) ) );
+
+		$rows = $this->database->rows(
+			"SELECT p.ID AS id FROM %i p WHERE p.post_type = 'product' AND p.ID > %d AND (
+				( p.post_status = 'publish' AND ( %d = 1 OR p.ID IN ( SELECT r.object_id FROM %i r JOIN %i x ON x.term_taxonomy_id = r.term_taxonomy_id
+				WHERE x.taxonomy IN (%s, %s) AND x.term_id " . self::one_of( $terms ) . ' ) ) )
+				OR p.ID ' . self::one_of( $ids ) . ' OR p.ID IN ( SELECT v.post_parent FROM %i v WHERE v.ID ' . self::one_of( $variations ) . ' )
+			) ORDER BY p.ID LIMIT %d',
+			$posts,
+			$after,
+			$is_wide ? 1 : 0,
+			Database::store_table( 'term_relationships' ),
+			Database::store_table( 'term_taxonomy' ),
+			self::CATEGORY,
+			self::TAG,
+			...$terms,
+			...$ids,
+			...array( $posts ),
+			...$variations,
+			...array( $limit )
+		);
+
+		return array_map( intval( ... ), array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * @param non-empty-array<int> $ids
+	 * @return literal-string
+	 */
+	private static function one_of( array $ids ): string {
+		return 'IN (%d' . str_repeat( ', %d', count( $ids ) - 1 ) . ')';
+	}
+
+	/**
+	 * Products and variations that targets name and that do not exist.
+	 *
+	 * @param list<Target> $targets
+	 * @return list<int>
+	 */
+	public function missing( array $targets ): array {
+		$ids = array_values( array_unique( array_filter( array( ...array_column( $targets, 'product_id' ), ...array_column( $targets, 'variation_id' ) ) ) ) );
+
+		if ( array() === $ids ) {
+			return array();
+		}
+
+		$found = $this->database->rows( "SELECT ID AS id FROM %i WHERE post_type IN ('product', 'product_variation') AND ID " . self::one_of( $ids ), Database::store_table( 'posts' ), ...$ids );
+
+		return array_values( array_diff( $ids, array_map( intval( ... ), array_column( $found, 'id' ) ) ) );
+	}
+
+	/**
+	 * The category above each category that has one.
+	 *
+	 * @return array<int, int>
+	 */
+	private function category_parents(): array {
+		$rows = $this->database->rows( 'SELECT term_id AS term, parent FROM %i WHERE taxonomy = %s AND parent > 0', Database::store_table( 'term_taxonomy' ), self::CATEGORY );
+
+		return array_map( intval( ... ), array_column( $rows, 'parent', 'term' ) );
+	}
+
+	/**
+	 * @param list<int>       $categories
+	 * @param array<int, int> $parents
+	 * @return list<int>
+	 */
+	private static function with_parents( array $categories, array $parents ): array {
+		$found = array();
+
+		foreach ( $categories as $category ) {
+			// A damaged tree can contain a circle.
+			for ( $next = $category; null !== $next && ! isset( $found[ $next ] ); $next = $parents[ $next ] ?? null ) {
+				$found[ $next ] = true;
+			}
+		}
+
+		return array_keys( $found );
+	}
+
+	/**
+	 * @param array<int, int> $categories
+	 * @param array<int, int> $parents
+	 * @return list<int>
+	 */
+	private static function with_children( array $categories, array $parents ): array {
+		$children = array_filter( array_keys( $parents ), static fn( int $category ): bool => array() !== array_intersect( self::with_parents( array( $category ), $parents ), $categories ) );
+
+		return array_values( array_unique( array( ...$categories, ...$children ) ) );
+	}
+}

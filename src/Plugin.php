@@ -30,8 +30,8 @@ use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\RateLimits;
+use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Requests;
-use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\StoreApi\CartExtension;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormRenderer;
@@ -68,10 +68,10 @@ final class Plugin {
 
 		$requests = new Requests( $database );
 
-		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases ) )->register();
+		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases, new References( $database ) ) )->register();
 
 		$catalog = new SnapshotBuilder( $database );
-		$quotes  = new QuoteService( new Targets( new Revisions( $database ) ), $catalog, new Evaluator() );
+		$quotes  = new QuoteService( new Targets( $database ), $catalog, new Evaluator() );
 		$context = new ChildAddContext();
 		$guard   = new PurchaseGuard( $context, $catalog, $quotes );
 		$prices  = new RowPrices();

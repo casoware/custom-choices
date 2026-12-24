@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Catalog\ProductResolver;
 use Casoware\CustomChoices\Catalog\ShopView;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
+use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Evaluator;
@@ -50,7 +51,11 @@ final readonly class QuoteService implements HostRules {
 			return Offer::unreadable( $error );
 		}
 
-		return Offer::of( $this->plan( $read, $this->definitions( $read ), $group_id ) );
+		try {
+			return Offer::of( $this->plan( $read, $this->definitions( $read ), $group_id ) );
+		} catch ( UnclearHost $refusal ) {
+			return self::refuse( $refusal );
+		}
 	}
 
 	/**
@@ -61,8 +66,13 @@ final readonly class QuoteService implements HostRules {
 	 * @param string|null           $locale       Such as `de_DE`; null for the language of the request.
 	 */
 	public function form( int $product_id, ?int $variation_id = null, array $attributes = array(), ?string $locale = null ): Offer {
-		$definitions = self::translated( $this->targets->for_host( $product_id, $variation_id ), $locale );
-		$selection   = Selection::of( $product_id, $variation_id, $attributes, 1, self::revisions( $definitions ), array(), array(), array() );
+		try {
+			$definitions = self::translated( $this->targets->for_host( $product_id, $variation_id ), $locale );
+		} catch ( UnclearHost $refusal ) {
+			return self::refuse( $refusal );
+		}
+
+		$selection = Selection::of( $product_id, $variation_id, $attributes, 1, self::revisions( $definitions ), array(), array(), array() );
 
 		return Offer::of( $this->plan( $selection, $definitions, null ) );
 	}
@@ -96,15 +106,17 @@ final readonly class QuoteService implements HostRules {
 	 */
 	public function again( string $stored, string $group_id, ?int $quantity = null, ?string $without = null ): Offer {
 		try {
-			$read = Selection::from_json( $stored );
+			$read        = Selection::from_json( $stored );
+			$definitions = $this->definitions( $read );
 		} catch ( InvalidInput $error ) {
 			return Offer::unreadable( $error );
+		} catch ( UnclearHost $refusal ) {
+			return self::refuse( $refusal );
 		}
 
-		$definitions = $this->definitions( $read );
-		$read        = $read->with_revisions( self::revisions( $definitions ) );
-		$read        = null === $quantity ? $read : $read->with_quantity( $quantity );
-		$read        = null === $without ? $read : self::without( $read, array( $without ) );
+		$read = $read->with_revisions( self::revisions( $definitions ) );
+		$read = null === $quantity ? $read : $read->with_quantity( $quantity );
+		$read = null === $without ? $read : self::without( $read, array( $without ) );
 
 		return Offer::of( $this->plan( $read, $definitions, $group_id ) );
 	}
@@ -123,8 +135,14 @@ final readonly class QuoteService implements HostRules {
 		}
 
 		$selection = self::without( $plan->selection, array_map( strval( ... ), array_keys( $independent ) ) );
-		$linked    = $this->plan( $selection, $this->definitions( $selection ), $group_id );
-		$amounts   = array_diff_key( $plan->record()['amounts'], $independent );
+
+		try {
+			$linked = $this->plan( $selection, $this->definitions( $selection ), $group_id );
+		} catch ( UnclearHost $refusal ) {
+			return self::refuse( $refusal );
+		}
+
+		$amounts = array_diff_key( $plan->record()['amounts'], $independent );
 
 		return $linked->is_valid() && $linked->record()['amounts'] === $amounts ? Offer::of( $linked ) : $offer;
 	}
@@ -134,6 +152,8 @@ final readonly class QuoteService implements HostRules {
 	 *
 	 * It evaluates the host without any answer. With attributes that the shopper has yet to choose, one combination
 	 * that asks for something is enough.
+	 *
+	 * @throws UnclearHost When it cannot be said what the shopper has to choose. The product may not be bought then.
 	 */
 	public function needs_configuration( int $product_id, ?int $variation_id ): bool {
 		$definitions = $this->targets->for_host( $product_id, $variation_id );
@@ -182,8 +202,15 @@ final readonly class QuoteService implements HostRules {
 		return array() !== array_filter( $plan->issues, static fn( Issue $issue ): bool => 'host' !== $issue->path );
 	}
 
+	private static function refuse( UnclearHost $refusal ): Offer {
+		wc_get_logger()->critical( $refusal->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+
+		return Offer::refused( $refusal );
+	}
+
 	/**
 	 * @return list<Definition>
+	 * @throws UnclearHost When it cannot be said which ones apply.
 	 */
 	private function definitions( Selection $selection ): array {
 		return self::translated( $this->targets->for_host( $selection->host_id, $selection->variation_id ), null );

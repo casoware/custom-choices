@@ -7,15 +7,29 @@ namespace Casoware\CustomChoices\Storage;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\OperandSource;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
+use Casoware\CustomChoices\Engine\Definition\Scope;
+use Casoware\CustomChoices\Engine\Definition\Target;
+use Casoware\CustomChoices\Engine\InvalidInput;
 
 /**
- * Which definitions name a product, category, tag or attribute. The index is a hint for the merchant and can be
- * built again from the documents; a purchase never relies on it.
+ * The index of the published documents: which of them name a product, category, tag or attribute, and for which hosts
+ * each is in force. It can be built again from the documents.
+ *
+ * The index is a hint. A purchase uses an entry only to leave out a definition that does not concern the host, and
+ * only when the entry carries the hash of the document that is in force and has not been changed since. Of every other
+ * definition it reads the document.
  */
 final readonly class References {
 	private const BATCH = 100;
 
-	public function __construct( private Database $database ) {}
+	/** Whether nobody has changed the entry `s` since it was written. */
+	private const IS_INTACT = "s.checksum = CONVERT( MD5( CONCAT_WS( '|', s.definition_id, s.revision, s.content_hash, s.product_id, s.scope ) ) USING ascii )";
+
+	private Revisions $revisions;
+
+	public function __construct( private Database $database ) {
+		$this->revisions = new Revisions( $database );
+	}
 
 	/**
 	 * Where the published revisions name an object.
@@ -35,26 +49,237 @@ final readonly class References {
 		return array_map( static fn( array $row ): Reference => new Reference( (string) $row['definition_key'], (int) $row['revision'], (string) $row['occurrence'] ), $rows );
 	}
 
-	/** Index a revision that is not indexed yet. */
-	public function add( int $definition_id, Definition $definition ): void {
-		foreach ( array_chunk( self::of( $definition ), self::BATCH ) as $batch ) {
-			$values = array();
+	/**
+	 * The scopes of the published definitions, each with the revision that is in force.
+	 *
+	 * Of a definition whose document is damaged, the list has every scope that is still known: the one of the index, else
+	 * what the document still says and what the index said about an earlier revision. When nothing is known, the
+	 * definition may concern any product, and gets a scope for all of them.
+	 *
+	 * @param int|null $product_id Leave out definitions that surely do not concern this product.
+	 * @return list<Scope>
+	 */
+	public function in_force( ?int $product_id = null ): array {
+		$scopes  = array();
+		$unknown = array();
 
-			foreach ( $batch as list( $kind, $object_id, $occurrence ) ) {
-				array_push( $values, $definition_id, $definition->revision, $kind->value, $object_id, $occurrence );
+		foreach ( $this->entries( $product_id ) as $row ) {
+			$key      = (string) $row['definition_key'];
+			$revision = (int) $row['published_revision'];
+			$scope    = '1' === $row['is_intact'] ? self::scope_in( (string) $row['scope'], $key, $revision ) : null;
+
+			if ( null !== $scope && '1' === $row['is_current'] ) {
+				$scopes[] = $scope;
+			} else {
+				$unknown[ $key ] = array( $revision, $scope );
 			}
+		}
 
+		foreach ( array_chunk( $unknown, self::BATCH, true ) as $batch ) {
+			array_push( $scopes, ...$this->without_index( $batch ) );
+		}
+
+		return $scopes;
+	}
+
+	/** Index a revision. The entry of the scope then belongs to this revision. */
+	public function add( int $definition_id, Definition $definition ): void {
+		$found = array_map(
+			static fn( array $reference ): array => array( $definition_id, $definition->revision, $reference[0]->value, $reference[1], $reference[2] ),
+			self::of( $definition )
+		);
+
+		foreach ( array_chunk( $found, self::BATCH ) as $batch ) {
 			$this->database->run(
 				'INSERT INTO %i (definition_id, revision, kind, object_id, occurrence) VALUES (%d, %d, %s, %d, %s)' . str_repeat( ', (%d, %d, %s, %d, %s)', count( $batch ) - 1 ),
 				Database::table( 'refs' ),
-				...$values
+				...array_merge( ...$batch )
 			);
 		}
+
+		$scope = $definition->scope();
+		$entry = array(
+			'definition_id' => $definition_id,
+			'revision'      => $definition->revision,
+			'content_hash'  => $definition->content_hash(),
+			'product_id'    => $scope->only_product() ?? 0,
+			'scope'         => $scope->to_json(),
+		);
+		$this->database->run( 'DELETE FROM %i WHERE definition_id = %d', Database::table( 'scopes' ), $definition_id );
+		$this->database->insert( 'scopes', $entry + array( 'checksum' => md5( implode( '|', $entry ) ) ) );
 	}
 
 	/** Forget the revisions before this one. */
 	public function delete_older( int $definition_id, int $revision ): void {
 		$this->database->run( 'DELETE FROM %i WHERE definition_id = %d AND revision < %d', Database::table( 'refs' ), $definition_id, $revision );
+	}
+
+	/**
+	 * Compare a part of the index with the documents and change nothing.
+	 *
+	 * @param int $after `next` of the part before; 0 for the first one.
+	 */
+	public function check( int $after = 0 ): ReferencesReport {
+		return $this->inspect( $after, false );
+	}
+
+	/**
+	 * Compare a part of the index with the documents and build again what differs. Each definition is one transaction, so
+	 * this can stop at any time. What is known about a damaged document stays as it is.
+	 *
+	 * @param int $after `next` of the part before; 0 for the first one.
+	 */
+	public function rebuild( int $after = 0 ): ReferencesReport {
+		return $this->inspect( $after, true );
+	}
+
+	private function inspect( int $after, bool $is_rebuild ): ReferencesReport {
+		$rows      = $this->database->rows( 'SELECT id, definition_key, published_revision FROM %i WHERE id > %d AND published_revision IS NOT NULL ORDER BY id LIMIT %d', Database::table( 'definitions' ), $after, self::BATCH );
+		$ids       = array_map( intval( ... ), array_column( $rows, 'id', 'definition_key' ) );
+		$documents = $this->revisions->documents( array_map( intval( ... ), array_column( $rows, 'published_revision', 'definition_key' ) ) );
+		$stored    = $this->stored( array_values( $ids ) );
+		$outdated  = array();
+		$damaged   = array();
+
+		foreach ( $documents as $key => $definition ) {
+			if ( null === $definition ) {
+				$damaged[] = $key;
+			} elseif ( ( $stored[ $ids[ $key ] ] ?? array() ) !== self::expected( $definition ) ) {
+				$outdated[] = $key;
+
+				if ( $is_rebuild ) {
+					$this->replace( $ids[ $key ], $definition );
+				}
+			}
+		}
+
+		return new ReferencesReport( self::BATCH === count( $rows ) ? (int) end( $rows )['id'] : null, $outdated, $damaged );
+	}
+
+	private function replace( int $definition_id, Definition $definition ): void {
+		$this->database->atomically(
+			function () use ( $definition_id, $definition ): void {
+				// Whoever publishes at this moment writes the index too, and waits here or has done it already.
+				if ( (int) $this->database->value( 'SELECT published_revision FROM %i WHERE id = %d FOR UPDATE', Database::table( 'definitions' ), $definition_id ) === $definition->revision ) {
+					$this->database->run( 'DELETE FROM %i WHERE definition_id = %d', Database::table( 'refs' ), $definition_id );
+					$this->add( $definition_id, $definition );
+				}
+			}
+		);
+	}
+
+	/**
+	 * What the index has about each definition, in a form that expected() has as well.
+	 *
+	 * @param list<int> $ids
+	 * @return array<int, list<string>>
+	 */
+	private function stored( array $ids ): array {
+		if ( array() === $ids ) {
+			return array();
+		}
+
+		$found = array();
+		$in    = 'IN (%d' . str_repeat( ', %d', count( $ids ) - 1 ) . ')';
+
+		foreach ( $this->database->rows( "SELECT definition_id, revision, kind, object_id, occurrence FROM %i WHERE definition_id $in", Database::table( 'refs' ), ...$ids ) as $row ) {
+			$found[ (int) $row['definition_id'] ][] = "{$row['revision']} {$row['kind']} {$row['object_id']} {$row['occurrence']}";
+		}
+
+		foreach ( $this->database->rows( 'SELECT definition_id, revision, content_hash FROM %i s WHERE ' . self::IS_INTACT . " AND definition_id $in", Database::table( 'scopes' ), ...$ids ) as $row ) {
+			$found[ (int) $row['definition_id'] ][] = "{$row['revision']} scope {$row['content_hash']}";
+		}
+
+		return array_map( self::sorted( ... ), $found );
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function expected( Definition $definition ): array {
+		$lines   = array_map( static fn( array $reference ): string => "{$definition->revision} {$reference[0]->value} {$reference[1]} {$reference[2]}", self::of( $definition ) );
+		$lines[] = "{$definition->revision} scope {$definition->content_hash()}";
+
+		return self::sorted( $lines );
+	}
+
+	/**
+	 * @param list<string> $lines
+	 * @return list<string>
+	 */
+	private static function sorted( array $lines ): array {
+		sort( $lines, SORT_STRING );
+
+		return $lines;
+	}
+
+	/**
+	 * Every published definition, except those whose entry says that they are for another product.
+	 *
+	 * @return list<array<string, string|null>>
+	 */
+	private function entries( ?int $product_id ): array {
+		$definitions = Database::table( 'definitions' );
+		$published   = DefinitionStatus::Published->value;
+		$is_current  = 's.revision = d.published_revision AND s.content_hash = r.content_hash';
+		// Without a product nothing is left out: the condition is then the number 0.
+		$is_other = null === $product_id ? '%d' : 's.product_id NOT IN (0, %d)';
+
+		try {
+			return $this->database->rows(
+				'SELECT d.definition_key, d.published_revision, s.scope, ' . self::IS_INTACT . " AS is_intact, $is_current AS is_current
+				FROM %i d LEFT JOIN %i s ON s.definition_id = d.id LEFT JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision
+				WHERE d.status = %s AND NOT COALESCE( $is_other AND $is_current AND " . self::IS_INTACT . ', 0 )',
+				$definitions,
+				Database::table( 'scopes' ),
+				Database::table( 'revisions' ),
+				$published,
+				$product_id ?? 0
+			);
+		} catch ( StorageFailure $error ) {
+			// Without its table, such as in the middle of an update, there is no index. That is slow, and nothing else.
+			wc_get_logger()->warning( 'The index of the definitions cannot be read: ' . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+
+			return $this->database->rows( 'SELECT definition_key, published_revision, NULL AS scope, 0 AS is_intact, 0 AS is_current FROM %i WHERE status = %s', $definitions, $published );
+		}
+	}
+
+	/**
+	 * @param array<string, array{int, Scope|null}> $definitions Revision in force and an outdated scope, by key.
+	 * @return list<Scope>
+	 */
+	private function without_index( array $definitions ): array {
+		$revisions = array_map( static fn( array $definition ): int => $definition[0], $definitions );
+		$scopes    = array();
+		$damaged   = array();
+
+		foreach ( $this->revisions->documents( $revisions ) as $key => $document ) {
+			if ( null === $document ) {
+				$damaged[ $key ] = $revisions[ $key ];
+			} else {
+				$scopes[] = $document->scope();
+			}
+		}
+
+		$texts = $this->revisions->texts( $damaged );
+
+		foreach ( $damaged as $key => $revision ) {
+			$known = array_filter( array( self::scope_in( (string) ( $texts[ $key ]['document'] ?? '' ), $key, $revision ), $definitions[ $key ][1] ) );
+			array_push( $scopes, ...( array() === $known ? array( new Scope( $key, $revision, 0, array( new Target( all: true ) ), array(), null ) ) : array_values( $known ) ) );
+		}
+
+		return $scopes;
+	}
+
+	/** The scope that a text describes, for the revision that is in force. Null when it describes none. */
+	private static function scope_in( string $json, string $key, int $revision ): ?Scope {
+		try {
+			$scope = Scope::from_json( $json );
+		} catch ( InvalidInput ) {
+			return null;
+		}
+
+		return new Scope( $key, $revision, $scope->priority, $scope->include, $scope->exclude, $scope->replaces );
 	}
 
 	/**

@@ -109,9 +109,18 @@ final readonly class Definitions {
 	}
 
 	/**
+	 * What publish() would put in force, for checks and previews.
+	 *
+	 * @throws InvalidInput When the draft cannot be read.
+	 */
+	public function upcoming( StoredDefinition $stored ): Definition {
+		return $this->next_revision( $stored, $stored->draft );
+	}
+
+	/**
 	 * Publish the draft as a new revision. A paused definition is in force again.
 	 *
-	 * Checks that need the catalog, or the other definitions of a host, belong to the caller.
+	 * Checks that need the catalog, or the other definitions of a host, belong to the caller: see Catalog\Publisher.
 	 *
 	 * @param int|null $expected_revision The published revision that the author has seen; null for none.
 	 * @throws InvalidInput   With every reason why the draft cannot be published.
@@ -181,16 +190,10 @@ final readonly class Definitions {
 	}
 
 	/**
-	 * Write revision and index, then move the pointer, all in one transaction.
-	 *
 	 * The first revision keeps the number in its document, so that an imported definition and the selections that
 	 * name it stay valid. Every later one gets the next number.
 	 */
-	private function put_in_force( StoredDefinition $stored, ?int $expected_revision, string $json ): StoredDefinition {
-		if ( $stored->published_revision !== $expected_revision ) {
-			Refused::because( IssueCode::StaleRevision );
-		}
-
+	private function next_revision( StoredDefinition $stored, string $json ): Definition {
 		$document = self::decode( $json );
 		$latest   = $this->revisions->latest( $stored->id );
 
@@ -198,7 +201,18 @@ final readonly class Definitions {
 			$document->revision = ( $latest ?? 0 ) + 1;
 		}
 
-		$definition = Definition::from_data( $document );
+		return Definition::from_data( $document );
+	}
+
+	/**
+	 * Write revision and index, then move the pointer, all in one transaction.
+	 */
+	private function put_in_force( StoredDefinition $stored, ?int $expected_revision, string $json ): StoredDefinition {
+		if ( $stored->published_revision !== $expected_revision ) {
+			Refused::because( IssueCode::StaleRevision );
+		}
+
+		$definition = $this->next_revision( $stored, $json );
 		InvalidInput::throw_if( ( new Publication() )->check( $definition ) );
 
 		$this->database->atomically(

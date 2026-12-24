@@ -5,7 +5,9 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Http;
 
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
+use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\Schema;
 use Casoware\CustomChoices\Storage\StoredRevision;
@@ -60,9 +62,16 @@ final class StorageTest extends HttpTestCase {
 
 		$requests = array_map( fn(): array => $this->shopper()->request( 'GET', '/product/adapter/' ), range( 1, 4 ) );
 		$this->assertSame( array( 200, 200, 200, 200 ), array_map( static fn( Response $response ): int => $response->status, Shopper::parallel( $requests ) ) );
-		$this->assertSame( array( '5', Schema::TABLES ), $this->version_and_tables() );
+		$this->assertSame( array( '6', Schema::TABLES ), $this->version_and_tables() );
 		$this->assertSame( '0', $this->leases( 'migration' ) );
 		$this->assertSame( 'mat@1', ( new Revisions( DefinitionStore::database() ) )->get( $id, 1 )?->key() );
+
+		// The upgrade also asks for the entries of the new tables.
+		$index = new References( DefinitionStore::database() );
+		$this->assertSame( array( 'mat' ), $index->check()->outdated );
+		$this->assertTrue( as_has_scheduled_action( Maintenance::INDEX ) );
+		do_action( Maintenance::INDEX, 0 );
+		$this->assertSame( array(), $index->check()->outdated );
 	}
 
 	public function test_a_first_start_with_parallel_requests_creates_every_table_once(): void {
@@ -73,7 +82,7 @@ final class StorageTest extends HttpTestCase {
 		delete_option( Migrator::OPTION );
 		$requests = array_map( fn(): array => $this->shopper()->request( 'GET', '/product/adapter/' ), range( 1, 6 ) );
 		$this->assertSame( array_fill( 0, 6, 200 ), array_map( static fn( Response $response ): int => $response->status, Shopper::parallel( $requests ) ) );
-		$this->assertSame( array( '5', Schema::TABLES ), $this->version_and_tables() );
+		$this->assertSame( array( '6', Schema::TABLES ), $this->version_and_tables() );
 	}
 
 	private function leases( string $name ): ?string {

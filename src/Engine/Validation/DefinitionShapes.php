@@ -23,6 +23,9 @@ final readonly class DefinitionShapes {
 	public const MAX_NODES      = 256;
 	public const MAX_RULES      = 1024;
 
+	/** The properties that say for which hosts a definition is in force. */
+	public const SCOPE = array( 'id', 'revision', 'priority', 'targets', 'replaces' );
+
 	private const MAX_COUNT = 1000000;
 
 	private const PRICES_WITH_AMOUNT = array( PriceMode::Fixed, PriceMode::AmountOff );
@@ -31,8 +34,6 @@ final readonly class DefinitionShapes {
 	public function __construct( private NodeKinds $kinds ) {}
 
 	public function document(): Shape {
-		$targets = Shape::list_of( $this->target() );
-
 		return Shape::object(
 			array(
 				'schemaVersion' => Shape::one_of( array( self::SCHEMA_VERSION ) ),
@@ -41,13 +42,7 @@ final readonly class DefinitionShapes {
 				'preset'        => Shape::one_of( array( 'fields', 'accessories', 'kit', 'guided' ) ),
 				'priority'      => Shape::integer(),
 				'placement'     => Shape::one_of( array( 'form', 'manual' ) ),
-				'targets'       => Shape::object(
-					array(
-						'include' => $targets,
-						'exclude' => $targets,
-					),
-					array( 'include', 'exclude' )
-				),
+				'targets'       => $this->targets(),
 				'package'       => Shape::object(
 					array(
 						'mode'       => Shape::one_of( array( 'host', 'assembled', 'loose', 'virtual' ) ),
@@ -64,6 +59,20 @@ final readonly class DefinitionShapes {
 				'translations'  => Shape::map_of( Shape::map_of( Shape::text() ) ),
 			),
 			array( 'schemaVersion', 'id', 'revision', 'preset', 'targets', 'nodes', 'rules' )
+		);
+	}
+
+	/** The part of a document with the properties of SCOPE. */
+	public function scope(): Shape {
+		return Shape::object(
+			array(
+				'id'       => $this->id(),
+				'revision' => Shape::integer( 1 ),
+				'priority' => Shape::integer(),
+				'targets'  => $this->targets(),
+				'replaces' => $this->id(),
+			),
+			array( 'id', 'revision', 'targets' )
 		);
 	}
 
@@ -316,6 +325,18 @@ final readonly class DefinitionShapes {
 			'scale'        => Shape::integer( 0, 6 ),
 			'minSelected'  => $this->count(),
 			'maxSelected'  => $this->count(),
+		);
+	}
+
+	private function targets(): Shape {
+		$targets = Shape::list_of( $this->target() );
+
+		return Shape::object(
+			array(
+				'include' => $targets,
+				'exclude' => $targets,
+			),
+			array( 'include', 'exclude' )
 		);
 	}
 

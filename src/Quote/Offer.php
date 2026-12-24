@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Quote;
 
+use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\Plan;
@@ -13,8 +14,8 @@ use Casoware\CustomChoices\Engine\Plan;
  */
 final readonly class Offer {
 	/**
-	 * @param Plan|null   $plan   Null when the selection could not be read.
-	 * @param list<Issue> $issues Of the plan, or of the reading.
+	 * @param Plan|null   $plan   Null when the selection could not be read or the product cannot be sold.
+	 * @param list<Issue> $issues Of the plan, or why there is none.
 	 */
 	private function __construct(
 		public ?Plan $plan,
@@ -27,6 +28,11 @@ final readonly class Offer {
 
 	public static function unreadable( InvalidInput $error ): self {
 		return new self( null, $error->issues );
+	}
+
+	/** The product cannot be sold at all, whatever was selected. */
+	public static function refused( UnclearHost $refusal ): self {
+		return new self( null, $refusal->issues );
 	}
 
 	/** @phpstan-assert-if-true !null $this->plan */

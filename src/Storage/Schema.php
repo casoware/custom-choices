@@ -15,7 +15,7 @@ use Closure;
  */
 final class Schema {
 	/** Every table, by its name without prefixes. */
-	public const TABLES = array( 'definitions', 'revisions', 'refs', 'requests', 'locks' );
+	public const TABLES = array( 'definitions', 'revisions', 'refs', 'requests', 'locks', 'scopes' );
 
 	/**
 	 * @return array<int, Closure(Database): void> By version.
@@ -27,6 +27,7 @@ final class Schema {
 			3 => self::create_revisions( ... ),
 			4 => self::create_references( ... ),
 			5 => self::create_requests( ... ),
+			6 => self::create_scopes( ... ),
 		);
 	}
 
@@ -115,6 +116,22 @@ final class Schema {
 				KEY expires_at (expires_at)
 			) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4',
 			Database::table( 'requests' )
+		);
+	}
+
+	/** The scope of the published revision of each definition, beside its documents: a part of the index. */
+	private static function create_scopes( Database $database ): void {
+		$database->run(
+			'CREATE TABLE IF NOT EXISTS %i (
+				definition_id bigint unsigned NOT NULL,
+				revision bigint unsigned NOT NULL,
+				content_hash char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+				product_id bigint NOT NULL,
+				scope longtext NOT NULL,
+				checksum char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+				PRIMARY KEY (definition_id)
+			) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4',
+			Database::table( 'scopes' )
 		);
 	}
 }

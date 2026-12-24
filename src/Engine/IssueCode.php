@@ -54,6 +54,7 @@ enum IssueCode: string {
 	case InvalidDefault       = 'invalid_default';
 	case Unreachable          = 'unreachable';
 	case InvalidReference     = 'invalid_reference';
+	case AmbiguousReplacement = 'ambiguous_replacement';
 	case UnmappedComponent    = 'unmapped_component';
 	case UnsupportedField     = 'unsupported_field';
 	case UnsupportedPriceType = 'unsupported_price_type';

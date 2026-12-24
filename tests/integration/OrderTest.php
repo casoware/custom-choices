@@ -94,6 +94,62 @@ final class OrderTest extends StoreTestCase {
 		return array_combine( self::CHANNELS, array_map( static fn( string $channel ): array => array( $channel ), self::CHANNELS ) );
 	}
 
+	/** One definition for the cable, and one for the whole store that finds it too. */
+	#[DataProvider( 'channels' )]
+	public function test_two_definitions_on_one_host_are_bought_as_one_group( string $channel ): void {
+		DefinitionStore::publish( 'cable@7' );
+		DefinitionStore::publish(
+			'mat@1',
+			array(
+				'priority' => -1,
+				'targets'  => (object) array(
+					'include' => array( (object) array( 'all' => true ) ),
+					'exclude' => array(),
+				),
+			)
+		);
+		$selection = json_decode( Selections::cable() );
+
+		$selection->definitionRevision = 'mat@1+cable@7';
+		$selection->answers->mounting  = 'loose';
+
+		$shop = 'Store API' === $channel ? new StoreApiChannel( $this->rest( ... ) ) : new ClassicChannel( $this->capture( ... ), $this->next_request( ... ) );
+		$shop->quote( 'both', Json::canonical( $selection ) );
+		$this->assertSame( array(), $shop->commit( 'both' )->messages );
+
+		$groups = LiveCart::rows();
+		$this->assertCount( 1, $groups );
+		$group = (string) array_key_first( $groups );
+		$this->next_request();
+
+		$order    = $this->place( $channel );
+		$snapshot = $this->snapshot( $order, $group );
+		$rows     = array(
+			array( 'host', 101, 2, 7600 ),
+			array( 'clip', 810, 2, 800 ),
+			array( 'length', 600, 2, 1800 ),
+			array( 'sleeve', 601, 2, 600 ),
+			array( 'setup', 602, 1, 500 ),
+			array( 'offer', 300, 1, 1620 ),
+		);
+
+		$this->assertSame( $rows, $groups[ $group ] );
+		$this->assertSame( $rows, self::rows( ( new SnapshotRepository() )->items( $order )[ $group ] ) );
+		$this->assert_recorded( array( $group ), $order );
+		$this->assertSame( array( 'cable@7', 'mat@1' ), array_keys( $snapshot->data['contentHashes'] ) );
+		$this->assertSame( array( 12920, 12920 ), array( $snapshot->data['subtotal'], LiveCart::minor( $order->get_subtotal() ) ) );
+		$this->assertSame( array( 'mounting', 'length', 'sleeve', 'label' ), array_column( $snapshot->answers(), 'path' ) );
+		$this->assertSame(
+			array(
+				100 => 2,
+				300 => 1,
+				601 => 2,
+				810 => 2,
+			),
+			$this->reduced_stock( $order )
+		);
+	}
+
 	public function test_the_instruction_of_an_option_without_a_product_is_kept(): void {
 		DefinitionStore::publish( 'lamp@1' );
 		$group  = LiveCart::add( Selections::lamp( 1, 'base' ) );

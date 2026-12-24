@@ -74,6 +74,7 @@ Tag the tests of a gate with `#[Group( 'Q01' )]` and `{ tag: '@Q01' }`. The doub
 | `assets/src/` | TypeScript and styles, one folder per entry point |
 | `build/` | Compiled scripts, not committed |
 | `tests/` | Unit tests in `unit/`, Vitest tests in `js/`, tests against a store in `integration/`, `http/` and `e2e/` |
+| `tests/perf/` | Scripts that measure large catalogs in a test store and remove them again |
 | `tests/env/`, `tests/doubles/` | The test store: containers, versions, seed data, and stand-ins for a gateway, a carrier and other plugins |
 
 ### Modules
@@ -91,6 +92,7 @@ Each folder under `src/` is a module with its own namespace. A module uses only 
 
 - All statements go through `Storage\Database`, which prepares them and turns every failure into an exception. Texts of people need its `insert()` or `update()`.
 - A change of the tables is a new step in `Storage\Schema` with the next number. A released step never changes, every step can run twice, and a new table joins `Schema::TABLES`.
+- The index of `Storage\References` is a hint. A purchase may use it to leave out a document only when the entry carries the hash of the published document and its own checksum fits; otherwise it reads the document. When nobody can say which definitions apply, the product is not sold.
 - Every change of a definition compares its lock version in the statement that writes. A published revision is never changed or deleted.
 - Work that only one process may do at a time holds a lease of `Storage\Leases`. A holder cannot take the same lease again.
 

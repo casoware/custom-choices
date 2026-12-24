@@ -28,6 +28,7 @@ use Casoware\CustomChoices\Engine\Definition\PriceRule;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
 use Casoware\CustomChoices\Engine\Definition\Range;
 use Casoware\CustomChoices\Engine\Definition\Rule;
+use Casoware\CustomChoices\Engine\Definition\Scope;
 use Casoware\CustomChoices\Engine\Definition\SlotNode;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Engine\Definition\UnitBasis;
@@ -97,6 +98,20 @@ final readonly class DefinitionReader {
 			array_map( get_object_vars( ... ), get_object_vars( $data->translations ?? new stdClass() ) ),
 			$canonical
 		);
+	}
+
+	/**
+	 * Only for which hosts the document is meant. Its other parts can be anything.
+	 *
+	 * @param stdClass $data The document or a part of it.
+	 * @throws InvalidInput When that cannot be said.
+	 */
+	public function scope( stdClass $data ): Scope {
+		$issues = new Issues();
+		$this->shapes->scope()->check( (object) array_intersect_key( get_object_vars( $data ), array_flip( DefinitionShapes::SCOPE ) ), '', $issues );
+		InvalidInput::throw_if( $issues->in_structure_order() );
+
+		return new Scope( $data->id, $data->revision, $data->priority ?? 0, array_map( $this->target( ... ), $data->targets->include ), array_map( $this->target( ... ), $data->targets->exclude ), $data->replaces ?? null );
 	}
 
 	/**

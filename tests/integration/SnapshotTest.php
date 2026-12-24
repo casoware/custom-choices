@@ -18,7 +18,6 @@ use Casoware\CustomChoices\Engine\Catalog\StockStatus;
 use Casoware\CustomChoices\Engine\CatalogSnapshot;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\IssueCode;
-use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Order;
@@ -469,13 +468,13 @@ final class SnapshotTest extends StoreTestCase {
 		}
 
 		DefinitionStore::open()->pause( 'paused', 2 );
-		$found = static fn( int $product, ?int $variation = null ): array => array_map( static fn( Definition $definition ): string => $definition->id, ( new Targets( new Revisions( DefinitionStore::database() ) ) )->for_host( $product, $variation ) );
+		$found = static fn( int $product, ?int $variation = null ): array => array_map( static fn( Definition $definition ): string => $definition->id, ( new Targets( DefinitionStore::database() ) )->for_host( $product, $variation ) );
 
-		$this->assertSame( array( 'black', 'partly', 'later' ), $found( 100, 101 ) );
-		$this->assertSame( array( 'later' ), $found( 100, 102 ) );
-		$this->assertSame( array( 'partly', 'later' ), $found( 100 ) );
-		$this->assertSame( array( 'other' ), $found( 300 ) );
-		$this->assertSame( array(), $found( 850 ) );
+		$this->assertSame( array( 'black', 'except', 'groups', 'partly', 'later' ), $found( 100, 101 ) );
+		$this->assertSame( array( 'except', 'groups', 'later' ), $found( 100, 102 ) );
+		$this->assertSame( array( 'except', 'groups', 'partly', 'later' ), $found( 100 ) );
+		$this->assertSame( array( 'groups', 'other' ), $found( 300 ) );
+		$this->assertSame( array( 'groups' ), $found( 850 ) );
 	}
 
 	private function builder(): SnapshotBuilder {

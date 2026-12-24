@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Engine;
 use Casoware\CustomChoices\Engine\Definition\Node;
 use Casoware\CustomChoices\Engine\Definition\PackageRule;
 use Casoware\CustomChoices\Engine\Definition\Rule;
+use Casoware\CustomChoices\Engine\Definition\Scope;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
 use Casoware\CustomChoices\Engine\Validation\NodeKinds;
@@ -63,6 +64,11 @@ final readonly class Definition {
 	 */
 	public function key(): string {
 		return "{$this->id}@{$this->revision}";
+	}
+
+	/** For which hosts it is in force. */
+	public function scope(): Scope {
+		return new Scope( $this->id, $this->revision, $this->priority, $this->include, $this->exclude, $this->replaces );
 	}
 
 	public function canonical_json(): string {

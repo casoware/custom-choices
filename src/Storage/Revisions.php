@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Storage;
 
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
+use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
 
 /**
@@ -30,21 +31,54 @@ final readonly class Revisions {
 	}
 
 	/**
-	 * The published revision of every definition that is in force.
+	 * Many revisions, in one statement.
 	 *
-	 * @return list<Definition> In the order in which definitions apply: by priority, then by key.
-	 * @throws StorageFailure When a document is not the one that was published.
+	 * @param array<string, int> $revisions Revision by the key of its definition.
+	 * @return array<string, Definition|null> By the same key, in the same order. Null when the document is not there, is
+	 *                                        not the one that was published, or cannot be read.
 	 */
-	public function in_force(): array {
-		return array_map(
-			static fn( array $row ): Definition => self::read( (int) $row['definition_id'], (int) $row['revision'], $row ),
+	public function documents( array $revisions ): array {
+		$found = array_fill_keys( array_keys( $revisions ), null );
+
+		foreach ( $this->texts( $revisions ) as $key => $row ) {
+			try {
+				$found[ $key ] = self::read( (int) $row['definition_id'], $revisions[ $key ], $row );
+			} catch ( StorageFailure | InvalidInput ) {
+				continue; // It stays null. The caller knows what that means for its hosts.
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * What is stored, whether it is right or not.
+	 *
+	 * @param array<string, int> $revisions Revision by the key of its definition.
+	 * @return array<string, array<string, string|null>> Columns by the same key; missing when there is no such revision.
+	 */
+	public function texts( array $revisions ): array {
+		if ( array() === $revisions ) {
+			return array();
+		}
+
+		$pairs = array();
+
+		foreach ( $revisions as $key => $revision ) {
+			array_push( $pairs, $key, $revision );
+		}
+
+		return array_column(
 			$this->database->rows(
-				'SELECT r.definition_id, r.revision, r.document, r.content_hash FROM %i d JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision
-				WHERE d.status = %s ORDER BY d.priority, d.definition_key',
+				'SELECT d.definition_key, r.definition_id, r.document, r.content_hash FROM %i d JOIN %i r ON r.definition_id = d.id
+				WHERE d.definition_key IN (%s' . str_repeat( ', %s', count( $revisions ) - 1 ) . ') AND ( ( d.definition_key = %s AND r.revision = %d )' . str_repeat( ' OR ( d.definition_key = %s AND r.revision = %d )', count( $revisions ) - 1 ) . ' )',
 				Database::table( 'definitions' ),
 				Database::table( 'revisions' ),
-				DefinitionStatus::Published->value
-			)
+				...array_keys( $revisions ),
+				...$pairs
+			),
+			null,
+			'definition_key'
 		);
 	}
 
