@@ -1,0 +1,17 @@
+includes:
+	- vendor/szepeviktor/phpstan-wordpress/extension.neon
+
+parameters:
+	level: 6
+	phpVersion: 80300
+	paths:
+		- casoware-custom-choices.php
+		- bin/check-boundaries.php
+		- src
+		- tests
+	excludePaths:
+		analyse:
+			# Stand-ins that repeat the signatures of the WordPress stubs.
+			- tests/unit/Stubs/*
+	scanFiles:
+		- vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php

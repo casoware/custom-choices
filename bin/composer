@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Composer in a container, so that the host needs Docker but no PHP.
+# Usage: bin/composer <composer arguments>
+# CWCHOICE_PHP=8.4 bin/composer check   runs the same with another PHP (8.3, 8.4 or 8.5).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+php="${CWCHOICE_PHP:-8.3}"
+composer_version=2.11.4
+image="cwchoice-composer:${composer_version}-php${php}"
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+	printf 'FROM wordpress:cli-3.0.1-php%s\nCOPY --from=composer:%s /usr/bin/composer /usr/local/bin/composer\n' "$php" "$composer_version" |
+		docker build --quiet --tag "$image" - >&2
+fi
+
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/cwchoice-composer"
+mkdir -p "$cache"
+
+exec docker run --rm --interactive --name "cwchoice-composer-$$" \
+	--user "$(id -u):$(id -g)" \
+	--volume "$root:/app" --workdir /app \
+	--volume "$cache:/cache" \
+	--env HOME=/tmp --env COMPOSER_HOME=/cache --env COMPOSER_ROOT_VERSION=1.0.0 \
+	--entrypoint composer "$image" "$@"
