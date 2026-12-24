@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import suite from '../fixtures/BUILDER-CASES.json';
 import {
 	comparable,
@@ -21,10 +21,13 @@ import {
 	type FormKind,
 } from './shopper';
 import { expect, test, type Store } from './store';
+import { StoreApi } from './store-api';
 
 /*
  * C01, C02, C05 and C06 on every purchase path, as a guest and logged in: the forms of the theme of the store, then the
- * checkout that goes with it (classic theme to the classic checkout, block theme to the Checkout block).
+ * checkout that goes with it (classic theme to the classic checkout, block theme to the Checkout block). C01 and C06 are
+ * the purchase of gate Q01 and run on two more surfaces: the classic theme with the Checkout block, and the Store API
+ * alone, without any page of the shop.
  *
  * The two themes run in two stores, so no test can read both. Each flow compares its stored order with one committed
  * record of the vector in tests/e2e/records, field by field (record.ts says what is left out). All flows that match one
@@ -251,6 +254,52 @@ async function expectStock(
 }
 
 /**
+ * The one order of the store, and the ID of the account "customer", as staff read them.
+ *
+ * @param browser
+ * @param baseURL
+ */
+async function theOnlyOrder(
+	browser: Browser,
+	baseURL: string | undefined
+): Promise< { order: StoredOrder; account: number | undefined } > {
+	const staff = await openStaff( browser, baseURL );
+	const orders = await staff.get< StoredOrder[] >( 'orders' );
+	const [ account ] = await staff.get< { id: number }[] >(
+		'customers?email=customer@shop.test'
+	);
+	await staff.close();
+	expect( orders ).toHaveLength( 1 );
+	return { order: orders[ 0 ] as StoredOrder, account: account?.id };
+}
+
+async function expectNoOrder(
+	browser: Browser,
+	baseURL: string | undefined
+): Promise< void > {
+	const staff = await openStaff( browser, baseURL );
+	expect( await staff.get( 'orders' ) ).toEqual( [] );
+	expect( await staff.get( 'orders?status=checkout-draft' ) ).toEqual( [] );
+	await staff.close();
+}
+
+/**
+ * The last answer to the question for a price names the missing answer of the vector.
+ *
+ * @param entry
+ * @param answers Of the quote route, in the order in which they came.
+ */
+async function expectRefused(
+	entry: Vector,
+	answers: Promise< { issues: { error: string; path: string }[] } >[]
+): Promise< void > {
+	await expect.poll( () => answers.length ).toBeGreaterThan( 0 );
+	expect( ( await answers.at( -1 ) )?.issues ).toMatchObject( [
+		{ error: entry.expect.error, path: entry.expect.path },
+	] );
+}
+
+/**
  * WooCommerce writes its version into the order; it has to be the pinned one of this pair.
  *
  * @param store
@@ -262,21 +311,35 @@ function pinnedWooCommerce( store: Store ): string {
 	)?.[ 1 ] as string;
 }
 
-for ( const form of FORMS ) {
-	for ( const shopper of SHOPPERS ) {
-		const path = ( checkout: string ) =>
-			`${ form } form to ${ checkout } checkout as ${ shopper }`;
-		const checkout = process.env.CWCHOICE_THEME as 'classic' | 'block';
+/** The checkout of the theme of the store comes first. A classic theme can have the Checkout block, too. */
+const CHECKOUTS =
+	process.env.CWCHOICE_THEME === 'block'
+		? ( [ 'block' ] as const )
+		: ( [ 'classic', 'block' ] as const );
 
-		for ( const id of [ 'C01', 'C02', 'C05' ] ) {
-			test( `${ id } ${ path( checkout ) }`, async ( {
-				page,
-				store,
-				browser,
-				baseURL,
-			} ) => {
+/** Every flow of a form: C01 and C06 on every checkout, the other vectors on that of the theme. */
+const FLOWS = FORMS.flatMap( ( form ) =>
+	SHOPPERS.flatMap( ( shopper ) =>
+		CHECKOUTS.map( ( checkout, index ) => ( {
+			form,
+			shopper,
+			checkout,
+			vectors: index === 0 ? [ 'C01', 'C02', 'C05' ] : [ 'C01' ],
+		} ) )
+	)
+);
+
+for ( const { form, shopper, checkout, vectors } of FLOWS ) {
+	const path = `${ form } form to ${ checkout } checkout as ${ shopper }`;
+
+	for ( const id of vectors ) {
+		test(
+			`${ id } ${ path }`,
+			{ tag: id === 'C01' ? '@Q01' : [] },
+			async ( { page, store, browser, baseURL } ) => {
 				const entry = vector( id );
 				const isEdit = id === 'C05';
+				await store.useCheckout( checkout );
 
 				if ( shopper === 'customer' ) {
 					await logIn( page, 'customer' );
@@ -295,43 +358,47 @@ for ( const form of FORMS ) {
 					await editOutSleeve( page, entry.expect.preCouponSubtotal );
 				}
 
-				await placeOrder( page, store.theme );
+				await placeOrder( page, checkout );
 
-				const staff = await openStaff( browser, baseURL );
-				const orders = await staff.get< StoredOrder[] >( 'orders' );
-				expect( orders ).toHaveLength( 1 );
-				const [ order ] = orders as [ StoredOrder ];
-				const [ account ] = await staff.get< { id: number }[] >(
-					'customers?email=customer@shop.test'
+				const { order, account } = await theOnlyOrder(
+					browser,
+					baseURL
 				);
-				await staff.close();
-
 				expect( order.customer_id ).toBe(
-					shopper === 'guest' ? 0 : account?.id
+					shopper === 'guest' ? 0 : account
 				);
 				expect( order.created_via ).toBe(
-					store.theme === 'classic' ? 'checkout' : 'store-api'
+					checkout === 'classic' ? 'checkout' : 'store-api'
 				);
 				expect( order.version ).toBe( pinnedWooCommerce( store ) );
 				expectTheVector( order, entry, isEdit ? 2 : 1 );
 				await expectStock( store, entry.expect.demand );
 				expect( comparable( order ) ).toStrictEqual( record( id ) );
-			} );
-		}
+			}
+		);
+	}
 
-		test( `C06 ${ path( checkout ) } is refused`, async ( {
-			page,
-			store,
-			browser,
-			baseURL,
-		} ) => {
+	test(
+		`C06 ${ path } is refused`,
+		{ tag: '@Q01' },
+		async ( { page, store, browser, baseURL } ) => {
 			const entry = vector( 'C06' );
+			await store.useCheckout( checkout );
 
 			if ( shopper === 'customer' ) {
 				await logIn( page, 'customer' );
 			}
 
 			await choose( page, store, form, entry.input );
+			// The script asks for the price of what the form holds, and buys only what the answer permits.
+			const answers: Promise< {
+				issues: { error: string; path: string }[];
+			} >[] = [];
+			page.on( 'response', ( response ) => {
+				if ( response.url().includes( '/quote' ) ) {
+					answers.push( response.json() );
+				}
+			} );
 			await button( page ).click();
 
 			await expect(
@@ -340,26 +407,90 @@ for ( const form of FORMS ) {
 			await expect(
 				page.locator( `#cwchoice-100-${ entry.expect.path }` )
 			).toHaveAttribute( 'aria-invalid', 'true' );
+			await expectRefused( entry, answers );
 			expect( await groups( page ) ).toEqual( [] );
 			expect( await rows( page ) ).toEqual( [] );
 
 			// Nothing to check out, so no checkout and no draft order either.
 			await page.goto(
-				store.theme === 'classic' ? '/classic-checkout/' : '/checkout/'
+				checkout === 'classic' ? '/classic-checkout/' : '/checkout/'
 			);
 			await expect(
 				page.getByText( /cart is (currently )?empty/i ).first()
 			).toBeVisible();
-
-			const staff = await openStaff( browser, baseURL );
-			expect( await staff.get( 'orders' ) ).toEqual( [] );
-			expect( await staff.get( 'orders?status=checkout-draft' ) ).toEqual(
-				[]
-			);
-			await staff.close();
+			await expectNoOrder( browser, baseURL );
 			await expectStock( store, {} );
-		} );
-	}
+		}
+	);
+}
+
+/*
+ * The Store API alone, as a headless shop or an app calls it: the quote, the group operation and the checkout. A
+ * shopper who is logged in sends the nonce of WordPress next to the one of the Store API.
+ */
+for ( const shopper of SHOPPERS ) {
+	test(
+		`C01 plain Store API as ${ shopper }`,
+		{ tag: '@Q01' },
+		async ( { page, store, browser, baseURL } ) => {
+			const entry = vector( 'C01' );
+			await store.publish( 'cable@7' );
+			const client = await StoreApi.of( page, shopper );
+			const quote = await client.quote( entry.input );
+			expect( quote.issues ).toEqual( [] );
+
+			const added = await client.add(
+				entry.input,
+				quote.quoteFingerprint
+			);
+			expect( added.status(), await added.text() ).toBe( 200 );
+			const placed = await client.checkout();
+			expect( placed.status(), await placed.text() ).toBe( 200 );
+
+			const { order, account } = await theOnlyOrder( browser, baseURL );
+			expect( order.customer_id ).toBe(
+				shopper === 'guest' ? 0 : account
+			);
+			expect( order.created_via ).toBe( 'store-api' );
+			expect( order.version ).toBe( pinnedWooCommerce( store ) );
+			expectTheVector( order, entry, 1 );
+			await expectStock( store, entry.expect.demand );
+			// A script of the shop pages tells where a visitor came from, and there is no page here.
+			expect( comparable( order ) ).toStrictEqual(
+				withoutAttribution( record( 'C01' ) )
+			);
+		}
+	);
+
+	test(
+		`C06 plain Store API as ${ shopper } is refused`,
+		{ tag: '@Q01' },
+		async ( { page, store, browser, baseURL } ) => {
+			const entry = vector( 'C06' );
+			await store.publish( 'cable@7' );
+			const client = await StoreApi.of( page, shopper );
+			// Something that was in the cart before, so that "nothing changed" says something.
+			await client.addProduct( 850 );
+			const before = await client.cart();
+
+			const quote = await client.quote( entry.input );
+			await expectRefused( entry, [ Promise.resolve( quote ) ] );
+			const added = await client.add(
+				entry.input,
+				quote.quoteFingerprint ?? ''
+			);
+			const error = await added.json();
+			expect( added.status(), JSON.stringify( error ) ).toBe( 422 );
+			expect( error.code ).toBe( `cwchoice_${ entry.expect.error }` );
+			expect( error.data.issues ).toMatchObject( [
+				{ error: entry.expect.error, path: entry.expect.path },
+			] );
+
+			expect( await client.cart() ).toEqual( before );
+			await expectNoOrder( browser, baseURL );
+			await expectStock( store, {} );
+		}
+	);
 }
 
 /*
@@ -369,47 +500,72 @@ for ( const form of FORMS ) {
 test.describe( 'without JavaScript', () => {
 	test.use( { javaScriptEnabled: false } );
 
-	test( 'C01 classic form to classic checkout as guest without JavaScript', async ( {
-		page,
-		store,
-		browser,
-		baseURL,
-	} ) => {
-		const entry = vector( 'C01' );
-		await store.useCheckout( 'classic' );
-		await openCable( page, store, 'classic' );
-		// C01 answers every question, so nothing of its record comes from a field that nobody touched.
-		const no = page.locator(
-			'input[type="hidden"][name="cwchoice[toggles][sleeve]"]'
-		);
-		await expect( no ).toHaveCount( 0 );
-		await chooseCable( page );
-		await page.locator( '#pa_finish' ).selectOption( 'black' );
-		await button( page ).click();
-		await expect( total( page ) ).toHaveText(
-			money( entry.expect.preCouponSubtotal )
-		);
-		// The page has every answer again. It took none out, and the second form says both "no" and "yes" for the sleeve.
-		await expect(
-			page.locator( '[data-cwchoice-removed] li' )
-		).toHaveCount( 0 );
-		await expect( no ).toHaveCount( 1 );
-		await expect( page.locator( '#cwchoice-100-sleeve' ) ).toBeChecked();
-		await button( page ).click();
-		await expect(
-			page.getByText( /added to your cart/i ).first()
-		).toBeVisible();
-		await placeOrder( page, 'classic' );
+	test(
+		'C01 classic form to classic checkout as guest without JavaScript',
+		{ tag: '@Q01' },
+		async ( { page, store, browser, baseURL } ) => {
+			const entry = vector( 'C01' );
+			await store.useCheckout( 'classic' );
+			await openCable( page, store, 'classic' );
+			// C01 answers every question, so nothing of its record comes from a field that nobody touched.
+			const no = page.locator(
+				'input[type="hidden"][name="cwchoice[toggles][sleeve]"]'
+			);
+			await expect( no ).toHaveCount( 0 );
+			await chooseCable( page );
+			await page.locator( '#pa_finish' ).selectOption( 'black' );
+			await button( page ).click();
+			await expect( total( page ) ).toHaveText(
+				money( entry.expect.preCouponSubtotal )
+			);
+			// The page has every answer again. It took none out, and the second form says both "no" and "yes" for the sleeve.
+			await expect(
+				page.locator( '[data-cwchoice-removed] li' )
+			).toHaveCount( 0 );
+			await expect( no ).toHaveCount( 1 );
+			await expect(
+				page.locator( '#cwchoice-100-sleeve' )
+			).toBeChecked();
+			await button( page ).click();
+			await expect(
+				page.getByText( /added to your cart/i ).first()
+			).toBeVisible();
+			await placeOrder( page, 'classic' );
 
-		const staff = await openStaff( browser, baseURL );
-		const orders = await staff.get< StoredOrder[] >( 'orders' );
-		await staff.close();
-		expect( orders ).toHaveLength( 1 );
-		const [ order ] = orders as [ StoredOrder ];
-		expectTheVector( order, entry, 1 );
-		await expectStock( store, entry.expect.demand );
-		expect( comparable( order ) ).toStrictEqual(
-			withoutAttribution( record( 'C01' ) )
-		);
-	} );
+			const staff = await openStaff( browser, baseURL );
+			const orders = await staff.get< StoredOrder[] >( 'orders' );
+			await staff.close();
+			expect( orders ).toHaveLength( 1 );
+			const [ order ] = orders as [ StoredOrder ];
+			expectTheVector( order, entry, 1 );
+			await expectStock( store, entry.expect.demand );
+			expect( comparable( order ) ).toStrictEqual(
+				withoutAttribution( record( 'C01' ) )
+			);
+		}
+	);
+
+	test(
+		'C06 classic form as guest without JavaScript is refused',
+		{ tag: '@Q01' },
+		async ( { page, store, browser, baseURL } ) => {
+			const entry = vector( 'C06' );
+			await store.useCheckout( 'classic' );
+			await openCable( page, store, 'classic' );
+			await chooseCable( page );
+			await page.locator( '#cwchoice-100-length' ).selectOption( '' );
+			await page.locator( '#pa_finish' ).selectOption( 'black' );
+			await button( page ).click();
+
+			await expect(
+				page.locator( '[data-cwchoice-messages] .cwchoice-errors' )
+			).toContainText( 'Length' );
+			await expect(
+				page.locator( `#cwchoice-100-${ entry.expect.path }` )
+			).toHaveAttribute( 'aria-invalid', 'true' );
+			expect( await rows( page ) ).toEqual( [] );
+			await expectNoOrder( browser, baseURL );
+			await expectStock( store, {} );
+		}
+	);
 } );

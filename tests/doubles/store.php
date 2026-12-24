@@ -15,6 +15,8 @@
  * | fail_add     | product or variation ID                | Adding that product to a cart fails (interruption.php)    |
  * | kill_on      | hook name                              | The web process dies when the hook runs (interruption.php) |
  * | clock        | Unix time                              | Holds the clock of the plugin                             |
+ * | meet         | number of checkouts                    | They wait for each other before holding stock (checkout.php) |
+ * | no_hold      | 1                                      | No checkout holds stock (checkout.php)                    |
  */
 
 declare( strict_types=1 );
