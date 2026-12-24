@@ -355,6 +355,15 @@ function HostFields( {
 	const variations = useVariations(
 		product?.type === 'variable' ? product : null
 	);
+	const first = variations[ 0 ]?.id;
+
+	// A shopper chooses one, too, before there is a price.
+	useOnChange( first ?? 0, () => {
+		if ( first && ! host.variationId ) {
+			onChange( { ...host, variationId: first } );
+		}
+	} );
+
 	const open = useOpenAttributes( {
 		productId: host.hostId,
 		variationId: host.variationId,

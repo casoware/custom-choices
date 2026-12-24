@@ -47,19 +47,14 @@ export function Options( {
 		onChange( { ...node, options: [ ...next ] }, typing );
 
 	return (
-		<section
-			className="cwchoice-section"
-			aria-labelledby={ `${ id }-title` }
-		>
-			<h3 id={ `${ id }-title` }>
+		<section className="cwchoice-section" aria-labelledby={ id }>
+			<h3 id={ id } tabIndex={ -1 }>
 				{ __( 'Options', 'casoware-custom-choices' ) }
 			</h3>
-			<div id={ id } tabIndex={ -1 }>
-				<Errors
-					id={ `${ id }-errors` }
-					messages={ issues.map( ( { message } ) => message ) }
-				/>
-			</div>
+			<Errors
+				id={ `${ id }-errors` }
+				messages={ issues.map( ( { message } ) => message ) }
+			/>
 			<ol className="cwchoice-options">
 				{ options.map( ( option, index ) => (
 					<Option

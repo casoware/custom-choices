@@ -125,17 +125,14 @@ function TargetList( { list, title }: { list: List; title: string } ) {
 		} );
 
 	return (
-		<section
-			className="cwchoice-section"
-			aria-labelledby={ `${ id }-title` }
-		>
-			<h3 id={ `${ id }-title` }>{ title }</h3>
-			<div id={ id } tabIndex={ -1 }>
-				<Errors
-					id={ `${ id }-errors` }
-					messages={ issues.map( ( { message } ) => message ) }
-				/>
-			</div>
+		<section className="cwchoice-section" aria-labelledby={ id }>
+			<h3 id={ id } tabIndex={ -1 }>
+				{ title }
+			</h3>
+			<Errors
+				id={ `${ id }-errors` }
+				messages={ issues.map( ( { message } ) => message ) }
+			/>
 			<ul className="cwchoice-targets">
 				{ objectsAt( targets, list ).map( ( target, index ) => (
 					<Target

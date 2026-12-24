@@ -135,6 +135,7 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 		edit,
 		place,
 		go,
+		lead,
 		announce,
 		catalog,
 		words,

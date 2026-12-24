@@ -67,6 +67,10 @@ export class Glossary {
 	}
 
 	option( node: string, id: string ): string {
+		if ( id === '' ) {
+			return '…';
+		}
+
 		const option = objectsAt( this.nodes.get( node ), 'options' ).find(
 			( one ) => one.id === id
 		);
@@ -123,6 +127,10 @@ export class Glossary {
 		const isProduct =
 			operand.source === 'slot' ||
 			( operand.source === 'host' && operand.name !== 'quantity' );
+
+		if ( isProduct && literal === 0 ) {
+			return '…';
+		}
 
 		return isProduct && typeof literal === 'number'
 			? this.product( literal )

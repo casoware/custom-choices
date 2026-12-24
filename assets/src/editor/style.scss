@@ -7,6 +7,37 @@ $accent: var(--wp-admin-theme-color, #2271b1);
 $bad: #b32d2e;
 $narrow: 782px;
 
+// As high as the compact buttons beside them.
+#cwchoice-editor,
+.cwchoice-dialog {
+
+	input:is([type="text"], [type="search"], [type="date"]),
+	select {
+		height: 32px;
+		min-height: 32px;
+		margin: 0;
+		padding-block: 0;
+		padding-inline-start: 8px;
+		font-size: 13px;
+		line-height: 1.4;
+	}
+
+	input,
+	select,
+	textarea {
+		max-width: 100%;
+	}
+
+	input[type="checkbox"] {
+		margin-block: 0;
+	}
+
+	textarea {
+		padding: 6px 8px;
+		font-size: 13px;
+	}
+}
+
 #cwchoice-editor {
 
 	h2,
@@ -24,20 +55,14 @@ $narrow: 782px;
 		font-size: 13px;
 	}
 
-	input[type="text"],
-	input[type="search"],
-	select,
-	textarea {
-		max-width: 100%;
+	.components-notice {
+		margin: 0 0 12px;
 	}
 
 	fieldset {
 		min-width: 0;
 	}
 
-	.components-notice {
-		margin: 0 0 12px;
-	}
 }
 
 .cwchoice-header {
@@ -66,6 +91,11 @@ $narrow: 782px;
 		align-items: center;
 		gap: 4px;
 		margin-inline-start: auto;
+	}
+
+	.components-button[aria-pressed="true"]:not(:disabled) {
+		background: $line;
+		color: #1d2327;
 	}
 }
 
@@ -264,6 +294,10 @@ $narrow: 782px;
 	gap: 10px;
 	padding-block-start: 12px;
 	border-block-start: 1px solid $line;
+
+	> .components-button {
+		justify-self: start;
+	}
 }
 
 .cwchoice-row {
@@ -834,6 +868,7 @@ $narrow: 782px;
 .cwchoice-actions {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: baseline;
 	gap: 2px 12px;
 	font-size: 12px;
 

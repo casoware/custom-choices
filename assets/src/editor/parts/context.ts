@@ -26,6 +26,8 @@ export interface Editor {
 	) => void;
 	place: Place;
 	go: ( place: Place ) => void;
+	/** Open the place of a part of the document and move the focus there. */
+	lead: ( path: string ) => void;
 	/** Say something to people who do not see the screen. */
 	announce: ( text: string ) => void;
 	catalog: Catalog;

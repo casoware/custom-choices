@@ -310,7 +310,7 @@ const Answer = ( { type, ...part }: PartProps & { type: NodeType } ) => {
 			<h3>
 				{ family === 'toggle' ||
 				( family === 'choice' && ! isMultiple( type ) )
-					? __( 'At first', 'casoware-custom-choices' )
+					? __( 'Default', 'casoware-custom-choices' )
 					: __( 'Limits', 'casoware-custom-choices' ) }
 			</h3>
 			<Limits { ...part } type={ type } />

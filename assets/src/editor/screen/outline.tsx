@@ -34,6 +34,9 @@ import { copyNode, duplicateNode, useNodeRemoval } from '../node/actions';
 import { useEditor } from '../parts/context';
 import { newRule } from '../rule/rule-panel';
 
+const pathOf = ( place: Place ) =>
+	'index' in place ? `${ place.kind }s/${ place.index }` : place.kind;
+
 const isSame = ( one: Place, other: Place ) =>
 	one.kind === other.kind &&
 	( 'index' in one ? one.index : 0 ) ===
@@ -47,7 +50,7 @@ const isSame = ( one: Place, other: Place ) =>
  */
 export function Outline( { wrong }: { wrong: ( place: Place ) => number } ) {
 	const editor = useEditor();
-	const { document, edit, go, announce, words } = editor;
+	const { document, edit, lead, announce, words } = editor;
 	const nodes = objectsAt( document, 'nodes' );
 	const rules = objectsAt( document, 'rules' );
 	const [ remove, dialog ] = useNodeRemoval();
@@ -119,7 +122,7 @@ export function Outline( { wrong }: { wrong: ( place: Place ) => number } ) {
 									newRule( now ),
 								],
 							} ) );
-							go( { kind: 'rule', index: rules.length } );
+							lead( `rules/${ rules.length }` );
 							announce(
 								__(
 									'A rule is added.',
@@ -238,7 +241,10 @@ function Item( {
 				aria-keyshortcuts={
 					list ? 'Alt+ArrowUp Alt+ArrowDown' : undefined
 				}
-				onClick={ () => editor.go( place ) }
+				onClick={ () =>
+					// The second press goes on to the settings.
+					isOpen ? editor.lead( pathOf( place ) ) : editor.go( place )
+				}
 				onKeyDown={ ( event ) => {
 					if ( event.altKey && event.key === 'ArrowUp' ) {
 						event.preventDefault();

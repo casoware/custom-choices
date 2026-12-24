@@ -68,11 +68,8 @@ export function SlotSettings( {
 	return (
 		<>
 			<Products { ...part } onRemove={ onRemoveProduct } />
-			<section
-				className="cwchoice-section"
-				aria-labelledby={ `${ id }-title` }
-			>
-				<h3 id={ `${ id }-title` }>
+			<section className="cwchoice-section" aria-labelledby={ id }>
+				<h3 id={ id } tabIndex={ -1 }>
 					{ __( 'Number and units', 'casoware-custom-choices' ) }
 				</h3>
 				<div className="cwchoice-row">
@@ -113,7 +110,7 @@ export function SlotSettings( {
 						}
 					/>
 				</div>
-				<div className="cwchoice-row" id={ id } tabIndex={ -1 }>
+				<div className="cwchoice-row">
 					{ unit(
 						'min',
 						__( 'Fewest units', 'casoware-custom-choices' )
@@ -269,19 +266,14 @@ function Products( {
 		onChange( { ...value, source: { ...source, products: [ ...next ] } } );
 
 	return (
-		<section
-			className="cwchoice-section"
-			aria-labelledby={ `${ id }-title` }
-		>
-			<h3 id={ `${ id }-title` }>
+		<section className="cwchoice-section" aria-labelledby={ id }>
+			<h3 id={ id } tabIndex={ -1 }>
 				{ __( 'Products to choose from', 'casoware-custom-choices' ) }
 			</h3>
-			<div id={ id } tabIndex={ -1 }>
-				<Errors
-					id={ `${ id }-errors` }
-					messages={ issues.map( ( { message } ) => message ) }
-				/>
-			</div>
+			<Errors
+				id={ `${ id }-errors` }
+				messages={ issues.map( ( { message } ) => message ) }
+			/>
 			<ol className="cwchoice-products">
 				{ products.map( ( product, index ) => {
 					const name = catalog.productName( concreteId( product ) );
