@@ -10,7 +10,9 @@ use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Import\Records;
 use Casoware\CustomChoices\Import\Switchover;
+use Casoware\CustomChoices\Rest\ProductsCreation;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\ImportStore;
@@ -191,6 +193,71 @@ final class ImportTest extends HttpTestCase {
 		$alone = $this->shopper();
 		$this->add_with_dropdown( $alone );
 		$this->assertSame( array( 1300 ), $this->prices( $alone ) );
+	}
+
+	/** Parts are created one after the other, here and in the editor. */
+	public function test_a_part_waits_for_another_one_and_the_user_can_try_again(): void {
+		$group = '90000000000000027';
+		$row   = array_column( Vectors::get( 'V21' )->legacy['groups'], null, 'host' )['850'];
+		ImportStore::put( 850, array( ImportStore::group( $row ) ) );
+		$staff = $this->shopper();
+		$staff->log_in( 'manager' );
+		$screen = '/wp-admin/admin.php?page=casoware-custom-choices-import&host=850';
+		$create = function () use ( $staff, $screen, $group ): string {
+			$page = $staff->get( $screen )->body;
+			$this->assertSame( 1, preg_match( '/name="do" value="decide">.*?name="_wpnonce" value="(\w+)"/s', $page, $nonce ) );
+			$this->assertGreaterThan( 0, preg_match_all( '/name="seen\[' . $group . '\]\[(\d+)\]" value="(\w+)"/', $page, $seen ) );
+			$staff->post(
+				'/wp-admin/admin-post.php',
+				array(
+					'action'       => 'cwchoice_import',
+					'do'           => 'decide',
+					'host'         => 850,
+					'_wpnonce'     => $nonce[1],
+					'seen'         => array( $group => array_combine( $seen[1], $seen[2] ) ),
+					'use'          => array(
+						$group => array(
+							0 => 'base',
+							1 => 'part',
+						),
+					),
+					'supplied'     => array( $group => array( 1 => 'loose' ) ),
+					'new'          => array(
+						$group => array(
+							1 => array(
+								'name'  => 'New clip',
+								'sku'   => 'NEW-CLIP',
+								'price' => '4.00',
+							),
+						),
+					),
+					'create'       => "$group:1",
+					'cwchoice_end' => '1',
+				)
+			);
+			$this->assertSame( 1, preg_match( '/<div class="notice notice-\w+ inline".*?<\/div>/s', $staff->get( $screen )->body, $notice ) );
+
+			return wp_strip_all_tags( $notice[0] );
+		};
+
+		$leases = new Leases();
+		$other  = $leases->acquire( ProductsCreation::LEASE, 60 );
+
+		try {
+			$said = $create();
+			$this->assertStringContainsString( 'Loose: Another save is still running. Please try again in a moment.', $said );
+			$this->assertStringContainsString( 'The other decisions are saved.', $said );
+			wp_cache_flush();
+			$this->assertSame( 0, wc_get_product_id_by_sku( 'NEW-CLIP' ) );
+		} finally {
+			$leases->release( $other );
+		}
+
+		$this->assertStringContainsString( 'The decisions are saved.', $create() );
+		wp_cache_flush();
+		$id = wc_get_product_id_by_sku( 'NEW-CLIP' );
+		$this->assertGreaterThan( 0, $id );
+		$this->assertSame( $id, $this->importer->states( array( 850 ) )[850]->record->mapping[ $group ][1]->product_id );
 	}
 
 	/** @param bool|null $is_new Null when either is right. */

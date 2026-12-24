@@ -26,6 +26,8 @@ use WC_Order;
 /** One product goes from its old dropdowns to its definition and back. */
 #[Group( 'Q13' )]
 final class ImportSwitchTest extends StoreTestCase {
+	use PlacesOrders;
+
 	private const DESK = array( 'pa_mount' => 'desk' );
 
 	private Importer $importer;
@@ -117,6 +119,40 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertSame( GroupState::Blocked, $groups[0]->state() );
 		$this->assertSame( 'failure', $this->submit_classic_checkout( 'cod' )['result'] );
 		$this->assertSame( $shown, $this->page( wc_get_order( $order->get_id() ) ), 'The order reads as on its first day.' );
+	}
+
+	/** The gates of price, identity and stock for a definition that nobody wrote by hand. */
+	#[DataProvider( 'channels' )]
+	public function test_an_imported_definition_sells_and_gives_back_like_any_other( string $channel ): void {
+		$stock = static fn(): array => array( wc_get_product( 800 )->get_stock_quantity(), wc_get_product( 810 )->get_stock_quantity() );
+		$this->importer->activate( 800 );
+		$this->be_customer();
+		$this->assertSame( array( 5, 3 ), $stock() );
+
+		$first  = LiveCart::add( ImportStore::selection( 800, 1, 1, 1, 801, self::DESK ) );
+		$second = LiveCart::add( ImportStore::selection( 800, 0, 1, 1, 801, self::DESK ) );
+		$other  = LiveCart::rows()[ $second->id ];
+		$edited = ImportStore::selection( 800, 1, 1, 2, 801, self::DESK );
+		$this->assertTrue( LiveCart::groups()->replace( 'request-edit', $first->id, 1, $edited, LiveCart::fingerprint( $edited, $first->id ) )->is_done() );
+		$this->next_request();
+		$this->assertSame( array( 6000, 800 ), array_column( LiveCart::rows()[ $first->id ], 3 ) );
+		$this->assertSame( $other, LiveCart::rows()[ $second->id ] );
+
+		$order = $this->place( $channel );
+		$this->assertSame( 9800, LiveCart::minor( $order->get_subtotal() ) );
+		$this->assertSame(
+			array(
+				800 => 3,
+				810 => 2,
+			),
+			$this->reduced_stock( $order )
+		);
+		$this->assertSame( array( 2, 1 ), $stock() );
+
+		foreach ( array( 'cancelled', 'pending', 'cancelled' ) as $status ) {
+			$order->update_status( $status );
+			$this->assertSame( array( 5, 3 ), $stock() );
+		}
 	}
 
 	public function test_an_edited_draft_is_stored_again_after_a_new_approval(): void {

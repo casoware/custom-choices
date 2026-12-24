@@ -6,7 +6,9 @@ namespace Casoware\CustomChoices\Tests\Http;
 
 use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\Selections;
+use Casoware\CustomChoices\Tests\Support\Vectors;
 use CurlHandle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -24,11 +26,13 @@ final class AvailabilityTest extends HttpTestCase {
 	/** The two checkouts of a round. A round takes the next pair. */
 	private const PAIRS = array( array( 'Store API', 'Store API' ), array( 'classic', 'classic' ), array( 'classic', 'Store API' ) );
 
-	/** What the seeded store has of the products whose stock is counted: cable, adapter, sleeve. */
+	/** What the seeded store has of the products whose stock is counted: cable, adapter, sleeve, mat, clip. */
 	private const PLENTY = array(
 		100 => 10,
 		300 => 8,
 		601 => 5,
+		850 => 5,
+		810 => 3,
 	);
 
 	private const ADDRESS = array(
@@ -44,6 +48,11 @@ final class AvailabilityTest extends HttpTestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 		DefinitionStore::publish( 'cable@7' );
+
+		// A definition that comes from old dropdowns.
+		ImportStore::put_all( Vectors::get( 'V21' )->legacy );
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		ImportStore::prepare( 850 )->activate( 850 );
 	}
 
 	protected function tearDown(): void {
@@ -60,11 +69,13 @@ final class AvailabilityTest extends HttpTestCase {
 	public static function last_units(): array {
 		$sleeve  = Selections::cable( 1, array(), false );
 		$adapter = Selections::cable( 1, array( 'sleeve' => false ) );
+		$clip    = ImportStore::selection( 850, 1, 1 );
 
 		return array(
-			'the own stock of a part'     => array( 601, array( $sleeve, $sleeve ), false ),
-			'the stock of the parent'     => array( 100, array( Selections::cable( 1, array( 'sleeve' => false ), false ), self::blue() ), false ),
-			'a product sold individually' => array( 300, array( $adapter, $adapter ), true ),
+			'the own stock of a part'        => array( 601, array( $sleeve, $sleeve ), false ),
+			'the part of an imported option' => array( 810, array( $clip, $clip ), false ),
+			'the stock of the parent'        => array( 100, array( Selections::cable( 1, array( 'sleeve' => false ), false ), self::blue() ), false ),
+			'a product sold individually'    => array( 300, array( $adapter, $adapter ), true ),
 		);
 	}
 
