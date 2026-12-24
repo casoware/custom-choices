@@ -24,7 +24,13 @@ async function fillCheckoutBlock( page: Page ): Promise< void > {
 		.getByLabel( 'Address', { exact: true } )
 		.fill( '100 Example Street' );
 	await field( 'City' ).fill( 'Springfield' );
+
+	// The block sends the address a moment after the last key, and ignores a click on its button that comes first.
+	const sent = page.waitForResponse( ( response ) =>
+		( response.request().postData() ?? '' ).includes( '"62701"' )
+	);
 	await field( 'ZIP Code' ).fill( '62701' );
+	await sent;
 }
 
 async function expectOneOrder( page: Page, store: Store ): Promise< void > {
