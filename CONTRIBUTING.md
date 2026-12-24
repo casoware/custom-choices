@@ -23,11 +23,44 @@ CI runs these on every pull request.
 |---|---|
 | `bin/composer check` | Composer validation, `php -l`, PHPCS, PHPStan, module boundaries, unit tests |
 | `CWCHOICE_PHP=8.4 bin/composer check` | The same on PHP 8.4 (or 8.5); the default is 8.3 |
+| `bin/composer integration`, `bin/composer http`, `npm run e2e` | The suites that need a [test store](#test-stores) |
 | `npm run check` | ESLint, Stylelint, type check, Vitest, build, size limit |
 | `bin/build-zip.sh` | Builds `dist/casoware-custom-choices.zip` from committed files |
 | `pip install -r docs/requirements.txt && mkdocs build --strict` | Documentation site |
 
 Do not weaken a check to make it pass. Add a test when a rule about money, stock, security or permissions needs one.
+
+## Test stores
+
+`bin/test-env` starts a complete WooCommerce store in containers. It takes less than a minute once the images are on your machine, publishes no port and cannot reach the network. Leave about 6 GB of memory free for each store.
+
+```bash
+bin/test-env up                  # current WordPress and WooCommerce, PHP 8.3, classic theme, HPOS
+bin/composer integration
+bin/composer http
+npm run build && npm run e2e
+bin/test-env down
+```
+
+| Command | What it does |
+|---|---|
+| `bin/test-env up --pair min --php 8.5 --theme block --storage legacy --cache` | Another combination; every option has a default. `--zip FILE` installs a built plugin instead of the checkout. |
+| `bin/test-env run -- vendor/bin/phpunit --testsuite integration --filter Cart` | Any command next to the store, WP-CLI included |
+| `npm run e2e -- --grep "Checkout block"` | Part of the browser suite |
+| `bin/test-env reset` | Back to the freshly seeded store, in a second |
+| `bin/gate <ID>` | A release gate: its PHPUnit group and Playwright tag in every environment it needs, with the result in `test-results/<ID>.json`. `bin/gate smoke` checks the test stores themselves. |
+
+Set `CWCHOICE_SLOT` or pass `--slot 1` to run a second store beside the first. The checkout is mounted read-only, so an edited file is used at once; edited TypeScript needs `npm run build`. The exact versions are in `tests/env/versions.env`.
+
+The store answers as `http://shop.test` inside its own network. Users are `admin`, `manager` and `customer`, each with its name as password. The products, with fixed IDs, come from the test vectors in `tests/fixtures/`. Cart and checkout exist as blocks (`/cart/`, `/checkout/`) and as shortcodes (`/classic-cart/`, `/classic-checkout/`); the theme decides which pair the store uses.
+
+| Suite | Base | Use it for |
+|---|---|---|
+| `integration` | `StoreTestCase` | Everything that one PHP process can show. Each test runs in a transaction that is rolled back; `next_request()`, `rest()`, `capture()` and `submit_classic_checkout()` stand in for web requests. |
+| `http` | `HttpTestCase` | Parallel requests, nonces, cookies, redirects and killed processes. The store is restored before each class. |
+| `e2e` | `test` from `tests/e2e/store.ts` | What needs a browser. The store is restored before each test. |
+
+Tag the tests of a gate with `#[Group( 'Q01' )]` and `{ tag: '@Q01' }`. The doubles in `tests/doubles/` are off until a test switches them on; `store.php` lists them. A test fails when the plugin sends a request to another system or causes a PHP error.
 
 ## Code rules
 
@@ -38,7 +71,8 @@ Do not weaken a check to make it pass. Add a test when a rule about money, stock
 | `src/` | PHP, namespace `Casoware\CustomChoices`; one folder per module |
 | `assets/src/` | TypeScript and styles, one folder per entry point |
 | `build/` | Compiled scripts, not committed |
-| `tests/` | Unit tests in `unit/`, Vitest tests in `js/` |
+| `tests/` | Unit tests in `unit/`, Vitest tests in `js/`, tests against a store in `integration/`, `http/` and `e2e/` |
+| `tests/env/`, `tests/doubles/` | The test store: containers, versions, seed data, and stand-ins for a gateway, a carrier and other plugins |
 
 ### Modules
 
@@ -55,6 +89,7 @@ Each folder under `src/` is a module with its own namespace. A module uses only 
 
 - Functions, hooks, options, tables, capabilities and transients start with `cwchoice_`, constants with `CWCHOICE_`, private meta with `_cwchoice_`, script and style handles and CSS classes with `cwchoice-`.
 - Every string shown to people goes through a translation function with the literal text domain `casoware-custom-choices`, and is escaped on output.
+- Read the time from `Clock::now()` and nowhere else, so that tests can hold it still.
 - Check capabilities on every administrative action and treat all input as untrusted.
 
 ## WordPress.org rules
