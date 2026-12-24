@@ -533,14 +533,17 @@ final class DefinitionRoutesTest extends StoreTestCase {
 		$items = $this->rest( 'GET', self::BASE )->get_data()['items'];
 		$seen  = $this->definition( 'cable' );
 		$this->assertSame( array( array( 'draft', 'published' ), array(), '{"id": "cab' ), array( $items[0]['damaged'], $items[0]['targets'], $seen['document'] ) );
-		$this->assertSame( array( 'pause', 'rollback' ), self::possible( $seen ) );
+		$this->assertSame( array( 'pause', 'trash', 'rollback' ), self::possible( $seen ) );
 		$this->assertTrue( $this->rest( 'GET', self::BASE . '/cable/revisions/8' )->get_data()['damaged'] );
 
-		$this->assertSame( 'cwchoice_damaged', $this->move( $seen, 'trashed', 409 )['code'] );
+		$this->assertSame( 'cwchoice_in_use', $this->move( $seen, 'trashed', 409 )['code'] );
 		$this->assertSame( 'cwchoice_malformed_input', $this->post( '/cable/clone', array( 'title' => 'Copy' ), 400 )['code'] );
 		$this->assertSame( 200, $this->rest( 'POST', self::BASE . '/cable/impact', array( 'change' => 'pause' ) )->get_status() );
 		$paused = $this->move( $seen, 'paused' );
 		$this->assertSame( 'cwchoice_damaged', $this->move( $paused, 'published', 409 )['code'] );
+		$trashed = $this->move( $paused, 'trashed' );
+		$this->assertSame( array( 'trashed', array( 'restore' ) ), array( $trashed['status'], self::possible( $trashed ) ) );
+		$paused = $this->move( $trashed, 'restored' );
 
 		$repaired = $this->post(
 			'/cable/rollback',

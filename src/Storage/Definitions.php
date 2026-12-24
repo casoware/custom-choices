@@ -165,19 +165,18 @@ final readonly class Definitions {
 	/**
 	 * Move a definition to the trash. Its revisions stay, because orders name them.
 	 *
+	 * Its hosts come from the index, so that a damaged revision can go as well. While one is in force it stops the sale
+	 * of its hosts, and they would be sold without their choices afterwards; somebody has to pause it first.
+	 *
 	 * @throws InUse   When it is published for a published product, or an open cart holds it.
 	 * @throws Refused With stale_revision.
 	 */
 	public function trash( string $key, int $lock_version ): StoredDefinition {
-		$stored    = $this->expect( $key, $lock_version, DefinitionStatus::Draft, DefinitionStatus::Published, DefinitionStatus::Paused );
-		$published = null === $stored->published_revision ? null : $this->revisions->get( $stored->id, $stored->published_revision );
+		$stored  = $this->expect( $key, $lock_version, DefinitionStatus::Draft, DefinitionStatus::Published, DefinitionStatus::Paused );
+		$host_id = DefinitionStatus::Published === $stored->status ? $this->usage->published_host( $this->references->targets( $key ) ) : null;
 
-		if ( null !== $published ) {
-			$host_id = DefinitionStatus::Published === $stored->status ? $this->usage->published_host( $published ) : null;
-
-			if ( null !== $host_id || $this->usage->has_open_cart( $key ) ) {
-				InUse::by( $host_id );
-			}
+		if ( null !== $host_id || ( null !== $stored->published_revision && $this->usage->has_open_cart( $key ) ) ) {
+			InUse::by( $host_id );
 		}
 
 		return $this->change( $stored, array( 'status' => DefinitionStatus::Trashed->value ) );

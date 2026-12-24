@@ -34,4 +34,4 @@ The impact report lists the products that a change reaches, which prices come, g
 
 ## When a definition is damaged
 
-Each published definition is stored with a checksum. When its text was changed in the database, for example by a broken restore, the products of this definition cannot be bought until it is published again, rolled back or paused. All others sell as usual. In lists, the button of such a product leads to its page, and a cart that already has it cannot be paid for until it is removed. WooCommerce → Status → Logs names the definition and what to do.
+Each published definition is stored with a checksum. When its text was changed in the database, for example by a broken restore, the products of this definition cannot be bought until it is published again, rolled back or paused. A paused one can go to the trash like any other. All others sell as usual. In lists, the button of such a product leads to its page, and a cart that already has it cannot be paid for until it is removed. WooCommerce → Status → Logs names the definition and what to do.

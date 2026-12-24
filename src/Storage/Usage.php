@@ -5,7 +5,6 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Storage;
 
 use Casoware\CustomChoices\Clock;
-use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use WP_Query;
 
@@ -54,11 +53,13 @@ final readonly class Usage {
 	}
 
 	/**
-	 * A published product that the definition targets, or null. Exclusions are not subtracted, so the answer can
+	 * A published product that one of the targets means, or null. Exclusions are not subtracted, so the answer can
 	 * name an excluded product, and never misses one.
+	 *
+	 * @param list<Target> $targets
 	 */
-	public function published_host( Definition $definition ): ?int {
-		foreach ( $definition->include as $target ) {
+	public function published_host( array $targets ): ?int {
+		foreach ( $targets as $target ) {
 			$host = null === $target->variation_id ? self::published_product( $target ) : self::published_variation( $target->variation_id );
 
 			if ( null !== $host ) {

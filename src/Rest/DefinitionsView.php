@@ -129,7 +129,7 @@ final class DefinitionsView {
 				'publish'  => $is_alive && ! $state->is_draft_damaged && ( $state->has_changes || DefinitionStatus::Published !== $status ),
 				'pause'    => DefinitionStatus::Published === $status,
 				'resume'   => DefinitionStatus::Paused === $status && ! $state->is_published_damaged,
-				'trash'    => $is_alive && ! $state->is_published_damaged,
+				'trash'    => $is_alive,
 				'restore'  => ! $is_alive,
 				'rollback' => $is_alive && $state->revisions > 1,
 			),

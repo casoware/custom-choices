@@ -126,6 +126,17 @@ final readonly class References {
 		return $scopes;
 	}
 
+	/**
+	 * What a published definition is for, as far as anybody knows when it is damaged. See in_force().
+	 *
+	 * @return list<Target>
+	 */
+	public function targets( string $key ): array {
+		$scopes = array_filter( $this->in_force(), static fn( Scope $scope ): bool => $scope->id === $key );
+
+		return array_merge( ...array_map( static fn( Scope $scope ): array => $scope->include, array_values( $scopes ) ) );
+	}
+
 	/** Index a revision. The entry of the scope then belongs to this revision. */
 	public function add( int $definition_id, Definition $definition ): void {
 		$found = array_map(

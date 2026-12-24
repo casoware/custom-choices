@@ -20,6 +20,7 @@ use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Storage\StoredRevision;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DefinitionsTest extends StoreTestCase {
 	private Definitions $definitions;
@@ -229,6 +230,61 @@ final class DefinitionsTest extends StoreTestCase {
 		$this->definitions->create( 'Lamp', DefinitionStore::fixture( 'lamp@1' ) );
 		$this->definitions->trash( 'lamp', 1 );
 		$this->assertSame( DefinitionStatus::Draft, $this->definitions->restore( 'lamp', 2 )->status );
+	}
+
+	/**
+	 * A damaged revision says nothing any more, but the rules for the trash are the same: not from under a published
+	 * product, and not out of an open cart.
+	 *
+	 * @param string ...$damages Statements about the revisions and the index.
+	 */
+	#[DataProvider( 'damages' )]
+	public function test_a_damaged_definition_can_go_to_the_trash( string ...$damages ): void {
+		DefinitionStore::publish( 'cable@7' );
+		DefinitionStore::publish( 'mat@1' );
+
+		foreach ( $damages as $damage ) {
+			$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( $damage, Database::table( str_contains( $damage, 'scope' ) ? 'scopes' : 'revisions' ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- Of the provider.
+		}
+
+		$this->assertIsInt( $this->user_of( 'cable', 2 ), 'It stops the sale of its hosts, and would not in the trash.' );
+		$this->definitions->pause( 'cable', 2 );
+		$this->open_cart( 'cable@7' );
+		$this->assertNull( $this->user_of( 'cable', 3 ) );
+
+		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}woocommerce_sessions" );
+		$this->assertSame( DefinitionStatus::Trashed, $this->definitions->trash( 'cable', 3 )->status );
+		$this->assertSame( DefinitionStatus::Paused, $this->definitions->restore( 'cable', 4 )->status );
+	}
+
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function damages(): array {
+		$text  = "UPDATE %i SET document = REPLACE( document, 'length', 'height' )";
+		$index = 'UPDATE %i SET scope = CONCAT( scope, " " )';
+
+		return array(
+			'another text'              => array( $text ),
+			'another text, no index'    => array( $text, $index ),
+			'half a text'               => array( 'UPDATE %i SET document = LEFT( document, 20 )' ),
+			'half a text, no index'     => array( 'UPDATE %i SET document = LEFT( document, 20 )', $index ),
+			'the revision is not there' => array( 'DELETE FROM %i' ),
+		);
+	}
+
+	/** Its hosts are known without the document, so nothing has to be paused that nobody can buy. */
+	public function test_a_damaged_definition_without_a_published_product_needs_no_pause(): void {
+		DefinitionStore::publish( 'cable@7' );
+		wp_update_post(
+			array(
+				'ID'          => 100,
+				'post_status' => 'draft',
+			)
+		);
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE %i SET document = REPLACE( document, 'length', 'height' )", Database::table( 'revisions' ) ) );
+
+		$this->assertSame( DefinitionStatus::Trashed, $this->definitions->trash( 'cable', 2 )->status );
 	}
 
 	public function test_a_cart_is_found_in_any_page_of_sessions(): void {
