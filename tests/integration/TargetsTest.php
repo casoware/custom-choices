@@ -4,9 +4,12 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
+use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Catalog\UnclearHost;
+use Casoware\CustomChoices\Catalog\UnfitProducts;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
@@ -301,7 +304,7 @@ final class TargetsTest extends StoreTestCase {
 	}
 
 	private function publisher(): Publisher {
-		return new Publisher( DefinitionStore::database(), DefinitionStore::open() );
+		return new Publisher( DefinitionStore::database(), DefinitionStore::open(), new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ) ) );
 	}
 
 	/**
@@ -312,7 +315,7 @@ final class TargetsTest extends StoreTestCase {
 		try {
 			$publish();
 			$this->fail( 'It was published.' );
-		} catch ( InvalidInput $refused ) {
+		} catch ( InvalidInput | UnfitProducts $refused ) {
 			$this->assertSame( $expected, self::codes( $refused->issues ) );
 		}
 	}

@@ -16,7 +16,8 @@ use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 
 /**
- * Puts a definition in force after it has been compared with the other definitions of all its hosts.
+ * Puts a definition in force after it has been compared with the other definitions of all its hosts and with the
+ * products in the store.
  *
  * When two people publish at the same moment, neither sees the other one. A host with a conflict is then refused at
  * the purchase.
@@ -24,17 +25,38 @@ use Casoware\CustomChoices\Storage\StoredDefinition;
 final readonly class Publisher {
 	private const PAGE = 500;
 
-	public function __construct( private Database $database, private Definitions $definitions ) {}
+	/** Problems after which a refusal looks no further. */
+	private const MAX_PROBLEMS = 100;
+
+	public function __construct( private Database $database, private Definitions $definitions, private PublicationCheck $products ) {}
+
+	/**
+	 * What would keep a document from being published, without publishing it. One part of the hosts at a time, so the
+	 * size of the store does not matter.
+	 *
+	 * @param string $document Draft of the definition, stored or not.
+	 * @param int    $after    `next` of the part before, 0 for the first one.
+	 */
+	public function findings( StoredDefinition $stored, string $document, int $after = 0 ): Findings {
+		try {
+			$definition = $this->definitions->upcoming( $stored, $document );
+		} catch ( InvalidInput $error ) {
+			return new Findings( $error->issues );
+		}
+
+		return $this->look( $definition, $after );
+	}
 
 	/**
 	 * See Definitions::publish().
 	 *
-	 * @throws InvalidInput Also with ambiguous_replacement, cycle or id_collision; the path starts with the ID of the definition.
-	 * @throws Refused      With stale_revision.
+	 * @throws InvalidInput  Also with ambiguous_replacement, cycle or id_collision; the path starts with the ID of the definition.
+	 * @throws UnfitProducts With the issues as well, when products of the store do not fit.
+	 * @throws Refused       With stale_revision.
 	 */
 	public function publish( string $key, int $lock_version, ?int $expected_revision ): StoredDefinition {
-		$stored = $this->definitions->find( $key );
-		$this->check( null === $stored || $stored->lock_version !== $lock_version ? null : $this->definitions->upcoming( $stored ) );
+		$stored = $this->seen( $key, $lock_version );
+		$this->check( null === $stored || $stored->published_revision !== $expected_revision ? null : $this->definitions->upcoming( $stored ) );
 
 		return $this->definitions->publish( $key, $lock_version, $expected_revision );
 	}
@@ -42,26 +64,29 @@ final readonly class Publisher {
 	/**
 	 * See Definitions::rollback().
 	 *
-	 * @throws InvalidInput As publish().
-	 * @throws Refused      With stale_revision, or invalid_reference when there is no such revision.
+	 * @throws InvalidInput   As publish().
+	 * @throws UnfitProducts  As publish().
+	 * @throws Refused        With stale_revision, or invalid_reference when there is no such revision.
 	 * @throws StorageFailure When the revision is damaged.
 	 */
 	public function rollback( string $key, int $lock_version, int $expected_revision, int $to_revision ): StoredDefinition {
-		$this->check( $this->revision( $this->definitions->find( $key ), $lock_version, $to_revision ) );
+		$stored = $this->seen( $key, $lock_version );
+		$this->check( $stored?->published_revision === $expected_revision ? $this->revision( $stored, $to_revision ) : null );
 
 		return $this->definitions->rollback( $key, $lock_version, $expected_revision, $to_revision );
 	}
 
 	/**
-	 * See Definitions::resume(). Others may have been published while it was paused.
+	 * See Definitions::resume(). Others may have been published and products changed while it was paused.
 	 *
-	 * @throws InvalidInput As publish().
-	 * @throws Refused      With stale_revision.
+	 * @throws InvalidInput   As publish().
+	 * @throws UnfitProducts  As publish().
+	 * @throws Refused        With stale_revision.
 	 * @throws StorageFailure When the revision is damaged.
 	 */
 	public function resume( string $key, int $lock_version ): StoredDefinition {
-		$stored = $this->definitions->find( $key );
-		$this->check( $this->revision( $stored, $lock_version, $stored?->published_revision ) );
+		$stored = $this->seen( $key, $lock_version );
+		$this->check( $this->revision( $stored, $stored?->published_revision ) );
 
 		return $this->definitions->resume( $key, $lock_version );
 	}
@@ -91,16 +116,62 @@ final readonly class Publisher {
 				}
 			}
 
-			$found = array( ...$found, ...$this->collisions( $definition, $sets ) );
-			$found = array_values( array_column( array_map( static fn( Issue $issue ): array => array( "{$issue->error->value} {$issue->path}", $issue ), $found ), 1, 0 ) );
+			$found = self::once( array( ...$found, ...$this->collisions( $definition, $sets ) ) );
 			$after = $page->next;
 		} while ( null !== $after );
 
 		return $found;
 	}
 
+	/**
+	 * @param Definition|null $definition Null when the operation itself will refuse.
+	 */
 	private function check( ?Definition $definition ): void {
-		InvalidInput::throw_if( null === $definition ? array() : $this->conflicts( $definition ) );
+		if ( null === $definition ) {
+			return;
+		}
+
+		// A definition for the whole store takes a while.
+		wc_set_time_limit( 0 );
+
+		$issues   = array();
+		$problems = array();
+		$after    = 0;
+
+		do {
+			$found    = $this->look( $definition, $after );
+			$issues   = array( ...$issues, ...$found->issues );
+			$problems = array( ...$problems, ...$found->problems );
+			$after    = $found->next;
+
+			// The products of one part are not needed for the next one.
+			if ( null !== $after && wp_cache_supports( 'flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+
+			$is_enough = count( $problems ) >= self::MAX_PROBLEMS;
+		} while ( null !== $after && ! $is_enough );
+
+		if ( array() !== $problems ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+			throw new UnfitProducts( array_slice( $problems, 0, self::MAX_PROBLEMS ), $issues );
+		}
+
+		InvalidInput::throw_if( $issues );
+	}
+
+	private function look( Definition $definition, int $after ): Findings {
+		$products = $this->products->check( $definition, $after );
+
+		return new Findings( 0 === $after ? self::once( array( ...( new Publication() )->check( $definition ), ...$this->conflicts( $definition ) ) ) : array(), $products->problems, $products->next );
+	}
+
+	/**
+	 * @param list<Issue> $issues
+	 * @return list<Issue>
+	 */
+	private static function once( array $issues ): array {
+		return array_values( array_column( array_map( static fn( Issue $issue ): array => array( "{$issue->error->value} {$issue->path}", $issue ), $issues ), 1, 0 ) );
 	}
 
 	/**
@@ -119,8 +190,14 @@ final readonly class Publisher {
 		return $issues;
 	}
 
-	/** A stored revision of the definition as the author has seen it. Null when the operation itself will refuse. */
-	private function revision( ?StoredDefinition $stored, int $lock_version, ?int $revision ): ?Definition {
-		return null === $stored || null === $revision || $stored->lock_version !== $lock_version ? null : ( new Revisions( $this->database ) )->get( $stored->id, $revision );
+	/** The definition as the author has seen it. Null when the operation itself will refuse. */
+	private function seen( string $key, int $lock_version ): ?StoredDefinition {
+		$stored = $this->definitions->find( $key );
+
+		return $stored?->lock_version === $lock_version ? $stored : null;
+	}
+
+	private function revision( ?StoredDefinition $stored, ?int $revision ): ?Definition {
+		return null === $stored || null === $revision ? null : ( new Revisions( $this->database ) )->get( $stored->id, $revision );
 	}
 }
