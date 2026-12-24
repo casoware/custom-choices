@@ -233,6 +233,105 @@ test( 'changes are saved after a pause, and nobody leaves without a warning befo
 	expect( warnings ).toBe( 1 );
 } );
 
+test( 'a choice is copied into another definition with IDs of its own', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await store.publish( 'lamp@1' );
+	await open( page, 'cable' );
+	const item = outline( page ).getByRole( 'button', { name: /^Length/ } );
+	await item.focus();
+	await page.keyboard.press( 'ControlOrMeta+c' );
+	await open( page, 'lamp' );
+	const { document: before } = await opened( page );
+	await outline( page )
+		.getByRole( 'button', { name: 'Where it applies' } )
+		.focus();
+	await page.keyboard.press( 'ControlOrMeta+v' );
+	await expect( item ).toBeVisible();
+	await saved( page );
+
+	const { nodes } = JSON.parse( ( await opened( page ) ).document );
+	const [ length ] = fixtures.definitions[ 'cable@7' ].nodes;
+	expect( nodes ).toHaveLength( JSON.parse( before ).nodes.length + 1 );
+	const { id, options, ...others } = nodes.at( -1 );
+	expect( id ).not.toBe( 'length' );
+	expect( others ).toEqual( {
+		kind: 'field',
+		type: 'select',
+		label: 'Length',
+		required: true,
+	} );
+	expect(
+		options.map( ( option: { label: string } ) => option.label )
+	).toEqual( length?.options?.map( ( option ) => option.label ) );
+} );
+
+test( 'the library finds a definition and carries out what a row offers', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await store.publish( 'lamp@1' );
+	await page.goto( SCREEN );
+	const lines = page.locator( '.cwchoice-library tbody tr' );
+	await expect( lines ).toHaveCount( 2 );
+	await page.getByLabel( 'Label of a choice' ).fill( 'adapter' );
+	await expect( lines ).toHaveCount( 1 );
+	await expect( lines ).toContainText( 'cable' );
+
+	const row = lines.first();
+	const press = ( name: string ) =>
+		row.getByRole( 'button', { name: new RegExp( `^${ name }` ) } ).click();
+	const confirm = ( name: string ) =>
+		page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name, exact: true } )
+			.click();
+
+	const download = page.waitForEvent( 'download' );
+	await press( 'Export' );
+	const file = await ( await download ).createReadStream();
+	const parts: Buffer[] = [];
+	for await ( const part of file ) {
+		parts.push( part as Buffer );
+	}
+	expect( JSON.parse( Buffer.concat( parts ).toString() ) ).toStrictEqual(
+		fixtures.definitions[ 'cable@7' ]
+	);
+
+	await press( 'Pause' );
+	await confirm( 'Pause' );
+	await expect( row ).toContainText( 'Paused' );
+	await press( 'Resume' );
+	await confirm( 'Resume' );
+	await expect( row ).toContainText( 'Published' );
+	await press( 'Clone' );
+	await expect( lines ).toHaveCount( 2 );
+
+	const trash = async ( status: string ) => {
+		await lines
+			.filter( { hasText: status } )
+			.getByRole( 'button', { name: /^Trash/ } )
+			.click();
+		await confirm( 'Move to the trash' );
+	};
+	await trash( 'Published' );
+	await expect( page.getByRole( 'dialog' ) ).toContainText(
+		'Pause it first'
+	);
+	await confirm( 'Cancel' );
+	await trash( 'Draft' );
+	await expect( lines ).toHaveCount( 1 );
+	await expect( row ).toContainText( 'Published' );
+
+	await page.getByRole( 'link', { name: /^Trash \(1\)/ } ).click();
+	await expect( row ).toContainText( '(copy)' );
+	await press( 'Restore' );
+	await expect( lines ).toHaveCount( 0 );
+} );
+
 test( 'a rule made of labels works in the preview and is explained to staff', async ( {
 	page,
 	store,
