@@ -72,6 +72,7 @@ final readonly class Definitions {
 					'owner'        => get_current_user_id(),
 					'created_at'   => $now,
 					'updated_at'   => $now,
+					'updated_by'   => get_current_user_id(),
 				)
 			);
 		} catch ( StorageFailure $error ) {
@@ -83,7 +84,7 @@ final readonly class Definitions {
 			throw $error;
 		}
 
-		return $this->reload( $key );
+		return $this->reload( $key, 1 );
 	}
 
 	/**
@@ -111,10 +112,11 @@ final readonly class Definitions {
 	/**
 	 * What publish() would put in force, for checks and previews.
 	 *
+	 * @param string|null $draft Another text in place of the stored draft.
 	 * @throws InvalidInput When the draft cannot be read.
 	 */
-	public function upcoming( StoredDefinition $stored ): Definition {
-		return $this->next_revision( $stored, $stored->draft );
+	public function upcoming( StoredDefinition $stored, ?string $draft = null ): Definition {
+		return $this->next_revision( $stored, $draft ?? $stored->draft );
 	}
 
 	/**
@@ -229,7 +231,7 @@ final readonly class Definitions {
 
 				// WordPress reconnects silently, which would lose the rows above. The pointer moves only to a revision that exists.
 				$moved = $this->database->run(
-					'UPDATE %i SET published_revision = %d, status = %s, preset = %s, priority = %d, lock_version = lock_version + 1, updated_at = %s
+					'UPDATE %i SET published_revision = %d, status = %s, preset = %s, priority = %d, lock_version = lock_version + 1, updated_at = %s, updated_by = %d
 					WHERE id = %d AND lock_version = %d AND EXISTS ( SELECT 1 FROM %i WHERE definition_id = %d AND revision = %d )',
 					$table,
 					$definition->revision,
@@ -237,6 +239,7 @@ final readonly class Definitions {
 					$definition->preset,
 					$definition->priority,
 					Database::date( Clock::now() ),
+					get_current_user_id(),
 					$stored->id,
 					$stored->lock_version,
 					Database::table( 'revisions' ),
@@ -252,7 +255,7 @@ final readonly class Definitions {
 			}
 		);
 
-		return $this->reload( $stored->key );
+		return $this->reload( $stored->key, $stored->lock_version + 1 );
 	}
 
 	/**
@@ -278,6 +281,7 @@ final readonly class Definitions {
 	private function change( StoredDefinition $stored, array $columns ): StoredDefinition {
 		$columns['lock_version'] = $stored->lock_version + 1;
 		$columns['updated_at']   = Database::date( Clock::now() );
+		$columns['updated_by']   = get_current_user_id();
 		$expected                = array(
 			'id'           => $stored->id,
 			'lock_version' => $stored->lock_version,
@@ -287,11 +291,19 @@ final readonly class Definitions {
 			Refused::because( IssueCode::StaleRevision );
 		}
 
-		return $this->reload( $stored->key );
+		return $this->reload( $stored->key, $stored->lock_version + 1 );
 	}
 
-	private function reload( string $key ): StoredDefinition {
-		return $this->find( $key ) ?? throw new StorageFailure( 'The definition is gone.' );
+	/**
+	 * The definition as this change left it.
+	 *
+	 * @throws Refused With stale_revision when somebody else changed it right after. The author has to see that before
+	 *                 the next change, and must not get the new lock version as if it was the own one.
+	 */
+	private function reload( string $key, int $lock_version ): StoredDefinition {
+		$stored = $this->find( $key ) ?? throw new StorageFailure( 'The definition is gone.' );
+
+		return $stored->lock_version === $lock_version ? $stored : Refused::because( IssueCode::StaleRevision );
 	}
 
 	/**

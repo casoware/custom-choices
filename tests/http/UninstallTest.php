@@ -26,7 +26,7 @@ final class UninstallTest extends HttpTestCase {
 				array(
 					'cleanup'      => false,
 					'tables'       => Schema::TABLES,
-					'version'      => '6',
+					'version'      => '7',
 					'settings'     => $settings ?? false,
 					'capabilities' => self::ROLES,
 				),
@@ -69,7 +69,7 @@ final class UninstallTest extends HttpTestCase {
 		$this->assertSame( array( 2, 3 ), array( $second, $third ) );
 
 		// Loading a site is enough to give it its tables.
-		$this->assertSame( array( Schema::TABLES, '6' ), array_values( array_slice( Worker::run( 'state', array(), '/two/' ), 0, 2 ) ) );
+		$this->assertSame( array( Schema::TABLES, '7' ), array_values( array_slice( Worker::run( 'state', array(), '/two/' ), 0, 2 ) ) );
 		$this->assertSame( Schema::TABLES, Worker::run( 'state', array(), '/three/' )['tables'] );
 
 		Worker::run( 'create_definition', array( 'cable@7' ), '/two/' );
@@ -79,7 +79,7 @@ final class UninstallTest extends HttpTestCase {
 
 		Worker::run( 'set_settings', array( array( 'delete_on_uninstall' => true ) ), '/two/' );
 		$first = Worker::run( 'uninstall', array( true ), '/' );
-		$this->assertSame( array( false, Schema::TABLES, '6' ), array( $first['cleanup'], $first['tables'], $first['version'] ) );
+		$this->assertSame( array( false, Schema::TABLES, '7' ), array( $first['cleanup'], $first['tables'], $first['version'] ) );
 
 		$sites = Worker::run( 'state_of', array( 2 ), '/' );
 		$this->assertSame( array( array(), false, false, array() ), array_values( $sites ) );

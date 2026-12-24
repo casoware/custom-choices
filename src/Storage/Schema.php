@@ -28,6 +28,7 @@ final class Schema {
 			4 => self::create_references( ... ),
 			5 => self::create_requests( ... ),
 			6 => self::create_scopes( ... ),
+			7 => self::add_updated_by( ... ),
 		);
 	}
 
@@ -133,5 +134,14 @@ final class Schema {
 			) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4',
 			Database::table( 'scopes' )
 		);
+	}
+
+	/** Who made the last change of a definition. It stays 0, nobody known, for one that was not changed since this step. */
+	private static function add_updated_by( Database $database ): void {
+		$table = Database::table( 'definitions' );
+
+		if ( null === $database->value( 'SHOW COLUMNS FROM %i LIKE %s', $table, 'updated_by' ) ) {
+			$database->run( 'ALTER TABLE %i ADD COLUMN updated_by bigint unsigned NOT NULL DEFAULT 0 AFTER updated_at', $table );
+		}
 	}
 }

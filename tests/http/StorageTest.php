@@ -62,7 +62,7 @@ final class StorageTest extends HttpTestCase {
 
 		$requests = array_map( fn(): array => $this->shopper()->request( 'GET', '/product/adapter/' ), range( 1, 4 ) );
 		$this->assertSame( array( 200, 200, 200, 200 ), array_map( static fn( Response $response ): int => $response->status, Shopper::parallel( $requests ) ) );
-		$this->assertSame( array( '6', Schema::TABLES ), $this->version_and_tables() );
+		$this->assertSame( array( '7', Schema::TABLES ), $this->version_and_tables() );
 		$this->assertSame( '0', $this->leases( 'migration' ) );
 		$this->assertSame( 'mat@1', ( new Revisions( DefinitionStore::database() ) )->get( $id, 1 )?->key() );
 
@@ -82,7 +82,7 @@ final class StorageTest extends HttpTestCase {
 		delete_option( Migrator::OPTION );
 		$requests = array_map( fn(): array => $this->shopper()->request( 'GET', '/product/adapter/' ), range( 1, 6 ) );
 		$this->assertSame( array_fill( 0, 6, 200 ), array_map( static fn( Response $response ): int => $response->status, Shopper::parallel( $requests ) ) );
-		$this->assertSame( array( '6', Schema::TABLES ), $this->version_and_tables() );
+		$this->assertSame( array( '7', Schema::TABLES ), $this->version_and_tables() );
 	}
 
 	private function leases( string $name ): ?string {

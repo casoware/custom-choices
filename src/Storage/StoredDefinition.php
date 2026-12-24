@@ -18,6 +18,7 @@ final readonly class StoredDefinition {
 	 * @param string   $draft              JSON as the editor sent it; it may be unfinished.
 	 * @param int      $lock_version       Send it back with a change; it rises with every one.
 	 * @param int      $owner              User ID.
+	 * @param int      $updated_by         User ID of the last change, 0 when nobody is known.
 	 */
 	public function __construct(
 		public int $id,
@@ -32,6 +33,7 @@ final readonly class StoredDefinition {
 		public int $owner,
 		public DateTimeImmutable $created_at,
 		public DateTimeImmutable $updated_at,
+		public int $updated_by,
 	) {}
 
 	/**
@@ -50,7 +52,8 @@ final readonly class StoredDefinition {
 			(int) $row['lock_version'],
 			(int) $row['owner'],
 			Database::moment( (string) $row['created_at'] ),
-			Database::moment( (string) $row['updated_at'] )
+			Database::moment( (string) $row['updated_at'] ),
+			(int) $row['updated_by']
 		);
 	}
 }
