@@ -38,4 +38,13 @@ enum SalesMode: string {
 
 		return array() === array_filter( $limits, static fn( SalesMode $mode ): bool => ! in_array( $mode, self::COMPONENT, true ) );
 	}
+
+	/** The mode with these channels. */
+	public static function of( bool $is_standalone, bool $is_component ): self {
+		return match ( true ) {
+			$is_standalone => $is_component ? self::Both : self::Retail,
+			$is_component  => self::ComponentOnly,
+			default        => self::Disabled,
+		};
+	}
 }

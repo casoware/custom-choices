@@ -262,6 +262,39 @@ final readonly class PublicationCheck {
 	}
 
 	/**
+	 * Everything that keeps a product from being offered or added, for whoever looks for one. Empty exactly when parts()
+	 * has nothing against it. A product with variations is only a place to find them, so its price and SKU do not count.
+	 *
+	 * @param CatalogSnapshot $catalog With the parent of a variation.
+	 * @return list<IssueCode>
+	 */
+	public static function unfit_as_part( CatalogSnapshot $catalog, Product $product ): array {
+		$parent    = $catalog->parent_of( $product );
+		$source    = '' === $product->own_sku ? $parent ?? $product : $product;
+		$is_family = ProductType::Variable === $product->type;
+		$found     = array_keys(
+			array_filter(
+				array(
+					IssueCode::ProductUnavailable->value => ProductType::Other === $product->type || ! $catalog->is_enabled( $product ) || ( $is_family && array() === $product->variations ),
+					IssueCode::NotAComponent->value      => ! $catalog->sells_as_component( $product ),
+					IssueCode::MissingPrice->value       => ! $is_family && null === $product->active_price,
+					IssueCode::MissingSku->value         => ! $is_family && ( '' === $source->own_sku || ! $source->is_sku_unique ),
+				)
+			)
+		);
+
+		if ( array() === $found && ! $is_family ) {
+			$settled = array_filter( $product->attributes, is_string( ... ) );
+			$problem = self::part( $catalog, '', new ProductRef( $parent->id ?? $product->id, null === $parent ? null : $product->id, $settled, array_map( strval( ... ), array_keys( array_diff_key( $product->attributes, $settled ) ) ) ), LinkMode::Linked );
+
+			// Such as a variation that the shop never finds, because another one has the same attributes.
+			return null === $problem ? array() : array( $problem->issue->error );
+		}
+
+		return array_map( IssueCode::from( ... ), $found );
+	}
+
+	/**
 	 * Attributes that the shopper has yet to choose are tried until one combination is an exact product.
 	 */
 	private static function identify( IdentityResolver $resolver, string $path, ProductRef $reference ): ProductIdentity|Issue {

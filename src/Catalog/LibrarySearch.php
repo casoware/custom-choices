@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\DocumentOutline;
 use Casoware\CustomChoices\Storage\Library;
 use Casoware\CustomChoices\Storage\LibraryQuery;
+use Casoware\CustomChoices\Storage\OutlinePlace;
 use Casoware\CustomChoices\Storage\Revisions;
 use Closure;
 
@@ -74,7 +75,7 @@ final readonly class LibrarySearch {
 		foreach ( $states as $index => $state ) {
 			$targets  = $outlines[ $index ]->include ?? array();
 			$products = $reached[ "s$index" ] ?? 0;
-			$items[]  = new LibraryItem( $state, $targets, count( $outlines[ $index ]->exclude ?? array() ), min( $products, self::MAX_COUNT ), $products > self::MAX_COUNT );
+			$items[]  = new LibraryItem( $state, $outlines[ $index ], $targets, count( $outlines[ $index ]->exclude ?? array() ), min( $products, self::MAX_COUNT ), $products > self::MAX_COUNT );
 
 			foreach ( $targets as $target ) {
 				array_push( $product_id, $target->productId ?? null, $target->variationId ?? null );
@@ -135,8 +136,7 @@ final readonly class LibrarySearch {
 	 * @return array{list<string>, Closure(DocumentOutline): bool}
 	 */
 	private function reaches( int $product_id, ?int $variation_id ): array {
-		$profile = $this->hosts->profiles( array( $product_id ) )[ $product_id ];
-		$hosts   = array_map( $profile->with_variation( ... ), null === $variation_id ? array( null, ...$this->hosts->variations( array( $product_id ) )[ $product_id ] ?? array() ) : array( $variation_id ) );
+		$hosts = $this->hosts->family( $product_id, $variation_id );
 
 		return array(
 			array( (string) $product_id, ...self::WIDE ),
@@ -153,8 +153,6 @@ final readonly class LibrarySearch {
 	}
 
 	/**
-	 * A product that is named without a variation stands for all its variations.
-	 *
 	 * @return array{list<string>, Closure(DocumentOutline): bool}
 	 */
 	private static function offers( int $id ): array {
@@ -162,7 +160,22 @@ final readonly class LibrarySearch {
 
 		return array(
 			array_map( strval( ... ), array( $id, ...array_filter( array( $parent ) ) ) ),
-			static fn( DocumentOutline $outline ): bool => array() !== array_filter( $outline->products, static fn( array $product ): bool => in_array( $id, $product, true ) || ( null !== $parent && array( $parent, null ) === $product ) ),
+			static fn( DocumentOutline $outline ): bool => array() !== self::places( $outline, $id, $parent ),
+		);
+	}
+
+	/**
+	 * Where a document offers or adds a product or variation. A product that is named without a variation stands for all.
+	 *
+	 * @param int|null $parent Of a variation.
+	 * @return list<OutlinePlace>
+	 */
+	public static function places( DocumentOutline $outline, int $id, ?int $parent ): array {
+		return array_values(
+			array_filter(
+				$outline->places,
+				static fn( OutlinePlace $place ): bool => $id === $place->product_id || $id === $place->variation_id || ( $parent === $place->product_id && null === $place->variation_id )
+			)
 		);
 	}
 

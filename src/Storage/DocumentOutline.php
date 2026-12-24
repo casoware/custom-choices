@@ -21,14 +21,14 @@ final readonly class DocumentOutline {
 	 * @param list<stdClass>              $exclude
 	 * @param Scope|null                  $scope    Null while the document does not say for which hosts it is.
 	 * @param list<string>                $names    ID and label of every node.
-	 * @param list<array{int, int|null}>  $products Product and variation of everything that the nodes offer or add.
+	 * @param list<OutlinePlace>          $places   Everything that the nodes offer or add.
 	 */
 	private function __construct(
 		public array $include,
 		public array $exclude,
 		public ?Scope $scope,
 		public array $names,
-		public array $products,
+		public array $places,
 	) {}
 
 	/**
@@ -45,11 +45,13 @@ final readonly class DocumentOutline {
 			return null;
 		}
 
-		$names    = array();
-		$products = array();
-		self::collect( $document->nodes ?? null, $names, $products );
+		$names  = array();
+		$places = array();
+		self::collect( $document->nodes ?? null, $names, $places );
 
-		return new self( self::objects( $document->targets->include ?? null ), self::objects( $document->targets->exclude ?? null ), self::scope( $document ), $names, $products );
+		$places = array_values( array_filter( $places ) );
+
+		return new self( self::objects( $document->targets->include ?? null ), self::objects( $document->targets->exclude ?? null ), self::scope( $document ), $names, $places );
 	}
 
 	private static function scope( stdClass $document ): ?Scope {
@@ -62,27 +64,28 @@ final readonly class DocumentOutline {
 	}
 
 	/**
-	 * @param list<string>               $names
-	 * @param list<array{int, int|null}> $products
+	 * @param list<string>            $names
+	 * @param list<OutlinePlace|null> $places
 	 */
-	private static function collect( mixed $nodes, array &$names, array &$products ): void {
+	private static function collect( mixed $nodes, array &$names, array &$places ): void {
 		foreach ( self::objects( $nodes ) as $node ) {
 			array_push( $names, ...array_values( array_filter( array( $node->id ?? null, $node->label ?? null ), is_string( ... ) ) ) );
 
-			$offered = self::objects( $node->source->products ?? null );
-			$added   = self::objects( $node->bindings ?? null );
-
-			foreach ( self::objects( $node->options ?? null ) as $option ) {
-				array_push( $added, ...self::objects( $option->bindings ?? null ) );
+			foreach ( self::objects( $node->source->products ?? null ) as $product ) {
+				$places[] = OutlinePlace::of( $product, $node, null, $node );
 			}
 
-			foreach ( array( ...$offered, ...$added ) as $product ) {
-				if ( is_int( $product->productId ?? null ) ) {
-					$products[] = array( $product->productId, is_int( $product->variationId ?? null ) ? $product->variationId : null );
+			foreach ( self::objects( $node->bindings ?? null ) as $binding ) {
+				$places[] = OutlinePlace::of( $binding, $node, null, $binding );
+			}
+
+			foreach ( self::objects( $node->options ?? null ) as $option ) {
+				foreach ( self::objects( $option->bindings ?? null ) as $binding ) {
+					$places[] = OutlinePlace::of( $binding, $node, $option, $binding );
 				}
 			}
 
-			self::collect( $node->children ?? null, $names, $products );
+			self::collect( $node->children ?? null, $names, $places );
 		}
 	}
 

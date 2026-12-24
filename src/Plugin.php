@@ -14,6 +14,8 @@ use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\ProductSearch;
+use Casoware\CustomChoices\Catalog\ProductUsage;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SalesModes;
@@ -37,6 +39,7 @@ use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
+use Casoware\CustomChoices\Rest\ProductsRoutes;
 use Casoware\CustomChoices\Rest\QuoteRoute;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
@@ -157,6 +160,7 @@ final class Plugin {
 		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog, $quotes ) );
 
 		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
+		( new ProductsRoutes( new ProductSearch( $database ), new ProductUsage( $database ) ) )->register();
 		( new LibraryPage() )->register();
 	}
 

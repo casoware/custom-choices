@@ -23,7 +23,6 @@ use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Closure;
 use Throwable;
-use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -33,8 +32,6 @@ use WP_REST_Response;
  * Documents travel as JSON text, because WordPress turns an empty object into an empty list.
  */
 final readonly class DefinitionsRoutes {
-	private const CAPABILITY = 'cwchoice_manage';
-
 	private const BASE = '/definitions';
 
 	private const KEY = '/(?P<key>[A-Za-z][A-Za-z0-9_-]{0,63})';
@@ -166,32 +163,10 @@ final readonly class DefinitionsRoutes {
 	}
 
 	/**
-	 * Gives whatever WordPress says about these routes the form that their other answers have, and lets nobody without
-	 * the capability learn more than that: WordPress looks at the arguments first.
-	 *
 	 * @param mixed $response WP_REST_Response or WP_Error.
 	 */
 	public function finish( mixed $response, mixed $handler, WP_REST_Request $request ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
-		if ( ! str_starts_with( $request->get_route() . '/', '/' . QuoteRoute::NAMESPACE . self::BASE . '/' ) || ! $response instanceof WP_Error ) {
-			return $response;
-		}
-
-		$denied = $this->allow();
-
-		return DefinitionsAnswer::of_wordpress( true === $denied ? $response : $denied );
-	}
-
-	/** Of every route here. */
-	public function allow(): true|WP_Error {
-		if ( current_user_can( self::CAPABILITY ) ) {
-			return true;
-		}
-
-		return new WP_Error(
-			'cwchoice_forbidden',
-			is_user_logged_in() ? __( 'You are not allowed to manage custom choices.', 'casoware-custom-choices' ) : __( 'Please log in again.', 'casoware-custom-choices' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
+		return StaffAccess::finish( $response, $request, '#^/definitions(/|$)#D' );
 	}
 
 	private function list( WP_REST_Request $request ): WP_REST_Response {
@@ -355,7 +330,7 @@ final readonly class DefinitionsRoutes {
 			array(
 				'methods'             => $method,
 				'callback'            => fn( WP_REST_Request $request ): WP_REST_Response => $this->answer( $request, $work ),
-				'permission_callback' => array( $this, 'allow' ),
+				'permission_callback' => StaffAccess::check( ... ),
 				'args'                => $args,
 			)
 		);

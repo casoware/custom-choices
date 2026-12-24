@@ -31,6 +31,26 @@ final class DefinitionsAnswer {
 		return self::error( self::PREFIX . $refusal->code(), self::message( array_map( static fn( object $issue ): string => DefinitionsText::issue( $issue->error->value ), $refusal->issues ) ), $status ?? $refusal->http_status(), self::issues( $refusal->issues ) );
 	}
 
+	/**
+	 * Entries that cannot be accepted, with words of their own.
+	 *
+	 * @param non-empty-array<string, array{string, string}> $fields Code and message by the name of the entry.
+	 */
+	public static function fields( array $fields, int $status ): WP_REST_Response {
+		$issues = array();
+
+		foreach ( $fields as $path => list( $code, $message ) ) {
+			$issues[] = array(
+				'error'      => $code,
+				'path'       => $path,
+				'httpStatus' => $status,
+				'message'    => $message,
+			);
+		}
+
+		return self::error( self::PREFIX . $issues[0]['error'], self::message( array_column( $issues, 'message' ) ), $status, $issues );
+	}
+
 	/** Products of the store are in the way of a publication. */
 	public static function unfit( UnfitProducts $refusal ): WP_REST_Response {
 		$issues = array();

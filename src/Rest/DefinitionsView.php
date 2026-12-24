@@ -34,7 +34,7 @@ final class DefinitionsView {
 
 		return array_map(
 			static fn( LibraryItem $item ): array => self::head( $item->state ) + array(
-				'targets'      => array_map( static fn( stdClass $target ): array => array( 'name' => self::target( $target, $page ) ) + get_object_vars( $target ), $item->targets ),
+				'targets'      => array_map( static fn( stdClass $target ): array => array( 'name' => self::target( $target, $page->products, $page->terms ) ) + get_object_vars( $target ), $item->targets ),
 				'exclusions'   => $item->exclusions,
 				'attachments'  => array(
 					'count' => $item->products,
@@ -100,9 +100,11 @@ final class DefinitionsView {
 	}
 
 	/**
+	 * What every answer says about a definition.
+	 *
 	 * @return array<string, mixed>
 	 */
-	private static function head( DefinitionState $state ): array {
+	public static function head( DefinitionState $state ): array {
 		$stored   = $state->stored;
 		$status   = $stored->status;
 		$is_alive = DefinitionStatus::Trashed !== $status;
@@ -138,8 +140,13 @@ final class DefinitionsView {
 		);
 	}
 
-	/** A target in words. All parts of it have to be true for a product. */
-	private static function target( stdClass $target, LibraryPage $page ): string {
+	/**
+	 * A target in words. All parts of it have to be true for a product.
+	 *
+	 * @param array<int, string> $products Names by ID.
+	 * @param array<int, string> $terms    The same for categories and tags.
+	 */
+	public static function target( stdClass $target, array $products, array $terms ): string {
 		$parts = array();
 
 		foreach ( get_object_vars( $target ) as $property => $value ) {
@@ -148,12 +155,12 @@ final class DefinitionsView {
 			$parts[] = match ( $property ) {
 				'all'         => __( 'Whole store', 'casoware-custom-choices' ),
 				// The name of a variation begins with the one of its product.
-				'productId'   => isset( $target->variationId ) ? null : ( $page->products[ $id ] ?? self::missing( $id ) ),
-				'variationId' => $page->products[ $id ] ?? self::missing( $id ),
+				'productId'   => isset( $target->variationId ) ? null : ( $products[ $id ] ?? self::missing( $id ) ),
+				'variationId' => $products[ $id ] ?? self::missing( $id ),
 				/* translators: %s: name of a product category. */
-				'category'    => sprintf( __( 'Category %s', 'casoware-custom-choices' ), $page->terms[ $id ] ?? "#$id" ),
+				'category'    => sprintf( __( 'Category %s', 'casoware-custom-choices' ), $terms[ $id ] ?? "#$id" ),
 				/* translators: %s: name of a product tag. */
-				'tag'         => sprintf( __( 'Tag %s', 'casoware-custom-choices' ), $page->terms[ $id ] ?? "#$id" ),
+				'tag'         => sprintf( __( 'Tag %s', 'casoware-custom-choices' ), $terms[ $id ] ?? "#$id" ),
 				'productType' => 'variable' === $value ? __( 'Variable products', 'casoware-custom-choices' ) : __( 'Simple products', 'casoware-custom-choices' ),
 				default       => null,
 			};

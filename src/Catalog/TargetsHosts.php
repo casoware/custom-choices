@@ -68,6 +68,18 @@ final readonly class TargetsHosts {
 	}
 
 	/**
+	 * What a target can name of one product: the variation, or the product itself and all its enabled variations.
+	 *
+	 * @return non-empty-list<HostProfile>
+	 */
+	public function family( int $product_id, ?int $variation_id ): array {
+		$profile    = $this->profiles( array( $product_id ) )[ $product_id ];
+		$variations = null === $variation_id ? array( null, ...$this->variations( array( $product_id ) )[ $product_id ] ?? array() ) : array( $variation_id );
+
+		return array_map( $profile->with_variation( ... ), $variations );
+	}
+
+	/**
 	 * The enabled variations of some products.
 	 *
 	 * @param list<int> $product_ids
