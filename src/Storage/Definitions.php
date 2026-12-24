@@ -171,6 +171,11 @@ final readonly class Definitions {
 	 * Its hosts come from the index, so that a damaged revision can go as well. While one is in force it stops the sale
 	 * of its hosts, and they would be sold without their choices afterwards; somebody has to pause it first.
 	 *
+	 * The look at the carts and the change are two steps. A statement that does both locks the sessions while it reads
+	 * them, so on a large store nobody could store a cart for seconds. A request that has read the definition before
+	 * would still store its cart afterwards. Such a cart is no loss: it meets the same as after a pause, cannot be paid
+	 * for, and is as before when the definition is.
+	 *
 	 * @throws InUse   When it is published for a published product, or an open cart holds it.
 	 * @throws Refused With stale_revision.
 	 */

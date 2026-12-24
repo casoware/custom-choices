@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Product_Simple;
+use WC_Session_Handler;
 use WP_Error;
 use WP_REST_Response;
 
@@ -247,6 +248,46 @@ final class DefinitionRoutesTest extends StoreTestCase {
 
 		$this->move( $restored, 'published' );
 		$this->assertSame( array( 'cable@7', false, array( 'ok' ) ), $this->shop() );
+	}
+
+	/**
+	 * Nothing locks the sessions between the look at them and the change. A cart that is stored in this moment, by a
+	 * shopper who began before the pause, cannot be paid for, keeps its content, and is as before once the definition is.
+	 */
+	public function test_a_cart_that_comes_while_the_definition_moves_to_the_trash(): void {
+		$this->act_as( 'manager' );
+		DefinitionStore::publish( 'cable@7' );
+		LiveCart::add( Selections::cable() );
+		$paused = $this->move( $this->definition( 'cable' ), 'paused' );
+		$rows   = LiveCart::rows();
+		$is_new = false;
+		$count  = static fn(): string => (string) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}woocommerce_sessions" );
+		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}woocommerce_sessions" );
+		add_filter(
+			'query',
+			static function ( string $query ) use ( &$is_new ): string {
+				if ( ! $is_new && WC()->session instanceof WC_Session_Handler && str_starts_with( $query, 'UPDATE' ) && str_contains( $query, "'trashed'" ) ) {
+					$is_new = true;
+					WC()->session->set( 'changed', '1' );
+					WC()->session->save_data();
+				}
+
+				return $query;
+			}
+		);
+
+		$trashed = $this->move( $paused, 'trashed' );
+		$this->assertSame( '1', $count() );
+		$this->assertSame( array( '', true, array( 'blocked' ) ), $this->shop() );
+		$this->assertSame( 'failure', $this->submit_classic_checkout( 'cod' )['result'] );
+		wc_clear_notices();
+		$this->next_request();
+		$this->assertSame( 409, $this->submit_block_checkout()->get_status() );
+		$this->assertSame( array(), $this->placed_orders() );
+
+		$this->move( $this->move( $trashed, 'restored' ), 'published' );
+		$this->assertSame( array( 'cable@7', false, array( 'ok' ) ), $this->shop() );
+		$this->assertSame( $rows, LiveCart::rows() );
 	}
 
 	/**
