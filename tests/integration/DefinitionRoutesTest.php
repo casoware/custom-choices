@@ -369,6 +369,44 @@ final class DefinitionRoutesTest extends StoreTestCase {
 		);
 	}
 
+	/**
+	 * A document from elsewhere can bring any number. After the largest one no other would follow, so the definition
+	 * could never be changed again. A copy starts at 1.
+	 */
+	public function test_the_number_of_the_first_revision_leaves_room_for_others(): void {
+		$this->act_as( 'manager' );
+		$document = DefinitionStore::fixture( 'cable@7', array( 'revision' => 1000001 ) );
+		$stored   = $this->post(
+			'',
+			array(
+				'title'    => 'From elsewhere',
+				'document' => $document,
+			),
+			201
+		);
+		$body     = array(
+			'lockVersion'      => $stored['lockVersion'],
+			'expectedRevision' => null,
+		);
+		$expected = array( array( 'limit_exceeded', 'revision' ) );
+		$issues   = static fn( array $answer ): array => array_map( static fn( array $issue ): array => array( $issue['error'], $issue['path'] ), $answer['issues'] );
+
+		$this->assertSame( $expected, $issues( $this->post( '/cable/validate', array( 'document' => $document ) ) ) );
+		$this->assertSame( $expected, $issues( $this->post( '/cable/impact', array( 'change' => 'publish' ), 400 ) ) );
+		$this->assertSame( $expected, $issues( $this->post( '/cable/publish', $body, 422 ) ) );
+
+		$copy = $this->post( '/cable/clone', array( 'title' => 'Copy' ), 201 );
+		$this->assertSame( 1, json_decode( $copy['document'] )->revision );
+
+		$last = $this->publish( $this->save( $stored, DefinitionStore::fixture( 'cable@7', array( 'revision' => 1000000 ) ) ) );
+		$this->assertSame( 1000000, $last['publishedRevision'] );
+
+		// The number in a later draft does not count.
+		$next = $this->publish( $this->save( $last, DefinitionStore::fixture( 'cable@7', array( 'revision' => 9007199254740991, 'priority' => 5 ) ) ) ); // phpcs:ignore WordPress.Arrays -- Short.
+		$this->assertSame( 1000001, $next['publishedRevision'] );
+		$this->assertSame( 200, $this->rest( 'GET', self::BASE . '/cable/revisions/1000001' )->get_status() );
+	}
+
 	/** Document, other definitions and products of the store: each of them alone keeps a definition from being published. */
 	public function test_a_definition_with_a_problem_is_not_published(): void {
 		$this->act_as( 'manager' );

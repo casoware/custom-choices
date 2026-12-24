@@ -23,6 +23,9 @@ use stdClass;
 final readonly class Definitions {
 	private const MAX_TITLE = 200;
 
+	/** A document from elsewhere can bring any number. The later ones have to fit behind it, also in an address. */
+	private const MAX_FIRST_REVISION = 1_000_000;
+
 	public function __construct(
 		private Database $database,
 		private Revisions $revisions,
@@ -193,6 +196,8 @@ final readonly class Definitions {
 	/**
 	 * The first revision keeps the number in its document, so that an imported definition and the selections that
 	 * name it stay valid. Every later one gets the next number.
+	 *
+	 * @throws InvalidInput With every reason why the document cannot be read, or when its number is too large.
 	 */
 	private function next_revision( StoredDefinition $stored, string $json ): Definition {
 		$document = self::decode( $json );
@@ -202,7 +207,13 @@ final readonly class Definitions {
 			$document->revision = ( $latest ?? 0 ) + 1;
 		}
 
-		return Definition::from_data( $document );
+		$definition = Definition::from_data( $document );
+
+		if ( null === $latest && $definition->revision > self::MAX_FIRST_REVISION ) {
+			InvalidInput::throw_if( array( new Issue( IssueCode::LimitExceeded, 'revision' ) ) );
+		}
+
+		return $definition;
 	}
 
 	/**

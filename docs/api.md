@@ -87,7 +87,7 @@ All routes begin with `/wp-json/casoware-custom-choices/v1/definitions`. A docum
 | `POST /{id}/clone` | An independent draft with new IDs, called `title` |
 | `POST /{id}/validate` | What would keep `document` from being published. It stores nothing. |
 | `POST /{id}/impact` | What `change` would do to the products of the store: `publish`, `pause`, `resume`, `trash`, or `rollback` with `revision` |
-| `POST /{id}/publish` | Put the stored draft in force as a new revision |
+| `POST /{id}/publish` | Put the stored draft in force as a new revision. The first one keeps the number in the document, which can be up to 1,000,000; later ones count on from there. |
 | `POST /{id}/rollback` | Put the content of `toRevision` in force as a new revision. The draft stays. |
 | `POST /{id}/status` | Change to `paused`, `published`, `trashed` or `restored` |
 | `GET /{id}/revisions` | All revisions, the latest first |
