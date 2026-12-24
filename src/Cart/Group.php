@@ -1,0 +1,61 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Cart;
+
+/**
+ * One configured product in the cart: the host and everything that belongs to it.
+ */
+final readonly class Group {
+	/** The path of the host row. */
+	public const HOST = 'host';
+
+	/**
+	 * @param string                                                                           $id        UUID that stays the same through every edit.
+	 * @param int                                                                              $version   One more after every edit.
+	 * @param string|null                                                                      $host_key  Cart key; null when the host is missing.
+	 * @param array<string, string>                                                            $paths     Path by cart key, in the order of the cart.
+	 * @param array<string, int>                                                               $amounts   Minor units by path, before coupons and in the price basis of the shop.
+	 * @param array<string, int>                                                               $units     By path.
+	 * @param int                                                                              $quantity  Of the host.
+	 * @param string                                                                           $selection JSON; empty when the host is missing.
+	 * @param array{fingerprint: string|null, basis: string, amounts: array<string, int>}|null $record    What the shopper accepted.
+	 * @param array<string, array{int, int}>                                                   $independent Product and units by path of choices that became ordinary rows.
+	 * @param string                                                                           $request   ID of the request that wrote this version.
+	 * @param list<string>                                                                     $broken    Paths that are missing, there twice, or not as the host says.
+	 * @param Assessment|null                                                                  $assessment Null when the group was not evaluated in this request.
+	 */
+	public function __construct(
+		public string $id,
+		public int $version,
+		public ?string $host_key,
+		public array $paths,
+		public array $amounts,
+		public array $units,
+		public int $quantity,
+		public string $selection,
+		public ?array $record,
+		public array $independent,
+		public string $request,
+		public array $broken,
+		public ?Assessment $assessment = null,
+	) {}
+
+	public function is_complete(): bool {
+		return array() === $this->broken;
+	}
+
+	/** Minor units of all rows. */
+	public function subtotal(): int {
+		return array_sum( $this->amounts );
+	}
+
+	public function state(): GroupState {
+		return $this->assessment->state ?? ( $this->is_complete() ? GroupState::Ok : GroupState::Blocked );
+	}
+
+	public function with( Assessment $assessment ): self {
+		return new self( ...array( 'assessment' => $assessment ) + get_object_vars( $this ) );
+	}
+}

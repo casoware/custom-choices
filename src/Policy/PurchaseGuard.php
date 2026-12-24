@@ -1,0 +1,139 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Policy;
+
+use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Throwable;
+
+/**
+ * Refuses to put a product into the cart on its own when it is sold only as a component, not at all, or only with
+ * choices.
+ *
+ * `woocommerce_add_cart_item_data` runs for every add, also for the Store API and for code that calls the cart
+ * directly. A repeated order fills the cart without it and asks the validation filter. Whether WooCommerce calls the
+ * product purchasable is never changed: it would throw the rows of a group out of a loaded cart.
+ */
+final readonly class PurchaseGuard {
+	private const COMPONENT_ONLY = 'component_only';
+	private const NOT_FOR_SALE   = 'not_for_sale';
+	private const REQUIRED       = 'required';
+	private const LINKED_ITEM    = 'linked_item';
+
+	public function __construct(
+		private ChildAddContext $context,
+		private SnapshotBuilder $catalog,
+		private HostRules $hosts,
+	) {}
+
+	public function register(): void {
+		// After the extensions that add data, so that a claim to belong to a group is seen wherever it comes from.
+		add_filter( 'woocommerce_add_cart_item_data', array( $this, 'guard_add' ), 1000, 4 );
+		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'validate' ), 10, 4 );
+	}
+
+	/**
+	 * @param mixed $data Of the new row.
+	 * @return mixed
+	 * @throws Denial When the product may not be bought like this.
+	 */
+	public function guard_add( mixed $data, int|string $product_id, int|string $variation_id = 0, int|float|string $quantity = 1 ): mixed {
+		if ( is_array( $data ) && array_key_exists( 'cwchoice', $data ) ) {
+			if ( $this->context->permits( $data['cwchoice'], (int) $product_id, (int) $variation_id, (float) $quantity ) ) {
+				return $data;
+			}
+
+			throw self::denial( self::LINKED_ITEM ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+		}
+
+		$refusal = $this->refusal( (int) $product_id, (int) $variation_id );
+
+		if ( null !== $refusal ) {
+			throw self::denial( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+		}
+
+		return $data;
+	}
+
+	/**
+	 * The same for callers that only ask whether they may add.
+	 */
+	public function validate( mixed $passed, int|string $product_id, int|float|string $quantity = 1, int|string $variation_id = 0 ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
+		$refusal = $passed ? $this->refusal( (int) $product_id, (int) $variation_id ) : null;
+
+		if ( null === $refusal ) {
+			return $passed;
+		}
+
+		wc_add_notice( self::message( $refusal ), 'error' );
+
+		return false;
+	}
+
+	/**
+	 * Why a row without a group may not be paid for. The policy can have changed since it was added.
+	 */
+	public function refuse_row( int $product_id, int $variation_id ): ?Denial {
+		$refusal = $this->sales_refusal( $product_id, $variation_id );
+
+		return null === $refusal ? null : self::denial( $refusal );
+	}
+
+	/**
+	 * When it cannot be found out, the answer is no.
+	 */
+	private function refusal( int $product_id, int $variation_id ): ?string {
+		// The cart accepts the ID of a variation in place of its product.
+		if ( 0 === $variation_id && 'product_variation' === get_post_type( $product_id ) ) {
+			$variation_id = $product_id;
+			$product_id   = (int) wp_get_post_parent_id( $variation_id );
+		}
+
+		try {
+			return $this->sales_refusal( $product_id, $variation_id )
+				?? ( $this->hosts->needs_configuration( $product_id, 0 === $variation_id ? null : $variation_id ) ? self::REQUIRED : null );
+		} catch ( Throwable $error ) {
+			wc_get_logger()->critical( "Product $product_id could not be checked before an add: " . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+			return self::NOT_FOR_SALE;
+		}
+	}
+
+	private function sales_refusal( int $product_id, int $variation_id ): ?string {
+		$ids   = array_values( array_filter( array( $product_id, $variation_id ) ) );
+		$modes = array_filter( array_map( static fn( int $id ): mixed => get_post_meta( $id, SnapshotBuilder::SALES_MODE, true ), $ids ) );
+
+		// Most products have no policy; they cost no further statement.
+		if ( array() === $modes ) {
+			return null;
+		}
+
+		$catalog = $this->catalog->build( $ids )->catalog;
+		$product = $catalog->product( 0 === $variation_id ? $product_id : $variation_id );
+
+		if ( null === $product || $catalog->sells_standalone( $product ) ) {
+			return null;
+		}
+
+		return $catalog->sells_as_component( $product ) ? self::COMPONENT_ONLY : self::NOT_FOR_SALE;
+	}
+
+	private static function denial( string $code ): Denial {
+		$status = match ( $code ) {
+			self::REQUIRED    => 422,
+			self::LINKED_ITEM => 409,
+			default           => 403,
+		};
+
+		return Denial::because( $code, self::message( $code ), $status );
+	}
+
+	private static function message( string $code ): string {
+		return match ( $code ) {
+			self::REQUIRED       => __( 'Please choose the options of this product on its page first.', 'casoware-custom-choices' ),
+			self::COMPONENT_ONLY => __( 'This product is only available as part of another product.', 'casoware-custom-choices' ),
+			self::LINKED_ITEM    => __( 'This item belongs to a configured product and cannot be bought or changed on its own.', 'casoware-custom-choices' ),
+			default              => __( 'This product is not for sale.', 'casoware-custom-choices' ),
+		};
+	}
+}

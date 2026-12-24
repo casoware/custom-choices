@@ -21,6 +21,13 @@ The plugin does not yet declare compatibility with High-Performance Order Storag
 - Only simple and variable products can be hosts or choices.
 - Attributes that a single product has on its own must be stored in the format that WooCommerce has used since version 2.4. Saving an old product once converts it.
 
+## Cart
+
+- A configured product is added, changed and removed as a whole. When something fails, the cart is put back as it was. What another extension did in the meantime outside the cart, for example a message that it sent when an item was added, cannot be undone.
+- Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The log names the product group.
+- A price that goes down is applied with a notice. A price that goes up, or a choice that is no longer available, closes the checkout until the shopper agrees or changes the product.
+- WooCommerce does not protect a cart that two browser tabs change with its own controls at the same moment: the last one wins. The configured products in it are complete either way.
+
 ## Not planned
 
 - A 3D or augmented reality designer

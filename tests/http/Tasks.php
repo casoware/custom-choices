@@ -4,12 +4,15 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Http;
 
+use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\Schema;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\LiveCart;
+use Casoware\CustomChoices\Tests\Support\Visit;
 
 /** What a Worker can do. Each method runs in a process of its own. */
 final class Tasks {
@@ -70,16 +73,7 @@ final class Tasks {
 		}
 
 		update_option( Migrator::OPTION, (string) $version );
-		add_filter(
-			'query',
-			static function ( string $query ) use ( $text ): string {
-				if ( str_contains( $query, $text ) ) {
-					self::die();
-				}
-
-				return $query;
-			}
-		);
+		self::die_before( $text );
 		( new Migrator( DefinitionStore::database(), new Leases() ) )->migrate();
 	}
 
@@ -172,6 +166,49 @@ final class Tasks {
 		return array_values( array_filter( $GLOBALS['wpdb']->get_col( 'SHOW TABLES' ), static fn( string $table ): bool => str_contains( $table, "_{$site_id}_cwchoice_" ) ) );
 	}
 
+	/** Put a selection into the cart of a user: the ID of the group. */
+	public static function add_group( string $login, string $request_id, string $selection ): string {
+		Visit::start( $login );
+
+		return LiveCart::add( $selection, $request_id )->id;
+	}
+
+	/** Do the same and die when the session is about to be stored. */
+	public static function add_group_and_die( string $login, string $request_id, string $selection ): void {
+		Visit::start( $login );
+		self::die_before( 'woocommerce_sessions' );
+		LiveCart::add( $selection, $request_id );
+	}
+
+	/** Replace a group: `done`, or the reason of the refusal. */
+	public static function replace_group( string $login, string $group_id, int $version, string $selection ): string {
+		Visit::start( $login );
+		$outcome = LiveCart::groups()->replace( wp_generate_uuid4(), $group_id, $version, $selection, LiveCart::fingerprint( $selection, $group_id ) );
+
+		return null === $outcome->rejection ? 'done' : $outcome->rejection->code();
+	}
+
+	/**
+	 * What a new request finds in the cart of a user.
+	 *
+	 * @return array{groups: array<string, array{version: int, state: string, answers: mixed}>, rows: array<string, list<array{string, int, float|int, int}>>}
+	 */
+	public static function read_cart( string $login ): array {
+		Visit::start( $login );
+
+		return array(
+			'groups' => array_map(
+				static fn( Group $group ): array => array(
+					'version' => $group->version,
+					'state'   => $group->state()->value,
+					'answers' => json_decode( $group->selection, true )['answers'],
+				),
+				LiveCart::groups()->groups()
+			),
+			'rows'   => LiveCart::rows(),
+		);
+	}
+
 	/** Change a product as the administration does. */
 	public static function change_product( int $id, string $price, int $stock, string $sku ): bool {
 		$product = wc_get_product( $id );
@@ -198,6 +235,20 @@ final class Tasks {
 		$existing = $GLOBALS['wpdb']->get_col( 'SHOW TABLES' );
 
 		return array_values( array_filter( Schema::TABLES, static fn( string $table ): bool => in_array( Database::table( $table ), $existing, true ) ) );
+	}
+
+	/** Die when a statement that writes contains this text. */
+	private static function die_before( string $text ): void {
+		add_filter(
+			'query',
+			static function ( string $query ) use ( $text ): string {
+				if ( ! str_starts_with( ltrim( $query ), 'SELECT' ) && str_contains( $query, $text ) ) {
+					self::die();
+				}
+
+				return $query;
+			}
+		);
 	}
 
 	private static function die(): never {

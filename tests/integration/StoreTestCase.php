@@ -8,18 +8,13 @@ use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\StoreCatalog;
 use Casoware\CustomChoices\Tests\Support\Transaction;
+use Casoware\CustomChoices\Tests\Support\Visit;
 use Closure;
 use DateTimeImmutable;
 use Fiber;
 use PHPUnit\Framework\TestCase;
-use WC_Cart;
-use WC_Cart_Fees;
-use WC_Cart_Session;
-use WC_Customer;
 use WC_Order;
-use WC_Session;
 use WC_Session_Handler;
-use WP_Hook;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -54,7 +49,7 @@ abstract class StoreTestCase extends TestCase {
 
 	public static function setUpBeforeClass(): void {
 		if ( null === self::$hooks ) {
-			self::forget_shopper();
+			Visit::end();
 			unset( $GLOBALS['wp_actions']['woocommerce_load_cart_from_session'] );
 			rest_get_server();
 			self::$hooks = HookState::capture();
@@ -110,7 +105,7 @@ abstract class StoreTestCase extends TestCase {
 			$GLOBALS[ $name ] = $value;
 		}
 
-		self::forget_shopper();
+		Visit::end();
 		WC()->shipping()->reset_shipping();
 		Clock::fix( null );
 		wp_set_current_user( 0 );
@@ -140,7 +135,7 @@ abstract class StoreTestCase extends TestCase {
 			WC()->session->save_data();
 		}
 
-		self::forget_shopper();
+		Visit::end();
 		wp_cache_flush();
 
 		// WooCommerce refuses to repeat a stock reservation within the same second. A shopper is never that fast.
@@ -296,28 +291,5 @@ abstract class StoreTestCase extends TestCase {
 	private static function restore_snapshot(): void {
 		require dirname( __DIR__ ) . '/env/reset.php';
 		wp_cache_flush();
-	}
-
-	/** Drop cart, session and customer together with the hooks that they registered. */
-	private static function forget_shopper(): void {
-		foreach ( array( 'session', 'customer', 'cart' ) as $part ) {
-			WC()->$part = null; // @phpstan-ignore assign.propertyType, assign.propertyType, assign.propertyType (it starts as null, the stubs leave that out)
-		}
-
-		foreach ( $GLOBALS['wp_filter'] as $name => $hook ) {
-			if ( ! $hook instanceof WP_Hook ) {
-				continue;
-			}
-
-			foreach ( $hook->callbacks as $priority => $callbacks ) {
-				foreach ( $callbacks as $callback ) {
-					$owner = is_array( $callback['function'] ) ? $callback['function'][0] : null;
-
-					if ( $owner instanceof WC_Cart || $owner instanceof WC_Cart_Session || $owner instanceof WC_Cart_Fees || $owner instanceof WC_Session || $owner instanceof WC_Customer ) {
-						remove_filter( $name, $callback['function'], $priority );
-					}
-				}
-			}
-		}
 	}
 }

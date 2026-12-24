@@ -4,11 +4,24 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices;
 
+use Casoware\CustomChoices\Cart\Assessor;
+use Casoware\CustomChoices\Cart\GroupCart;
+use Casoware\CustomChoices\Cart\GroupWriter;
+use Casoware\CustomChoices\Cart\NativeEdits;
+use Casoware\CustomChoices\Cart\RowPrices;
+use Casoware\CustomChoices\Cart\StoredCart;
+use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Catalog\Targets;
+use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Policy\ChildAddContext;
+use Casoware\CustomChoices\Policy\PurchaseGuard;
+use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\Requests;
+use Casoware\CustomChoices\Storage\Revisions;
 
 /**
  * The one place that creates and connects the objects of the plugin.
@@ -37,7 +50,25 @@ final class Plugin {
 		$database = new Database( $GLOBALS['wpdb'] );
 		$leases   = new Leases();
 
-		( new Maintenance( new Migrator( $database, $leases ), new Requests( $database ), $leases ) )->register();
+		$requests = new Requests( $database );
+
+		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases ) )->register();
+
+		$catalog = new SnapshotBuilder( $database );
+		$quotes  = new QuoteService( new Targets( new Revisions( $database ) ), $catalog, new Evaluator() );
+		$context = new ChildAddContext();
+		$guard   = new PurchaseGuard( $context, $catalog, $quotes );
+		$prices  = new RowPrices();
+		$stored  = new StoredCart( $leases );
+		$writer  = new GroupWriter( $context, $prices );
+		$checks  = new Assessor( $quotes, $writer, $prices, $guard );
+		$groups  = new GroupCart( $quotes, $requests, $stored, $writer, $checks );
+
+		$guard->register();
+		$prices->register();
+		$stored->register();
+		$checks->register();
+		( new NativeEdits( $groups, $writer ) )->register();
 	}
 
 	public static function activate(): void {
