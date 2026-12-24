@@ -15,6 +15,9 @@ interface Channel {
 	/** Change answers of a group at the current price. */
 	public function edit( string $group_id, \stdClass $answers ): Answer;
 
+	/** Send a group with one more chosen product, at the current price. */
+	public function choose( string $group_id, \stdClass $choice ): Answer;
+
 	public function quantity( string $group_id, int $quantity ): Answer;
 
 	/** Bring back the group that was removed last. */

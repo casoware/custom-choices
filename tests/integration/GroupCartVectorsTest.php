@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -44,6 +45,9 @@ final class GroupCartVectorsTest extends StoreTestCase {
 
 	private ?Answer $answer = null;
 
+	/** @var array<string, list<array{string, int, int, int}>> Ordinary rows that a commit added beside its group, like those of LiveCart::rows(). */
+	private array $separate = array();
+
 	/** Rows, retail rows, coupons and totals before the last step. */
 	private string $before = '';
 
@@ -73,6 +77,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		$this->stored    = array();
 		$this->names     = array();
 		$this->committed = array();
+		$this->separate  = array();
 		$this->counts    = array();
 		$this->compared  = array();
 		$this->answer    = null;
@@ -292,6 +297,18 @@ final class GroupCartVectorsTest extends StoreTestCase {
 				$this->counts['remainingComponentRows'] = count( WC()->cart->get_cart() );
 				$this->next_request();
 				break;
+			case 'detach':
+				$row          = WC()->cart->get_cart_item( LiveCart::key( $this->names['A'], (string) $argument ) );
+				$this->answer = $this->channel->choose(
+					$this->names['A'],
+					(object) array(
+						'path'        => $argument,
+						'productId'   => $row['product_id'],
+						'units'       => $row['quantity'],
+						'independent' => true,
+					)
+				);
+				break;
 			case 'undo':
 				$this->answer                 = $this->channel->undo( $this->names['A'] );
 				$this->counts['restoredRows'] = count( LiveCart::rows()[ $this->names['A'] ] );
@@ -372,13 +389,16 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			$this->channel->quote( $name, $this->selections[ 'B' === $name ? 1 : 0 ] ?? $this->selections[0] );
 		}
 
+		$retail       = LiveCart::retail();
+		$plan         = LiveCart::quotes()->quote( $this->selections[ 'B' === $name ? 1 : 0 ] ?? $this->selections[0] )->plan;
 		$this->answer = $this->channel->commit( $name );
 		$new          = array_values( array_diff( array_keys( LiveCart::groups()->groups() ), $ids ) );
 
 		if ( $this->answer->is_done() ) {
 			$this->assertCount( isset( $this->names[ $name ] ) ? 0 : 1, $new );
-			$this->names[ $name ]   ??= $new[0];
-			$this->committed[ $name ] = $this->facts( $name );
+			$this->names[ $name ]    ??= $new[0];
+			$this->committed[ $name ]  = $this->facts( $name );
+			$this->separate[ $name ] ??= $this->separate_rows( $plan, $retail );
 			$this->assertStringContainsString( '"definitionRevision":"' . $this->vector->inputs[0]->definitionRevision . '"', LiveCart::groups()->groups()[ $this->names[ $name ] ]->selection );
 		} else {
 			$this->assertSame( array(), $new );
@@ -417,6 +437,12 @@ final class GroupCartVectorsTest extends StoreTestCase {
 
 	private function assert_result( string $key, mixed $expected ): void {
 		$rows   = array_filter( array_map( static fn( string $id ): array => LiveCart::rows()[ $id ] ?? array(), $this->names ) );
+		$linked = array_column( $rows['A'] ?? array(), 0 );
+
+		foreach ( $rows as $name => $own ) {
+			$rows[ $name ] = array( ...$own, ...$this->separate[ $name ] );
+		}
+
 		$groups = LiveCart::groups()->groups();
 		$first  = $groups[ $this->names['A'] ?? '' ] ?? null;
 		$actual = match ( $key ) {
@@ -428,7 +454,9 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			'retailLineAmount'  => $this->retail_amount(),
 			'preCouponSubtotal' => LiveCart::minor( WC()->cart->get_subtotal() ) - $this->retail_amount(),
 			'groupSubtotals'    => array_map( static fn( array $group ): int => array_sum( array_column( $group, 3 ) ), $rows ),
-			'cartDemand'        => $this->demand( array( ...array_merge( ...array_values( $rows ) ), ...array_map( static fn( int $id, int $units ): array => array( '', $id, $units, 0 ), array_keys( LiveCart::retail() ), array_values( LiveCart::retail() ) ) ) ),
+			'cartDemand'        => $this->demand( array_map( static fn( array $row ): array => array( '', $row['variation_id'] ?: $row['product_id'], $row['quantity'], 0 ), array_values( WC()->cart->get_cart() ) ) ), // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
+			'linkedPaths'       => array_values( array_diff( $linked, array( 'host' ) ) ),
+			'independentPaths'  => array_column( $this->separate['A'], 0 ),
 			'demand'            => $this->demand( array_merge( ...array_values( $rows ) ) ),
 			'lines',
 			'linesPerGroup'     => array_column( $rows['A'], 3, 0 ),
@@ -439,7 +467,6 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			'definitionRevision' => json_decode( (string) $first?->selection )->definitionRevision,
 			'unchangedGroups'   => array_keys( array_filter( $this->committed, fn( array $facts, string $name ): bool => $facts === $this->facts( $name ), ARRAY_FILTER_USE_BOTH ) ),
 			'remainingGroupRows' => $this->counts[ $key ] ?? count( $rows['A'] ),
-			'addedRows'         => count( WC()->cart->get_cart() ),
 			'remainingComponentRows',
 			'restoredRows',
 			'checkoutBlocked',
@@ -513,8 +540,31 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		return $identities;
 	}
 
+	/**
+	 * What a plan sells on its own, as the ordinary rows of the cart have it.
+	 *
+	 * @param array<int, float|int> $before Units by product before.
+	 * @return list<array{string, int, int, int}>
+	 */
+	private function separate_rows( Plan $plan, array $before ): array {
+		$rows = array();
+
+		foreach ( WC()->cart->get_cart() as $row ) {
+			$id    = $row['variation_id'] ?: $row['product_id']; // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
+			$added = $row['quantity'] - ( $before[ $id ] ?? 0 );
+
+			if ( ! isset( $row['cwchoice'] ) && $added > 0 ) {
+				$lines  = array_values( array_filter( $plan->lines, static fn( Line $line ): bool => $line->independent && $line->product->concrete_id() === $id ) );
+				$rows[] = array( $lines[0]->path, $id, $added, intdiv( LiveCart::minor( $row['line_subtotal'] ) * $added, $row['quantity'] ) );
+			}
+		}
+
+		return $rows;
+	}
+
+	/** Of the ordinary rows that no commit added. */
 	private function retail_amount(): int {
-		$amount = 0;
+		$amount = -array_sum( array_map( static fn( array $rows ): int => array_sum( array_column( $rows, 3 ) ), $this->separate ) );
 
 		foreach ( WC()->cart->get_cart() as $row ) {
 			$amount += isset( $row['cwchoice'] ) ? 0 : LiveCart::minor( $row['line_subtotal'] );

@@ -43,6 +43,13 @@ final class StoreApiChannel implements Channel {
 		return $this->operate( $this->change( 'replace', $group_id ) + $this->offer( Json::canonical( $selection ), $group_id ) );
 	}
 
+	public function choose( string $group_id, stdClass $choice ): Answer {
+		$selection            = json_decode( LiveCart::groups()->groups()[ $group_id ]->selection );
+		$selection->choices[] = $choice;
+
+		return $this->operate( $this->change( 'replace', $group_id ) + $this->offer( Json::canonical( $selection ), $group_id ) );
+	}
+
 	public function quantity( string $group_id, int $quantity ): Answer {
 		return $this->operate( $this->change( 'quantity', $group_id ) + array( 'quantity' => $quantity ) );
 	}

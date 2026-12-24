@@ -43,10 +43,21 @@ final class ClassicChannel implements Channel {
 	}
 
 	public function edit( string $group_id, stdClass $answers ): Answer {
+		return $this->change( $group_id, array( 'answers' => $answers ) );
+	}
+
+	public function choose( string $group_id, stdClass $choice ): Answer {
+		return $this->change( $group_id, array( 'choices' => array( $choice ) ) );
+	}
+
+	/**
+	 * @param array<string, mixed> $parts Of a selection, in place of what the form of the group has.
+	 */
+	private function change( string $group_id, array $parts ): Answer {
 		$host = json_decode( LiveCart::groups()->groups()[ $group_id ]->selection )->hostId;
 		$form = $this->show( $host, array( FormHandler::EDIT => $group_id ) );
 
-		return $this->confirm( $this->submit( array_replace_recursive( $form->fields(), Form::fields_of( (object) array( 'answers' => $answers ) ) ) ) );
+		return $this->confirm( $this->submit( array_replace_recursive( $form->fields(), Form::fields_of( (object) $parts ) ) ) );
 	}
 
 	public function quantity( string $group_id, int $quantity ): Answer {

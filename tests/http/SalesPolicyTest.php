@@ -117,6 +117,49 @@ final class SalesPolicyTest extends HttpTestCase {
 		}
 	}
 
+	/** Hidden in lists is not closed: the page works, and so does every purchase. */
+	#[DataProvider( 'unlisted' )]
+	public function test_an_unlisted_product_is_sold_on_its_own( Vector $vector ): void {
+		$id = $vector->inputs[0]->productId;
+		$this->patch_catalog( array( $id => $vector->catalog[ $id ] ) );
+
+		foreach ( self::SHOPPERS as $login ) {
+			$shopper = $this->visitor( $login );
+			$this->assertSame( $vector->expect[ "publicShopContains$id" ], str_contains( $shopper->get( '/shop/' )->body, '/product/adapter/' ) );
+			$this->assertSame( $vector->expect['publicProductStatus'], $shopper->get( '/product/adapter/' )->status );
+			$this->assertSame( $vector->expect['publicProductStatus'], $shopper->get( "/wp-json/wc/store/v1/products/$id" )->status );
+
+			foreach ( array( 'classic', 'store_api' ) as $channel ) {
+				if ( 'classic' === $channel ) {
+					$shopper->post(
+						'/product/adapter/',
+						array(
+							'add-to-cart' => $id,
+							'quantity'    => $vector->inputs[0]->quantity,
+						)
+					);
+				} else {
+					$added = $shopper->store( 'POST', 'cart/add-item', (array) $vector->inputs[0] + array( 'id' => $id ) );
+					$this->assertSame( 201, $added->status, $added->body );
+				}
+
+				$cart = $shopper->store( 'GET', 'cart' )->json();
+				$this->assertSame( array( $id ), array_column( $cart['items'], 'id' ) );
+				$this->assertSame( (string) $vector->expect['standaloneAmount'], $cart['items'][0]['totals']['line_subtotal'] );
+				$shopper->store( 'DELETE', 'cart/items' );
+			}
+		}
+
+		$this->patch_catalog( array( $id => array( 'visibility' => 'visible' ) ) );
+	}
+
+	/**
+	 * @return array<string, array{Vector}>
+	 */
+	public static function unlisted(): array {
+		return Vectors::for_test( 'tests/http/SalesPolicyTest.php::test_an_unlisted_product_is_sold_on_its_own' );
+	}
+
 	public function test_only_staff_can_open_the_page_of_a_component(): void {
 		foreach ( array( 'guest', 'customer', 'manager' ) as $login ) {
 			$visitor = $this->visitor( $login );
