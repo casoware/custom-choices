@@ -106,27 +106,6 @@ export function money( minor: number, format: MoneyFormat ): string {
 }
 
 /**
- * A price that WooCommerce stores, rounded half up to the currency as the shop does. Empty without a price.
- *
- * @param stored With a decimal point, such as `9.00`.
- * @param format Of the shop.
- */
-export function storedPrice( stored: string, format: MoneyFormat ): string {
-	const parts = /^([0-9]+)(?:\.([0-9]*))?$/.exec( stored.trim() );
-
-	if ( ! parts ) {
-		return '';
-	}
-
-	const fraction = ( parts[ 2 ] ?? '' ).padEnd( format.decimals + 1, '0' );
-	const minor =
-		BigInt( parts[ 1 ] + fraction.slice( 0, format.decimals ) ) +
-		BigInt( fraction.charAt( format.decimals ) >= '5' ? 1 : 0 );
-
-	return money( Number( minor ), format );
-}
-
-/**
  * The canonical text of a decimal that may be negative, null when it is none.
  *
  * @param text   As it was entered.

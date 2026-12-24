@@ -28,9 +28,15 @@ const start = (
 	isSaved?: boolean
 ) => new EditorSession( server, stored, content, isSaved );
 
-export function NewDefinition( { template }: { template: Template } ) {
+export function NewDefinition( {
+	template,
+	product,
+}: {
+	template: Template;
+	product: number;
+} ) {
 	const [ session ] = useState( () =>
-		start( null, { title: '', document: newDocument( template ) } )
+		start( null, { title: '', document: newDocument( template, product ) } )
 	);
 	return <EditorScreen session={ session } />;
 }

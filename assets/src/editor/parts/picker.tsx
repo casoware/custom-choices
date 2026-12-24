@@ -148,6 +148,7 @@ export const ResultList = < T extends { id: number | string } >( {
  * @param props.search   Asks the server.
  * @param props.note     What the last choice did, when the dialog stays open.
  * @param props.onClose
+ * @param props.action   Stands beside the field and gets what was typed.
  * @param props.children Draws one result.
  */
 export function Picker< T extends { id: number | string } >( {
@@ -156,6 +157,7 @@ export function Picker< T extends { id: number | string } >( {
 	search,
 	note = '',
 	onClose,
+	action,
 	children,
 }: {
 	title: string;
@@ -163,6 +165,7 @@ export function Picker< T extends { id: number | string } >( {
 	search: Search< T >;
 	note?: string;
 	onClose: () => void;
+	action?: ( ( text: string ) => ReactNode ) | undefined;
 	children: ( item: T ) => ReactNode;
 } ) {
 	const id = useId();
@@ -178,12 +181,15 @@ export function Picker< T extends { id: number | string } >( {
 		>
 			<div className="cwchoice-picker__search">
 				<label htmlFor={ id }>{ label }</label>
-				<input
-					id={ id }
-					type="search"
-					value={ text }
-					onChange={ ( event ) => setText( event.target.value ) }
-				/>
+				<div className="cwchoice-picker__field">
+					<input
+						id={ id }
+						type="search"
+						value={ text }
+						onChange={ ( event ) => setText( event.target.value ) }
+					/>
+					{ action?.( text ) }
+				</div>
 			</div>
 			<ResultList results={ results }>{ children }</ResultList>
 			<p className="cwchoice-picker__note" role="status">

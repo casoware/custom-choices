@@ -1,13 +1,12 @@
 import { Button } from '@wordpress/components';
 import { useCallback, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { named } from '../labels';
-import { storedPrice } from '../model/amounts';
 import type { ProductChoice } from '../model/nodes';
-import type { Product } from '../session/catalog';
-import { ApiError } from '../session/error';
-import { moneyFormat, productUrl } from '../settings';
+import { choiceOf, type Product } from '../session/catalog';
+import { productUrl, settings } from '../settings';
 import { useCatalog } from './context';
+import { CreateProduct } from './create';
 import { Picker, ResultList, useSearch } from './picker';
 
 const Facts = ( { product }: { product: Product } ) => (
@@ -15,16 +14,53 @@ const Facts = ( { product }: { product: Product } ) => (
 		<code>
 			{ product.sku || __( 'no SKU', 'casoware-custom-choices' ) }
 		</code>
-		<span>
-			{ storedPrice( product.price, moneyFormat ) ||
-				__( 'no price', 'casoware-custom-choices' ) }
-		</span>
+		{ product.attributes
+			.filter( ( { isOpen } ) => isOpen )
+			.map( ( { axis, name } ) => (
+				<span key={ axis }>
+					{ sprintf(
+						/* translators: %s: name of an attribute that a variation leaves open, such as "Color". */
+						__( 'any %s', 'casoware-custom-choices' ),
+						name
+					) }
+				</span>
+			) ) }
+		{ ( product.price || product.type !== 'variable' ) && (
+			<span>
+				{ product.price?.text ??
+					__( 'no price', 'casoware-custom-choices' ) }
+			</span>
+		) }
+		{ stockText( product ) && <span>{ stockText( product ) }</span> }
 		<span>#{ product.id }</span>
 		{ product.isHidden && (
 			<span>{ __( 'hidden', 'casoware-custom-choices' ) }</span>
 		) }
+		{ product.status !== 'publish' && (
+			<span>{ __( 'not published', 'casoware-custom-choices' ) }</span>
+		) }
 	</span>
 );
+
+/**
+ * Only what an author has to know. Empty when units are not counted and there are some.
+ *
+ * @param product
+ * @param product.stock
+ */
+function stockText( { stock }: Product ): string {
+	if ( stock.quantity !== null ) {
+		return sprintf(
+			/* translators: %d: number of units. */
+			__( '%d in stock', 'casoware-custom-choices' ),
+			stock.quantity
+		);
+	}
+
+	return stock.status === 'outofstock'
+		? __( 'out of stock', 'casoware-custom-choices' )
+		: '';
+}
 
 /**
  * A product by ID: its name with a link, SKU and price.
@@ -71,17 +107,20 @@ export function ProductName( { id }: { id: number } ) {
 interface PickProps {
 	onPick: ( choice: ProductChoice ) => void;
 	/** Whether a product with variations can be chosen as a whole. */
-	allowsParents: boolean;
+	allowsParents?: boolean;
+	/** Whether it is to be a part: the list says what does not fit, and a new product can be created. */
+	isPart?: boolean;
 }
 
-interface ResultProps extends Pick< PickProps, 'allowsParents' > {
+interface ResultProps extends Omit< PickProps, 'onPick' > {
 	onPick: ( product: Product ) => void;
 }
 
 function Result( {
 	product,
 	onPick,
-	allowsParents,
+	allowsParents = false,
+	isPart = false,
 }: ResultProps & { product: Product } ) {
 	const [ isOpen, setOpen ] = useState( false );
 	const isParent = product.type === 'variable';
@@ -89,6 +128,12 @@ function Result( {
 		<>
 			<span className="cwchoice-picker__name">{ product.name }</span>
 			<Facts product={ product } />
+			{ isPart &&
+				product.problems.map( ( { error, message } ) => (
+					<span key={ error } className="cwchoice-picker__problem">
+						{ message }
+					</span>
+				) ) }
 		</>
 	);
 
@@ -113,15 +158,21 @@ function Result( {
 					</Button>
 				) }
 			</div>
-			{ isOpen && <Variations parent={ product } onPick={ onPick } /> }
+			{ isOpen && (
+				<Variations
+					parent={ product }
+					onPick={ onPick }
+					isPart={ isPart }
+				/>
+			) }
 		</>
 	);
 }
 
 function Variations( {
 	parent,
-	onPick,
-}: Pick< ResultProps, 'onPick' > & { parent: Product } ) {
+	...result
+}: ResultProps & { parent: Product } ) {
 	const catalog = useCatalog();
 	const search = useCallback(
 		( _: string, page: number, signal: AbortSignal ) =>
@@ -132,13 +183,7 @@ function Variations( {
 	return (
 		<div className="cwchoice-picker__variations">
 			<ResultList results={ useSearch( search, '' ) }>
-				{ ( product ) => (
-					<Result
-						product={ product }
-						onPick={ onPick }
-						allowsParents={ false }
-					/>
-				) }
+				{ ( product ) => <Result { ...result } product={ product } /> }
 			</ResultList>
 		</div>
 	);
@@ -152,6 +197,7 @@ function Variations( {
  * @param props.title
  * @param props.onPick
  * @param props.allowsParents
+ * @param props.isPart
  * @param props.staysOpen     To choose several.
  * @param props.variant       Look of the button.
  */
@@ -159,9 +205,9 @@ export function ProductButton( {
 	label,
 	title = label,
 	onPick,
-	allowsParents,
 	staysOpen = false,
 	variant = 'secondary',
+	...result
 }: PickProps & {
 	label: string;
 	/** Of the dialog, and the name of the button when it says more than the label. */
@@ -170,18 +216,17 @@ export function ProductButton( {
 	variant?: 'secondary' | 'tertiary';
 } ) {
 	const [ isOpen, setOpen ] = useState( false );
+	/** Name of the product that is about to be created, null while the list is shown. */
+	const [ created, setCreated ] = useState< string | null >( null );
 	const catalog = useCatalog();
 	const [ note, setNote ] = useState( '' );
-	const pick = async ( product: Product ) => {
-		try {
-			onPick( await catalog.choiceOf( product ) );
-			setNote(
-				named( __( 'Added', 'casoware-custom-choices' ), product.name )
-			);
-			setOpen( staysOpen );
-		} catch ( error ) {
-			setNote( error instanceof ApiError ? error.message : '' );
-		}
+	const pick = ( product: Product ) => {
+		onPick( choiceOf( product ) );
+		setNote(
+			named( __( 'Added', 'casoware-custom-choices' ), product.name )
+		);
+		setCreated( null );
+		setOpen( staysOpen );
 	};
 
 	return (
@@ -196,7 +241,14 @@ export function ProductButton( {
 			>
 				{ label }
 			</Button>
-			{ isOpen && (
+			{ isOpen && created !== null && (
+				<CreateProduct
+					name={ created }
+					onCreate={ pick }
+					onClose={ () => setCreated( null ) }
+				/>
+			) }
+			{ isOpen && created === null && (
 				<Picker
 					title={ title }
 					label={ __( 'Name, SKU or ID', 'casoware-custom-choices' ) }
@@ -206,11 +258,29 @@ export function ProductButton( {
 						setOpen( false );
 						setNote( '' );
 					} }
+					action={
+						result.isPart && settings.canCreate
+							? ( text ) => (
+									<Button
+										variant="secondary"
+										size="compact"
+										onClick={ () =>
+											setCreated( text.trim() )
+										}
+									>
+										{ __(
+											'Create a product…',
+											'casoware-custom-choices'
+										) }
+									</Button>
+								)
+							: undefined
+					}
 				>
 					{ ( product ) => (
 						<Result
+							{ ...result }
 							product={ product }
-							allowsParents={ allowsParents }
 							onPick={ pick }
 						/>
 					) }

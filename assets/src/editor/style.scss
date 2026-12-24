@@ -530,6 +530,7 @@ $narrow: 782px;
 .cwchoice-facts {
 	display: inline-flex;
 	flex-wrap: wrap;
+	align-items: baseline;
 	gap: 0 8px;
 	color: $quiet;
 	font-size: 12px;
@@ -779,6 +780,24 @@ $narrow: 782px;
 		gap: 4px;
 	}
 
+	&__field {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+
+		input {
+			flex: 1 1 200px;
+		}
+	}
+
+	&__problem {
+		flex-basis: 100%;
+		color: $quiet;
+		font-size: 12px;
+		font-style: italic;
+	}
+
 	&__note {
 		margin: 12px 0 0;
 		color: #00450c;
@@ -837,6 +856,44 @@ $narrow: 782px;
 
 	&__variations {
 		padding-inline-start: 18px;
+	}
+}
+
+.cwchoice-create {
+
+	// An error below one field moves none of the others.
+	.cwchoice-row {
+		align-items: start;
+		margin-block-end: 12px;
+	}
+
+	h2 {
+		margin: 14px 0 6px;
+		font-size: 13px;
+	}
+
+	&__result {
+		margin: 0 0 14px;
+		padding: 8px 10px;
+		border: 1px solid $line;
+		background: #f6f7f7;
+
+		> div {
+			display: flex;
+			gap: 10px;
+			padding-block: 2px;
+		}
+
+		dt {
+			flex: 0 0 60px;
+			color: $quiet;
+		}
+
+		dd {
+			margin: 0;
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
 	}
 }
 

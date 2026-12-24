@@ -72,23 +72,36 @@ final class LibraryPage {
 			);
 		}
 
+		$product_caps = get_post_type_object( 'product' )->cap;
+		$tax_classes  = array();
+
+		foreach ( wc_tax_enabled() ? wc_get_product_tax_class_options() : array() as $slug => $name ) {
+			$tax_classes[] = array(
+				'slug' => '' === $slug ? 'standard' : (string) $slug,
+				'name' => $name,
+			);
+		}
+
 		return array(
-			'restUrl'   => rest_url(),
-			'nonce'     => wp_create_nonce( 'wp_rest' ),
-			'adminUrl'  => admin_url(),
-			'pageUrl'   => admin_url( 'admin.php?page=' . self::SLUG ),
-			'decimals'  => wc_get_price_decimals(),
-			'currency'  => array(
+			'restUrl'    => rest_url(),
+			'nonce'      => wp_create_nonce( 'wp_rest' ),
+			'adminUrl'   => admin_url(),
+			'pageUrl'    => admin_url( 'admin.php?page=' . self::SLUG ),
+			'decimals'   => wc_get_price_decimals(),
+			'currency'   => array(
 				'symbol'            => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 				'position'          => (string) get_option( 'woocommerce_currency_pos' ),
 				'decimalSeparator'  => wc_get_price_decimal_separator(),
 				'thousandSeparator' => wc_get_price_thousand_separator(),
 			),
-			'roles'     => $roles,
+			'roles'      => $roles,
 			// The language of the shop first; its texts are the ones in the document itself.
-			'locales'   => array_values( array_unique( array( get_locale(), 'en_US', ...get_available_languages() ) ) ),
-			'canUpload' => $can_upload,
-			'templates' => array( 'fields', 'accessories' ),
+			'locales'    => array_values( array_unique( array( get_locale(), 'en_US', ...get_available_languages() ) ) ),
+			'canUpload'  => $can_upload,
+			'templates'  => array( 'fields', 'accessories' ),
+			'canCreate'  => current_user_can( $product_caps->create_posts ),
+			'canPublish' => current_user_can( $product_caps->publish_posts ),
+			'taxClasses' => $tax_classes,
 		);
 	}
 }

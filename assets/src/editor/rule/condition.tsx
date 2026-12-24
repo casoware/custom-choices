@@ -107,7 +107,6 @@ function useTargetAttributes(): Attributes {
 					catalog.product( numberAt( target, 'productId' ) ?? 0 )
 						?.attributes ?? []
 			)
-			.filter( ( { variation } ) => variation )
 			.map( ( one ) => [ one.axis, one ] as const )
 	);
 }

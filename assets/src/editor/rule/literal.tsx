@@ -3,7 +3,7 @@ import type { Operand } from '../model/conditions';
 import { optionLabel } from '../model/describe';
 import { type Json, type JsonObject, objectsAt, textAt } from '../model/json';
 import { type LiteralKind, productIds } from '../model/operators';
-import { useValues } from '../node/attributes';
+import { valuesOf } from '../node/attributes';
 import { Checks } from '../parts/checks';
 import { useEditor } from '../parts/context';
 import {
@@ -137,12 +137,7 @@ export function Literal( props: LiteralProps ) {
 
 const AttributeValue = (
 	props: LiteralProps & { attribute: ProductAttribute }
-) => (
-	<Choices
-		{ ...props }
-		items={ Object.entries( useValues( props.attribute ) ) }
-	/>
-);
+) => <Choices { ...props } items={ valuesOf( props.attribute ) } />;
 
 type Item = readonly [ string | number, string ];
 
@@ -160,7 +155,7 @@ function Choices( {
 	value,
 	onChange,
 	isList,
-}: LiteralProps & { items: Item[] } ) {
+}: LiteralProps & { items: readonly Item[] } ) {
 	const label = __( 'Value', 'casoware-custom-choices' );
 
 	if ( ! isList ) {

@@ -310,7 +310,7 @@ function Products( {
 			</ol>
 			<ProductButton
 				label={ __( 'Add products', 'casoware-custom-choices' ) }
-				allowsParents={ false }
+				isPart
 				staysOpen
 				onPick={ ( choice ) =>
 					write( [ ...all, productRef( choice ) ] )

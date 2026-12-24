@@ -16,7 +16,10 @@ function Screen() {
 	}
 
 	return isTemplate( template ) ? (
-		<NewDefinition template={ template } />
+		<NewDefinition
+			template={ template }
+			product={ Number( query.get( 'product' ) ) || 0 }
+		/>
 	) : (
 		<Library />
 	);

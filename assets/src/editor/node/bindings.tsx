@@ -82,7 +82,7 @@ export function Bindings( {
 								'casoware-custom-choices'
 							)
 				}
-				allowsParents={ false }
+				isPart
 				onPick={ ( choice ) =>
 					write( [ ...all, newBinding( choice, type ) ] )
 				}
@@ -121,7 +121,7 @@ function Binding( {
 					<ProductButton
 						label={ __( 'Replace', 'casoware-custom-choices' ) }
 						variant="tertiary"
-						allowsParents={ false }
+						isPart
 						onPick={ ( choice ) =>
 							onChange(
 								withMembers( value, {

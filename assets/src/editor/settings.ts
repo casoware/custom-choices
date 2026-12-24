@@ -18,6 +18,11 @@ interface Settings {
 	locales: string[];
 	canUpload: boolean;
 	templates: Template[];
+	/** Whether the user may create and publish products. */
+	canCreate: boolean;
+	canPublish: boolean;
+	/** Empty when the shop has no taxes. */
+	taxClasses: { slug: string; name: string }[];
 }
 
 interface MediaFrame {

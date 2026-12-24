@@ -1,26 +1,30 @@
 import type { ProductChoice } from '../model/nodes';
 import { queryOf, request } from './api';
-import {
-	attributeOf,
-	openAttributes,
-	type ProductAttribute,
-	type RawAttribute,
-	storedAttributes,
-} from './attributes';
-import { ApiError } from './error';
+import { type ProductAttribute, storedAttributes } from './attributes';
 
+/** As the routes for products tell it. */
 export interface Product {
 	id: number;
 	/** 0 for a product that is no variation. */
 	parentId: number;
-	name: string;
-	sku: string;
-	/** With a decimal point, without currency; empty without a price. */
-	price: string;
 	type: string;
-	isVirtual: boolean;
+	name: string;
+	/** The own one, or the one of the parent. */
+	sku: string;
+	/** Of the post, such as `publish`. */
+	status: string;
 	isHidden: boolean;
+	isVirtual: boolean;
+	/** Null without a price, and for a product with variations. */
+	price: { minor: number; text: string } | null;
+	stock: {
+		status: string;
+		/** Null when units are not counted. */
+		quantity: number | null;
+	};
 	attributes: ProductAttribute[];
+	/** What keeps it from being a part. */
+	problems: { error: string; message: string }[];
 }
 
 export interface Term {
@@ -34,46 +38,37 @@ export interface Found< T > {
 	hasMore: boolean;
 }
 
-interface RawProduct {
-	id: number;
-	parent_id?: number;
-	name?: string;
-	sku?: string;
-	price?: string;
-	type?: string;
-	virtual?: boolean;
-	catalog_visibility?: string;
-	status?: string;
-	attributes?: RawAttribute[];
+interface ProductsAnswer {
+	items: Product[];
+	pages: number;
+}
+
+/** What somebody enters for a new part. */
+export interface NewPart {
+	kind: 'part' | 'service';
+	name: string;
+	sku: string;
+	/** With a decimal point; empty for none. */
+	price: string;
+	publish: boolean;
+	taxClass: string;
 }
 
 export type TermKind = 'category' | 'tag';
 
 const PAGE = 20;
 const MOST = 100;
-const FIELDS =
-	'id,parent_id,name,slug,sku,price,type,virtual,catalog_visibility,status,attributes';
+const PRODUCTS = 'casoware-custom-choices/v1/products';
 const TERM_ROUTES: Record< TermKind, string > = {
 	category: 'wc/v3/products/categories',
 	tag: 'wc/v3/products/tags',
 };
 
-const productOf = ( raw: RawProduct, parent = '' ): Product => ( {
-	id: raw.id,
-	parentId: raw.parent_id ?? 0,
-	// The names of the shop are HTML.
-	name: plain( [ parent, raw.name ].filter( Boolean ).join( ' - ' ) ),
-	sku: raw.sku ?? '',
-	price: raw.price ?? '',
-	type: raw.type ?? ( raw.parent_id ? 'variation' : 'simple' ),
-	isVirtual: raw.virtual ?? false,
-	isHidden: raw.catalog_visibility === 'hidden',
-	attributes: ( raw.attributes ?? [] ).map( ( attribute ) => ( {
-		...attributeOf( attribute ),
-		name: plain( attribute.name ),
-	} ) ),
-} );
-
+/**
+ * The names of terms are HTML.
+ *
+ * @param html
+ */
 function plain( html: string ): string {
 	return (
 		new DOMParser().parseFromString( html, 'text/html' ).body.textContent ??
@@ -93,11 +88,6 @@ export class Catalog {
 		category: new Set< number >(),
 		tag: new Set< number >(),
 	};
-	/** Names by slug, by the ID of the attribute. */
-	private readonly values = new Map<
-		string,
-		Promise< Record< string, string > >
-	>();
 	private timer: ReturnType< typeof setTimeout > | undefined;
 	private version = 0;
 
@@ -146,45 +136,14 @@ export class Catalog {
 			: this.productName( id );
 
 	/**
-	 * Products and variations whose name or SKU has the words, or the one with the ID. Hidden ones, too.
+	 * Products and variations that have the words, or the one with the ID. Hidden ones and drafts, too.
 	 *
 	 * @param text   What somebody entered.
 	 * @param page   From 1.
 	 * @param signal Ends the request.
 	 */
-	readonly search = async (
-		text: string,
-		page: number,
-		signal: AbortSignal
-	): Promise< Found< Product > > => {
-		const words = text.trim();
-		const isId = page === 1 && /^[1-9][0-9]*$/.test( words );
-		const [ raw, exact ] = await Promise.all( [
-			request< RawProduct[] >(
-				'wc/v3/products' +
-					queryOf( {
-						search_name_or_sku: words,
-						per_page: PAGE,
-						page,
-						orderby: 'title',
-						order: 'asc',
-						_fields: FIELDS,
-					} ),
-				undefined,
-				{ signal }
-			),
-			isId ? this.exact( Number( words ), signal ) : null,
-		] );
-		const items = raw.map( ( product ) => productOf( product ) );
-
-		return this.remember( {
-			items:
-				exact && ! items.some( ( { id } ) => id === exact.id )
-					? [ exact, ...items ]
-					: items,
-			hasMore: raw.length === PAGE,
-		} );
-	};
+	readonly search = ( text: string, page: number, signal: AbortSignal ) =>
+		this.find( { search: text.trim(), perPage: PAGE, page }, signal );
 
 	/**
 	 * @param parent  Variable product.
@@ -192,33 +151,22 @@ export class Catalog {
 	 * @param signal  Ends the request.
 	 * @param perPage
 	 */
-	readonly variations = async (
+	readonly variations = (
 		parent: Product,
 		page: number,
 		signal: AbortSignal,
 		perPage = PAGE
-	): Promise< Found< Product > > => {
-		const raw = await request< RawProduct[] >(
-			`wc/v3/products/${ parent.id }/variations` +
-				queryOf( {
-					per_page: perPage,
-					page,
-					orderby: 'menu_order',
-					order: 'asc',
-					_fields: FIELDS,
-				} ),
-			undefined,
-			{ signal }
-		);
+	) => this.find( { parent: parent.id, perPage, page }, signal );
 
-		return this.remember( {
-			items: raw.map( ( variation ) => ( {
-				...productOf( variation, parent.name ),
-				parentId: parent.id,
-				isHidden: parent.isHidden,
-			} ) ),
-			hasMore: raw.length === perPage,
-		} );
+	/**
+	 * Create a hidden product that is sold only as a part.
+	 *
+	 * @param part
+	 */
+	readonly create = async ( part: NewPart ): Promise< Product > => {
+		const product = await request< Product >( PRODUCTS, part );
+		this.remember( [ product ] );
+		return product;
 	};
 
 	readonly searchTerms = async (
@@ -250,146 +198,25 @@ export class Catalog {
 		return { items, hasMore: raw.length === PAGE };
 	};
 
-	/**
-	 * The values of an attribute as a definition stores them, with their names.
-	 *
-	 * @param attribute
-	 * @param attribute.id
-	 * @param names        Of the values that are wanted.
-	 */
-	async valuesOf(
-		{ id }: ProductAttribute,
-		names: readonly string[]
-	): Promise< Record< string, string > > {
-		if ( id === 0 ) {
-			return Object.fromEntries(
-				names.map( ( name ) => [ name, name ] )
-			);
-		}
-
-		const key = [ id, ...names ].join( '\n' );
-		let values = this.values.get( key );
-
-		if ( ! values ) {
-			values = this.termsNamed( id, new Set( names ) );
-			this.values.set( key, values );
-			// The next question asks again.
-			values.catch( () => this.values.delete( key ) );
-		}
-
-		return values;
-	}
-
-	/**
-	 * Values that a variation has, by the name of the attribute in a definition.
-	 *
-	 * @param product
-	 */
-	async settledAttributes(
-		product: Product
-	): Promise< Record< string, string > > {
-		const settled = product.attributes.filter( ( { option } ) => option );
-		const values = await Promise.all(
-			settled.map( async ( attribute ) => {
-				const [ value ] = Object.keys(
-					await this.valuesOf( attribute, [ attribute.option ] )
-				);
-				return [ attribute.axis, value ?? attribute.option ];
-			} )
-		);
-
-		return Object.fromEntries( values );
-	}
-
-	/**
-	 * What a definition says about a product that somebody picked.
-	 *
-	 * @param product
-	 */
-	readonly choiceOf = async (
-		product: Product
-	): Promise< ProductChoice > => {
-		const { id, parentId, isVirtual } = product;
-
-		if ( parentId === 0 ) {
-			return { productId: id, isVirtual };
-		}
-
-		const parent =
-			this.products.get( parentId ) ?? ( await this.exact( parentId ) );
-
-		return {
-			productId: parentId,
-			variationId: id,
-			attributes: storedAttributes(
-				await this.settledAttributes( product ),
-				openAttributes(
-					parent?.attributes ?? [],
-					product.attributes
-				).map( ( { axis } ) => axis )
-			),
-			isVirtual,
-		};
-	};
-
-	private async termsNamed(
-		attribute: number,
-		names: Set< string >
-	): Promise< Record< string, string > > {
-		const found: Record< string, string > = {};
-
-		for ( let page = 1; ; page++ ) {
-			const terms = await request< Term[] >(
-				`wc/v3/products/attributes/${ attribute }/terms` +
-					queryOf( {
-						per_page: MOST,
-						page,
-						_fields: 'id,name,slug',
-					} )
-			);
-
-			for ( const { name, slug } of terms ) {
-				if ( names.has( name ) ) {
-					found[ slug ] = plain( name );
-				}
-			}
-
-			if (
-				terms.length < MOST ||
-				Object.keys( found ).length === names.size
-			) {
-				return found;
-			}
-		}
-	}
-
-	private async exact(
-		id: number,
+	private async find(
+		query: Record< string, string | number >,
 		signal?: AbortSignal
-	): Promise< Product | null > {
-		try {
-			return productOf(
-				await request< RawProduct >(
-					`wc/v3/products/${ id }${ queryOf( { _fields: FIELDS } ) }`,
-					undefined,
-					signal ? { signal } : {}
-				)
-			);
-		} catch ( error ) {
-			if ( error instanceof ApiError ) {
-				return null;
-			}
+	): Promise< Found< Product > > {
+		const { items, pages } = await request< ProductsAnswer >(
+			`${ PRODUCTS }/search${ queryOf( query ) }`,
+			undefined,
+			signal ? { signal } : {}
+		);
+		this.remember( items );
 
-			throw error;
-		}
+		return { items, hasMore: Number( query.page ) < pages };
 	}
 
-	private remember( found: Found< Product > ): Found< Product > {
-		found.items.forEach( ( product ) =>
+	private remember( products: Product[] ): void {
+		products.forEach( ( product ) =>
 			this.products.set( product.id, product )
 		);
 		this.changed();
-		return found;
 	}
 
 	private want(
@@ -432,49 +259,30 @@ export class Catalog {
 	}
 
 	private async loadProducts( ids: number[] ): Promise< void > {
-		const raw = await byIds< RawProduct >( 'wc/v3/products', ids );
-		const found = new Set( raw.map( ( { id } ) => id ) );
-		const others = ids.filter( ( id ) => ! found.has( id ) );
-		const variations =
-			others.length > 0
-				? await byIds< RawProduct >( 'wc/v3/variations', others )
-				: [];
-		const known = new Map(
-			raw.map( ( product ) => [ product.id, productOf( product ) ] )
+		const { items } = await this.find( {
+			ids: ids.join( ',' ),
+			perPage: MOST,
+		} );
+		const found = new Set( items.map( ( { id } ) => id ) );
+		ids.filter( ( id ) => ! found.has( id ) ).forEach( ( id ) =>
+			this.products.set( id, null )
 		);
-		const parents = [
-			...new Set(
-				variations.map( ( { parent_id: parent = 0 } ) => parent )
-			),
-		].filter( ( id ) => ! known.has( id ) && ! this.products.get( id ) );
-
-		if ( parents.length > 0 ) {
-			for ( const product of await byIds< RawProduct >(
-				'wc/v3/products',
-				parents
-			) ) {
-				known.set( product.id, productOf( product ) );
-			}
-		}
-
-		for ( const variation of variations ) {
-			const parent =
-				known.get( variation.parent_id ?? 0 ) ??
-				this.products.get( variation.parent_id ?? 0 );
-			known.set( variation.id, productOf( variation, parent?.name ) );
-		}
-
-		ids.forEach( ( id ) =>
-			this.products.set( id, known.get( id ) ?? null )
-		);
-		known.forEach( ( product, id ) => this.products.set( id, product ) );
 	}
 
 	private async loadTerms( kind: TermKind, ids: number[] ): Promise< void > {
+		const terms = await request< Term[] >(
+			TERM_ROUTES[ kind ] +
+				queryOf( {
+					include: ids.join( ',' ),
+					per_page: MOST,
+					_fields: 'id,name,slug',
+				} )
+		);
 		const found = new Map(
-			( await byIds< Term >( TERM_ROUTES[ kind ], ids ) ).map(
-				( term ) => [ term.id, { ...term, name: plain( term.name ) } ]
-			)
+			terms.map( ( term ) => [
+				term.id,
+				{ ...term, name: plain( term.name ) },
+			] )
 		);
 		ids.forEach( ( id ) =>
 			this.terms.set( `${ kind }/${ id }`, found.get( id ) ?? null )
@@ -488,17 +296,16 @@ export class Catalog {
 }
 
 /**
- * What a list route has for these IDs.
+ * What a definition says about a product that somebody picked.
  *
- * @param route Of WooCommerce.
- * @param ids   At most a hundred.
+ * @param product
  */
-const byIds = < T >( route: string, ids: number[] ) =>
-	request< T[] >(
-		route +
-			queryOf( {
-				include: ids.join( ',' ),
-				per_page: MOST,
-				_fields: FIELDS,
-			} )
-	);
+export const choiceOf = ( product: Product ): ProductChoice =>
+	product.parentId === 0
+		? { productId: product.id, isVirtual: product.isVirtual }
+		: {
+				productId: product.parentId,
+				variationId: product.id,
+				attributes: storedAttributes( product.attributes ),
+				isVirtual: product.isVirtual,
+			};

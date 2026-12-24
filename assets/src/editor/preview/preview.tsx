@@ -11,12 +11,12 @@ import {
 	printJson,
 	textAt,
 } from '../model/json';
-import { useOpenAttributes, useValues } from '../node/attributes';
+import { useOpenAttributes, valuesOf } from '../node/attributes';
 import { AnchorContext, Anchors } from '../parts/anchors';
 import { useCatalog, useEditor, useOnChange } from '../parts/context';
 import { Errors, IntegerField, SelectField } from '../parts/fields';
 import { ProductButton, ProductName } from '../parts/products';
-import type { ProductAttribute } from '../session/attributes';
+import { type ProductAttribute, settledValues } from '../session/attributes';
 import type { Product } from '../session/catalog';
 import { settings } from '../settings';
 import { ownerOf, PreviewControl } from './controls';
@@ -370,10 +370,7 @@ function HostFields( {
 		}
 	} );
 
-	const open = useOpenAttributes( {
-		productId: host.hostId,
-		variationId: host.variationId,
-	} );
+	const open = useOpenAttributes( host.variationId );
 
 	return (
 		<>
@@ -439,13 +436,12 @@ function HostAttribute( {
 	onChange: ( host: Host ) => void;
 } ) {
 	const { axis } = attribute;
-	const values = useValues( attribute );
 
 	return (
 		<SelectField
 			label={ attribute.name }
 			value={ host.attributes[ axis ] ?? '' }
-			options={ values }
+			options={ valuesOf( attribute ) }
 			onChange={ ( value ) =>
 				onChange( {
 					...host,
@@ -464,23 +460,13 @@ function HostAttribute( {
  */
 function useSettled( host: Host ): Record< string, string > | null {
 	const catalog = useCatalog();
-	const { variationId = 0 } = host;
-	const variation = variationId > 0 ? catalog.product( variationId ) : null;
-	const [ known, setKnown ] = useState( {
-		of: 0,
-		values: {} as Record< string, string >,
-	} );
 
-	useOnChange( variation?.id ?? 0, () => {
-		if ( variation ) {
-			void catalog
-				.settledAttributes( variation )
-				.then( ( values ) => setKnown( { of: variation.id, values } ) )
-				.catch( () => undefined );
-		}
-	} );
+	if ( ! host.variationId ) {
+		return {};
+	}
 
-	return known.of === variationId ? known.values : null;
+	const variation = catalog.product( host.variationId );
+	return variation ? settledValues( variation.attributes ) : null;
 }
 
 /**

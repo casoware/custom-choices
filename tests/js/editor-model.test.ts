@@ -8,7 +8,6 @@ import {
 	parsePercent,
 	printAmount,
 	printPercent,
-	storedPrice,
 } from '../../assets/src/editor/model/amounts';
 import {
 	changeType,
@@ -171,12 +170,6 @@ describe( 'Amounts', () => {
 		expect( parsePercent( '0.001', DOLLARS ) ).toBeNull();
 		expect( printPercent( 1250, EUROS ) ).toBe( '12,5' );
 		expect( printPercent( 9000, DOLLARS ) ).toBe( '90' );
-	} );
-
-	it( 'shows a stored price rounded half up, like the shop', () => {
-		expect( storedPrice( '9', DOLLARS ) ).toBe( '$9.00' );
-		expect( storedPrice( '1.005', DOLLARS ) ).toBe( '$1.01' );
-		expect( storedPrice( '', DOLLARS ) ).toBe( '' );
 	} );
 
 	it( 'writes decimals of limits in one way', () => {
