@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
+use WC_Product_Simple;
 use WP_REST_Response;
 
 /** The routes with which staff write and publish definitions. */
@@ -367,6 +368,62 @@ final class DefinitionRoutesTest extends StoreTestCase {
 			)
 		);
 		$this->assertSame( 'paused', $this->definition( 'cable' )['status'] );
+	}
+
+	/** A category is looked at in parts, and the problem can be in the last one. */
+	public function test_every_product_of_a_large_category_is_checked_before_publishing(): void {
+		$this->act_as( 'manager' );
+		$category = wp_insert_term( 'Many', 'product_cat' )['term_id'];
+		$ids      = array();
+
+		for ( $number = 1; $number <= 101; $number++ ) {
+			$product = new WC_Product_Simple();
+			$product->set_name( "Product $number" );
+			$product->set_regular_price( '1' );
+			$product->set_sku( 101 === $number ? '' : "MANY-$number" );
+			$product->set_category_ids( array( $category ) );
+			$ids[] = $product->save();
+		}
+
+		$targets = (object) array(
+			'include' => array( (object) array( 'category' => $category ) ),
+			'exclude' => array(),
+		);
+		$draft   = $this->post(
+			'',
+			array(
+				'title'    => 'Many',
+				'document' => DefinitionStore::fixture( 'cable@7', array( 'targets' => $targets ) ),
+			),
+			201
+		);
+		$first   = $this->post( '/cable/validate', array( 'document' => $draft['document'] ) );
+		$this->assertSame( array( true, true ), array( $first['valid'], null !== $first['next'] ) );
+		$second = $this->post(
+			'/cable/validate',
+			array(
+				'document' => $draft['document'],
+				'cursor'   => $first['next'],
+			)
+		);
+		$this->assertSame( array( array( end( $ids ) ), null ), array( array_column( $second['problems'], 'productId' ), $second['next'] ) );
+
+		$refused = $this->post(
+			'/cable/publish',
+			array(
+				'lockVersion'      => 1,
+				'expectedRevision' => null,
+			),
+			422
+		);
+		$this->assertSame( array( end( $ids ), 'missing_sku' ), array( $refused['problems'][0]['productId'], $refused['problems'][0]['error'] ) );
+		$this->assertSame(
+			array(
+				'count' => 100,
+				'more'  => true,
+			),
+			$this->rest( 'GET', self::BASE )->get_data()['items'][0]['attachments']
+		);
 	}
 
 	/** An author can store half a definition, but nothing that belongs to another one or that nobody can read. */
