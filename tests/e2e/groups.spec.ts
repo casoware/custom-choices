@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { CartPage, CARTS, overflow, type CartKind } from './carts';
 import {
 	button,
@@ -24,6 +24,47 @@ const shot = ( page: Page, name: string ) =>
 		path: `test-results/screens/${ process.env.CWCHOICE_THEME }-${ name }.png`,
 		fullPage: true,
 	} );
+
+/** On an element: how often the script of WooCommerce moved the focus to it. */
+const BY_WOOCOMMERCE = 'data-focused-by-woocommerce';
+
+/**
+ * From the next page on.
+ *
+ * @param page
+ */
+async function countFocusByWooCommerce( page: Page ): Promise< void > {
+	await page.addInitScript( ( attribute ) => {
+		const focus = HTMLElement.prototype.focus;
+		HTMLElement.prototype.focus = function ( options?: FocusOptions ) {
+			const script = '/woocommerce/assets/js/frontend/woocommerce.';
+
+			if ( new Error().stack?.includes( script ) ) {
+				const times = Number( this.getAttribute( attribute ) );
+				this.setAttribute( attribute, String( times + 1 ) );
+			}
+
+			focus.call( this, options );
+		};
+	}, BY_WOOCOMMERCE );
+}
+
+/**
+ * The classic cart is redrawn at once, but the script of WooCommerce moves the focus to its message again half a
+ * second later, from a timer for each of the two events of a removal, wherever the shopper has gone by then: a key
+ * pressed right then goes nowhere. Goes on when both timers have run.
+ *
+ * @param kind
+ * @param message Of the removal. The one of an earlier redraw is gone, so its timers do not count.
+ */
+async function redrawEnded(
+	kind: CartKind,
+	message: Locator
+): Promise< void > {
+	if ( kind === 'classic' ) {
+		await expect( message ).toHaveAttribute( BY_WOOCOMMERCE, '2' );
+	}
+}
 
 /**
  * C01: two cables with everything, 121.20.
@@ -141,6 +182,7 @@ for ( const kind of CARTS ) {
 			{ tag: '@Q02' },
 			async ( { page, store } ) => {
 				const cart = new CartPage( page, kind );
+				await countFocusByWooCommerce( page );
 				await buyCable( page, store );
 				await cart.open( store );
 
@@ -157,6 +199,7 @@ for ( const kind of CARTS ) {
 				await expect( cart.row( 'Cab' ) ).toContainText( '$109.00' );
 				await expectFocusIn( page, kind );
 
+				await redrawEnded( kind, cart.message( 'Adapter' ) );
 				await cart.undo().focus();
 				await page.keyboard.press( 'Enter' );
 				await expect( cart.subtotal() ).toHaveText( '$121.20' );
@@ -223,6 +266,7 @@ for ( const kind of CARTS ) {
 			store,
 		} ) => {
 			const cart = new CartPage( page, kind );
+			await countFocusByWooCommerce( page );
 			await buyCable( page, store );
 			await page.goto( '/?add-to-cart=850' );
 			await cart.open( store );
@@ -234,6 +278,7 @@ for ( const kind of CARTS ) {
 			await expect( cart.message( 'Cab' ) ).toBeVisible();
 			await expectFocusIn( page, kind );
 
+			await redrawEnded( kind, cart.message( 'Cab' ) );
 			await cart.undo().focus();
 			await page.keyboard.press( 'Enter' );
 			await expect( cart.rows() ).toHaveCount( 6 );
@@ -245,9 +290,7 @@ for ( const kind of CARTS ) {
 			// The last thing in the cart leaves an empty page with the way back.
 			await cart.remover( cart.row( 'Demo Mat' ) ).click();
 			await expect( cart.rows() ).toHaveCount( 5 );
-			// The classic cart moves the focus to its message again half a second after a change, which can fall
-			// between the two steps of the keyboard below. A new page has no message and no such timer.
-			await cart.open( store );
+			await redrawEnded( kind, cart.message( 'Demo Mat' ) );
 			await cart.remover( cart.row( 'Cab' ) ).focus();
 			await page.keyboard.press( 'Enter' );
 			await expect( cart.rows() ).toHaveCount( 0 );
