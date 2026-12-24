@@ -105,6 +105,13 @@
 					"independent": false,
 					"item": {
 						"discount": 0,
+						"paid": {
+							"gross": 8800,
+							"net": 8000,
+							"taxes": {
+								"1": 800
+							}
+						},
 						"subtotal": 8000,
 						"subtotalTax": 800,
 						"taxes": {
@@ -152,6 +159,13 @@
 					"independent": false,
 					"item": {
 						"discount": 0,
+						"paid": {
+							"gross": 1980,
+							"net": 1800,
+							"taxes": {
+								"1": 180
+							}
+						},
 						"subtotal": 1800,
 						"subtotalTax": 180,
 						"taxes": {
@@ -197,6 +211,13 @@
 					"independent": false,
 					"item": {
 						"discount": 0,
+						"paid": {
+							"gross": 660,
+							"net": 600,
+							"taxes": {
+								"1": 60
+							}
+						},
 						"subtotal": 600,
 						"subtotalTax": 60,
 						"taxes": {
@@ -242,6 +263,13 @@
 					"independent": false,
 					"item": {
 						"discount": 0,
+						"paid": {
+							"gross": 550,
+							"net": 500,
+							"taxes": {
+								"1": 50
+							}
+						},
 						"subtotal": 500,
 						"subtotalTax": 50,
 						"taxes": {

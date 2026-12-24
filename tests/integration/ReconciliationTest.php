@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use WC_Cart;
 use WC_Order_Item;
 use WC_Product;
@@ -20,6 +21,7 @@ use WC_Product;
  *
  * The cable of C01 costs 121.20, its sleeve 6.00 for two.
  */
+#[Group( 'Q03' )]
 final class ReconciliationTest extends StoreTestCase {
 	use PlacesOrders;
 

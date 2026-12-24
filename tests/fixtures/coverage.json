@@ -24,7 +24,7 @@
     "C20": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
     "C21": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/http/CartVectorsTest.php::test_c21_a_replaced_group_does_not_count_its_old_units"]},
     "C22": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
-    "C23": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
+    "C23": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/NativeCheckoutTest.php::test_c23"]},
     "C24": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "K01": {"milestone": "M4", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
     "K02": {"milestone": "M4", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},

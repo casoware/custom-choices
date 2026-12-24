@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Tests\Support\Ledger;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use WC_Coupon;
@@ -27,6 +28,7 @@ use WC_Tax;
  *
  * The seed is fixed, and the name of a failed set has the seed, its number and all that was chosen.
  */
+#[Group( 'Q03' )]
 final class AmountsTableTest extends StoreTestCase {
 	use PlacesOrders;
 

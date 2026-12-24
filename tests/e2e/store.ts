@@ -103,6 +103,14 @@ export class Store {
 	}
 
 	/**
+	 * Add a coupon.
+	 * @param props As WooCommerce names them, such as `code` and `discount_type`.
+	 */
+	async addCoupon( props: Record< string, unknown > ): Promise< void > {
+		await this.call( 'POST', 'coupon', props );
+	}
+
+	/**
 	 * Publish a page.
 	 * @param slug    Its address; the title is the same word.
 	 * @param content As the editor stores it.

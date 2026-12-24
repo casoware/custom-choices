@@ -28,6 +28,7 @@ use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\StoreCatalog;
 use DateTimeImmutable;
+use WC_Coupon;
 use WC_Order;
 use WC_Order_Item;
 use WC_Order_Item_Product;
@@ -268,6 +269,11 @@ add_action(
 			'product-page' => static function ( WP_REST_Request $request ): array {
 				use_product_page( (string) $request['kind'] );
 				return array();
+			},
+			'coupon'       => static function ( WP_REST_Request $request ): array {
+				$coupon = new WC_Coupon();
+				$coupon->set_props( (array) $request->get_json_params() );
+				return array( 'id' => $coupon->save() );
 			},
 			'page'         => static function ( WP_REST_Request $request ): array {
 				$content = array( 'post_content' => (string) $request['content'] );
