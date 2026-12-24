@@ -69,6 +69,7 @@ Tag the tests of a gate with `#[Group( 'Q01' )]` and `{ tag: '@Q01' }`. The doub
 | Path | Holds |
 |---|---|
 | `src/` | PHP, namespace `Casoware\CustomChoices`; one folder per module |
+| `templates/` | Markup of the form, which themes can replace. The script writes none of its own for a control: it asks the server for the template. |
 | `assets/src/` | TypeScript and styles, one folder per entry point |
 | `build/` | Compiled scripts, not committed |
 | `tests/` | Unit tests in `unit/`, Vitest tests in `js/`, tests against a store in `integration/`, `http/` and `e2e/` |
