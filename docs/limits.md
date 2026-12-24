@@ -2,7 +2,7 @@
 
 ## Status
 
-The plugin is in development. The editor for definitions covers fields, products to add and rules. A definition with kits, guided steps or questions inside a choice opens in it, and those parts stay unchanged. Which products are sold only as part of another is still set [in code](component-only.md).
+The plugin is in development. The editor for definitions covers fields, products to add and rules. A definition with kits, guided steps or questions inside a choice opens in it, and those parts stay unchanged.
 
 ## Compatibility
 
@@ -26,6 +26,11 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - Extensions that keep a search index, a product feed or a page cache of their own are not covered, except for what they read through WordPress queries. Most of them listen when a product changes. Check them after you change a mode.
 - A menu entry, a text or a page that an author linked to a product keeps its link, which then leads to "not found".
 - The Store API sends the link of every product in an order, and WooCommerce has no setting for it there. The plugin takes the links of parts out of the answer. Code that reads the order data from WooCommerce itself, in place of the API, still gets them.
+
+## Product screen
+
+- The [warning before a change](product-screen.md#before-something-breaks) belongs to the classic product form of WooCommerce. Changes in the product list, by an import or through the REST API are reported afterwards.
+- After a change, the plugin looks at the parts of the published definitions. That a product with choices of its own lost its SKU, it says in the product form before saving, and not afterwards.
 
 ## Product form
 

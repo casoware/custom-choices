@@ -4,20 +4,22 @@ A sleeve, a label or a service can be a real product with its own SKU, price and
 
 ## Modes
 
-Each product has one mode. A variation takes the mode of its product until it gets its own.
+Each product has one mode. Choose it in the product under **Choices → Sales channels**, and for a single variation in the field of the same name at the end of its panel. A variation takes the mode of its product until it gets its own. For many products at once, use **Bulk edit** in the list of products.
 
-| Mode | Sold alone | Sold through choices |
-|---|---|---|
-| `retail`, or nothing set | yes | no |
-| `both` | yes | yes |
-| `component_only` | no | yes |
-| `disabled` | no | no |
+| Sales channels | Stored as | Sold alone | Sold through choices |
+|---|---|---|---|
+| Follow WooCommerce | nothing | yes | no |
+| Retail only | `retail` | yes | no |
+| Both | `both` | yes | yes |
+| Component only | `component_only` | no | yes |
+| Disabled | `disabled` | no | no |
 
-- The product is the limit for its variations: no variation of a `component_only` product can be sold alone.
-- A single variation can be `component_only` while the others are sold as usual. It is then missing from the form of the product and from its price range.
-- Any other value counts as `disabled`.
+- The product is the limit for its variations: no variation of a component-only product can be sold alone.
+- A single variation can be component-only while the others are sold as usual. It is then missing from the form of the product and from its price range.
+- Any other stored value counts as disabled. The field shows it, and keeps it until you choose another one.
+- The plugin never changes the mode of a product by itself.
 
-There is no screen for the mode yet. Set it in code:
+In code, for example for an import:
 
 ```php
 $product = wc_get_product( 123 );

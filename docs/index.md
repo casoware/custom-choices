@@ -9,6 +9,7 @@ Product options, accessories, kits and guided builds for WooCommerce, in which e
 ## What it does today
 
 - Has a screen below **WooCommerce → Custom Choices** in which a merchant writes, tries and publishes choices: see [First configuration](first-configuration.md).
+- Shows in every product where it is sold, which choices it has and where it is used, creates missing parts, and warns before a change breaks published choices: see [Choices on the product screen](product-screen.md).
 - Starts only with WooCommerce 11.3 or newer. Otherwise it stays inactive and shows one notice to users who can activate plugins.
 - Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the Add to Cart + Options block: [every type of field](fields.md), and products to add.
 - Applies one definition to a product, a variation, a category, a tag, a product type or the whole shop, and several to one product: see [Which products get which choices](targets.md).

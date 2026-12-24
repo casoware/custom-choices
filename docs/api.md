@@ -108,3 +108,42 @@ Publishing, rolling back and resuming check the document, the other definitions 
 The preview puts `document` in the place of the published revision, beside the other definitions of the product. It has the parts of a [quote](#quote) and a part `staff`: which rules hold, how each price came about, SKUs, stock and packages. Never pass that part on to shoppers. Your own cart does not count, and nothing is stored or reserved.
 
 `selection` is text with `answers`, `choices` and `bindingAttributes`. Leave it out to see what is preselected.
+
+## Products for staff
+
+The routes behind the search, **Create a product…** and **Where used**. The capability and the errors are those of the definitions. They begin with `/wp-json/casoware-custom-choices/v1/products`.
+
+| Route | Effect |
+|---|---|
+| `GET /search` | Products of the store, with the hidden ones and drafts |
+| `POST /` | Creates a part or a service. It also needs the right to create products. |
+| `GET /{id}/usage` | The definitions that have to do with a product or variation |
+
+### Search
+
+| Parameter | Meaning |
+|---|---|
+| `search` | Words in the name, the attributes or the SKU, in any order, or the ID. Without `parent`, a product stands for its variations. |
+| `ids` | Exactly these products and variations, up to 100 |
+| `parent` | The variations of this product |
+| `page`, `perPage` | From 1, and up to 100 rows (20) |
+
+Each of `items` has `id`, `parentId`, `type`, `name`, `sku`, `isOwnSku` (`false` when a variation has the SKU of its product), `status`, `isHidden`, `isVirtual`, `price`, `stock`, `mode`, `attributes`, `image`, `editUrl` and `problems`. A price has `minor`, the amount in the smallest unit of the currency, and `text`. `problems` says why the product cannot be a part yet, with the same codes as the check before publishing; without any, it can be chosen.
+
+### Create
+
+| Field | Value |
+|---|---|
+| `kind` | `part`, or `service`, which is virtual |
+| `name`, `sku` | Both required. No other product may have the SKU. |
+| `price` | Decimal text such as `4.50`. A draft can be without one. |
+| `publish` | `true` publishes it, if the user may do that. Otherwise it stays a draft. |
+| `taxClass` | Slug of a tax class, or `standard` |
+
+The new product is simple, hidden in the shop and component-only. The answer is 201 with a row as in the search. A field that is missing or wrong is answered with 422, a SKU that is taken with 409 and `duplicate_key`. The `path` in `issues` names the field.
+
+### Usage
+
+`role=component`, the default, lists the definitions that offer or add the product. `role=host` lists those that give it choices, whether they name it or reach it through a category, a tag, the product type or the whole store. Drafts and paused definitions are in the list, those in the trash are not. `page` and `perPage` work as in the search.
+
+Each of `items` is a definition with `editUrl` and `targets`, the names of what it is for. `places` says where the product is: the field, the option, the price and the link. `reachedBy` has the targets that reach it as a host. Both say with `inDraft` and `inPublished` which version is meant. A definition with many places lists the first 50 and sets `hasMorePlaces`.

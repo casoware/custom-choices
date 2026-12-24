@@ -157,3 +157,46 @@ test( 'images of the first configuration', async ( { page } ) => {
 	await expect( form.locator( '[data-cwchoice-total]' ) ).toHaveText( /^\$/ );
 	await shoot( page, 'first-product', page.locator( '.summary' ) );
 } );
+
+/** It starts with the definition that the images before leave in the store. */
+test( 'images of the product screen', async ( { page } ) => {
+	await logIn( page, 'manager' );
+	const box = page.locator( '#woocommerce-product-data' );
+	const take = async ( name: string, part: Locator ) => {
+		await page.mouse.move( 0, 0 );
+		await part.screenshot( {
+			path: `test-results/images/${ name }.png`,
+		} );
+	};
+	const openTab = async ( id: number ) => {
+		await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+		await box.locator( '.cwchoice_tab a' ).click();
+		await expect(
+			box.getByRole( 'link', { name: 'Show in the library' } )
+		).toHaveCount( 1 );
+	};
+
+	await openTab( 100 );
+	await take( 'product-choices', box );
+	await openTab( 601 );
+	await take( 'product-used', box );
+
+	await box.getByLabel( 'Sales channels' ).selectOption( 'Retail only' );
+	await page.getByRole( 'button', { name: 'Update', exact: true } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	await take( 'product-warning', dialog );
+	await dialog.getByRole( 'button', { name: 'Go back' } ).click();
+	await box.getByLabel( 'Sales channels' ).selectOption( 'Component only' );
+
+	await box.getByRole( 'link', { name: 'Cable', exact: true } ).click();
+	await page
+		.getByRole( 'navigation', { name: 'Parts of the definition' } )
+		.getByRole( 'button', { name: 'Add an adapter' } )
+		.click();
+	await panel( page ).getByRole( 'button', { name: 'Add products' } ).click();
+	await dialog.getByRole( 'searchbox' ).fill( 'Woven Sleeve' );
+	await dialog.getByRole( 'button', { name: 'Create a product…' } ).click();
+	await dialog.getByLabel( 'SKU' ).fill( 'SLEEVE-WOVEN' );
+	await dialog.getByLabel( 'Price' ).fill( '4.50' );
+	await take( 'product-create', dialog );
+} );

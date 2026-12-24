@@ -14,7 +14,9 @@ Whatever adds something to the price or the parcel is a product of its own. Crea
 | Label Printing, virtual | `LABEL-SET` | $5.00 |
 | Right-Angle Adapter | `ADAPTER` | $18.00 |
 
-The last four are offered by the first one. A product has to allow that, otherwise publishing names it as a problem. Set the mode `component_only` for parts that nobody can buy alone, and `both` for the adapter: see [Component-only products](component-only.md).
+The last four are offered by the first one. A product has to allow that, otherwise publishing names it as a problem. In each of them, open **Choices** and set **Sales channels**: **Component only** for parts that nobody can buy alone, and **Both** for the adapter. [Component-only products](component-only.md) explains the difference.
+
+You can also skip this and create the parts later, where you need them: the search for a product in the editor has the button **Create a product…**.
 
 ## 1. Create a definition
 
