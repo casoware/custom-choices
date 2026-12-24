@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Catalog;
 
 use Casoware\CustomChoices\Engine\Catalog\HostProfile;
+use Casoware\CustomChoices\Engine\Definition\Scope;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Storage\Database;
 
@@ -134,6 +135,96 @@ final readonly class TargetsHosts {
 		);
 
 		return array_map( intval( ... ), array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * How many published products each scope reaches, as if there were no other definition. A product counts once, also
+	 * when only some of its variations are meant.
+	 *
+	 * @param array<string, Scope> $scopes
+	 * @param int                  $max    Count no further than this for one scope.
+	 * @return array<string, int> By the same key; one more than the maximum when there are more.
+	 */
+	public function counts( array $scopes, int $max ): array {
+		$scopes = array_filter( $scopes, static fn( Scope $scope ): bool => array() !== $scope->include );
+
+		if ( array() === $scopes ) {
+			return array();
+		}
+
+		$targets = array_merge( ...array_map( static fn( Scope $scope ): array => array( ...$scope->include, ...$scope->exclude ), array_values( $scopes ) ) );
+		$parents = array() === array_filter( array_column( $targets, 'category' ) ) ? array() : $this->category_parents();
+		$queries = array();
+		$values  = array();
+
+		foreach ( array_values( $scopes ) as $index => $scope ) {
+			// An excluded variation does not take its product away.
+			$excluded  = array_values( array_filter( $scope->exclude, static fn( Target $target ): bool => null === $target->variation_id ) );
+			$included  = self::any_of( $scope->include, $parents );
+			$left_out  = self::any_of( $excluded, $parents );
+			$queries[] = "( SELECT %d AS scope, COUNT(*) AS products FROM ( SELECT p.ID FROM %i p WHERE p.post_type = 'product' AND p.post_status = 'publish' AND {$included[0]} AND NOT {$left_out[0]} LIMIT %d ) AS found_$index )";
+
+			array_push( $values, $index, Database::store_table( 'posts' ), ...$included[1], ...$left_out[1], ...array( $max + 1 ) );
+		}
+
+		$rows = $this->database->rows( implode( ' UNION ALL ', $queries ), ...$values );
+		$keys = array_keys( $scopes );
+
+		return array_column( array_map( static fn( array $row ): array => array( $keys[ (int) $row['scope'] ], (int) $row['products'] ), $rows ), 1, 0 );
+	}
+
+	/**
+	 * A condition for the product `p`.
+	 *
+	 * @param list<Target>    $targets
+	 * @param array<int, int> $parents Of categories.
+	 * @return array{literal-string, list<int|string>}
+	 */
+	private static function any_of( array $targets, array $parents ): array {
+		$sql    = '( 0 = 1';
+		$values = array();
+
+		foreach ( $targets as $target ) {
+			$sql .= ' OR ( 1 = 1';
+
+			if ( null !== $target->product_id ) {
+				$sql     .= ' AND p.ID = %d';
+				$values[] = $target->product_id;
+			}
+
+			if ( null !== $target->variation_id ) {
+				$sql .= " AND p.ID IN ( SELECT v.post_parent FROM %i v WHERE v.ID = %d AND v.post_status = 'publish' )";
+				array_push( $values, Database::store_table( 'posts' ), $target->variation_id );
+			}
+
+			foreach ( array(
+				self::CATEGORY => null === $target->category ? null : self::with_children( array( $target->category ), $parents ),
+				self::TAG      => null === $target->tag ? null : array( $target->tag ),
+			) as $taxonomy => $terms ) {
+				if ( null !== $terms && array() !== $terms ) {
+					$sql .= ' AND p.ID IN ( SELECT r.object_id FROM %i r JOIN %i x ON x.term_taxonomy_id = r.term_taxonomy_id WHERE x.taxonomy = %s AND x.term_id ' . self::one_of( $terms ) . ' )';
+					array_push( $values, Database::store_table( 'term_relationships' ), Database::store_table( 'term_taxonomy' ), $taxonomy, ...$terms );
+				}
+			}
+
+			if ( null !== $target->product_type ) {
+				$has_type = 'SELECT r.object_id FROM %i r JOIN %i x ON x.term_taxonomy_id = r.term_taxonomy_id JOIN %i t ON t.term_id = x.term_id WHERE x.taxonomy = %s';
+				$tables   = array( Database::store_table( 'term_relationships' ), Database::store_table( 'term_taxonomy' ), Database::store_table( 'terms' ), self::TYPE );
+				$sql     .= " AND ( p.ID IN ( $has_type AND t.slug = %s )";
+				array_push( $values, ...$tables, ...array( $target->product_type ) );
+
+				if ( self::DEFAULT_TYPE === $target->product_type ) {
+					$sql .= " OR p.ID NOT IN ( $has_type )";
+					array_push( $values, ...$tables );
+				}
+
+				$sql .= ' )';
+			}
+
+			$sql .= ' )';
+		}
+
+		return array( $sql . ' )', $values );
 	}
 
 	/**

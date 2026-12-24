@@ -103,6 +103,22 @@ final readonly class Revisions {
 		);
 	}
 
+	/**
+	 * How many revisions some definitions have.
+	 *
+	 * @param list<int> $definition_ids
+	 * @return array<int, int> By definition; missing for one without any.
+	 */
+	public function counts( array $definition_ids ): array {
+		if ( array() === $definition_ids ) {
+			return array();
+		}
+
+		$rows = $this->database->rows( 'SELECT definition_id, COUNT(*) AS revisions FROM %i WHERE definition_id IN (%d' . str_repeat( ', %d', count( $definition_ids ) - 1 ) . ') GROUP BY definition_id', Database::table( 'revisions' ), ...$definition_ids );
+
+		return array_map( intval( ... ), array_column( $rows, 'revisions', 'definition_id' ) );
+	}
+
 	/** The highest number in use, null before the first revision. */
 	public function latest( int $definition_id ): ?int {
 		$latest = $this->database->value( 'SELECT MAX(revision) FROM %i WHERE definition_id = %d', Database::table( 'revisions' ), $definition_id );
