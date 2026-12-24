@@ -47,6 +47,14 @@ export class Configurator {
 		this.view.openAsks();
 		this.last = this.body();
 
+		for ( const type of [ 'click', 'input', 'change' ] ) {
+			form.addEventListener(
+				type,
+				( { target } ) => this.view.follow( target ),
+				{ capture: true }
+			);
+		}
+
 		form.addEventListener( 'input', () => this.changed() );
 		form.addEventListener( 'change', () => this.changed() );
 		form.addEventListener( 'reset', () =>

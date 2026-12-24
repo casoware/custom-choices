@@ -72,10 +72,10 @@ Give every rule a `reason`. Shoppers read it at the disabled choice, and when an
 
 ## Answers that are no longer possible
 
-When a changed answer rules out others, the form removes exactly those. It lists each one with the reason, next to the price, and screen readers read the list once.
+When a changed answer rules out others, the form removes exactly those. It lists each one with the reason, right below the changed answer, and screen readers read the list once.
 
 - Nothing takes the place of a removed choice, and it does not come back when the rule no longer applies. The shopper chooses again.
 - A choice that is only out of stock stays selected, with an error. It may be available again in a moment.
 - Defaults are there when the form is shown for the first time. A field that the shopper emptied stays empty.
-- Without JavaScript, the first press of the button says what was removed. The next one shows the price, and the one after that buys.
+- Without JavaScript, the first press of the button says above the fields what was removed. The next one shows the price, and the one after that buys.
 - A purchase that still contains such an answer is refused, whether it comes from the form, a script or the Store API.

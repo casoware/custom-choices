@@ -27,6 +27,7 @@ defined( 'ABSPATH' ) || exit;
 			<input type="hidden" name="<?php echo esc_attr( $cwchoice_name ); ?>" value="<?php echo esc_attr( $cwchoice_value ); ?>">
 		<?php endforeach; ?>
 	</div>
+	<?php Template::render( 'parts/removed', array( 'removed' => $view['removed'] ) ); ?>
 	<div class="cwchoice-fields" data-cwchoice-fields>
 		<?php
 		foreach ( $view['fields'] as $cwchoice_field ) {
@@ -34,7 +35,6 @@ defined( 'ABSPATH' ) || exit;
 		}
 		?>
 	</div>
-	<?php Template::render( 'parts/removed', array( 'removed' => $view['removed'] ) ); ?>
 	<?php Template::render( 'parts/summary', array( 'summary' => $view['summary'] ) ); ?>
 	<div class="cwchoice-status" data-cwchoice-status></div>
 	<p class="screen-reader-text cwchoice-live" role="status" data-cwchoice-live></p>

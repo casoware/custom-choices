@@ -17,6 +17,9 @@ export class View {
 	private readonly removed: HTMLElement;
 	private hasNewRemoved = false;
 
+	/** Where the shopper is. */
+	private place: Node | null = null;
+
 	/** Path of the control by path of a product that one of its answers adds. */
 	private owners = new Map< string, string >();
 	private timer = 0;
@@ -38,6 +41,13 @@ export class View {
 		this.live = this.part( 'live' );
 		this.fields = this.part( 'fields' );
 		this.removed = this.part( 'removed' );
+	}
+
+	/**
+	 * @param target What the shopper used last.
+	 */
+	follow( target: EventTarget | null ): void {
+		this.place = target instanceof Node ? target : null;
 	}
 
 	/**
@@ -99,21 +109,25 @@ export class View {
 		const wanted = this.controls( fields ).map( ( control ) => {
 			const old = current.get( pathOf( control ) );
 
-			return old?.dataset.cwchoiceState ===
-				control.dataset.cwchoiceState &&
+			return old &&
+				old.dataset.cwchoiceState === control.dataset.cwchoiceState &&
 				! emptied.has( pathOf( control ) )
 				? old
 				: document.adoptNode( control );
 		} );
 
-		// A control that is moved loses the focus as well.
 		const active = this.root.ownerDocument.activeElement;
 		const id = active && this.fields.contains( active ) ? active.id : '';
 		const cursor = isText( active ) ? active.selectionStart : null;
-		this.fields.replaceChildren( ...( wanted as Node[] ) );
+		const used = [ ...current.values() ].find( ( control ) =>
+			control.contains( this.place )
+		);
+		// The text about removed choices can be among the controls.
+		this.fields.before( this.removed );
+		this.exchange( [ ...current.values() ], wanted );
 
-		if ( removed?.childElementCount ) {
-			this.addRemoved( removed );
+		if ( this.hasNewRemoved || removed?.childElementCount ) {
+			this.addRemoved( removed, used ? pathOf( used ) : '' );
 		}
 
 		const old = this.revision();
@@ -125,7 +139,7 @@ export class View {
 			this.part( 'hidden' ).append( document.adoptNode( revision ) );
 		}
 
-		if ( id !== '' ) {
+		if ( id !== '' && this.root.ownerDocument.activeElement !== active ) {
 			const next = document.getElementById( id );
 			next?.focus( { preventScroll: true } );
 
@@ -135,13 +149,66 @@ export class View {
 		}
 	}
 
-	private addRemoved( removed: HTMLElement ): void {
+	/**
+	 * Controls that stay are not touched. Taken out for only a moment, they would lose the focus, and the page would
+	 * become short and jump.
+	 *
+	 * @param shown  The controls on the page.
+	 * @param wanted Those that take their place, in order.
+	 */
+	private exchange( shown: HTMLElement[], wanted: HTMLElement[] ): void {
+		const added = new Map(
+			wanted.map( ( control ) => [ pathOf( control ), control ] )
+		);
+
+		for ( const old of shown ) {
+			const control = added.get( pathOf( old ) );
+
+			if ( ! control ) {
+				old.remove();
+			} else if ( control !== old ) {
+				old.replaceWith( control );
+			}
+		}
+
+		let next = this.fields.firstElementChild;
+
+		for ( const control of wanted ) {
+			if ( control === next ) {
+				next = next.nextElementSibling;
+			} else {
+				this.fields.insertBefore( control, next );
+			}
+		}
+	}
+
+	/**
+	 * Say it beside what the shopper just changed, not somewhere below the screen.
+	 *
+	 * @param removed From the server.
+	 * @param path    Of the control that changed; empty when it is not one of the choices, such as the variation.
+	 */
+	private addRemoved( removed: HTMLElement | null, path: string ): void {
 		if ( ! this.hasNewRemoved ) {
 			this.removed.replaceChildren();
 		}
 
-		this.removed.append( ...removed.children );
+		this.removed.append( ...( removed?.children ?? [] ) );
 		this.hasNewRemoved = true;
+
+		const control = this.controls( this.fields ).find(
+			( { dataset } ) => dataset.cwchoiceControl === path
+		);
+		const isBelow =
+			this.place !== null &&
+			this.fields.compareDocumentPosition( this.place ) ===
+				Node.DOCUMENT_POSITION_FOLLOWING;
+
+		if ( control ) {
+			control.after( this.removed );
+		} else if ( isBelow ) {
+			this.fields.after( this.removed );
+		}
 	}
 
 	/**

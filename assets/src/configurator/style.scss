@@ -70,7 +70,6 @@
 
 .cwchoice-required {
 	font-weight: 400;
-	opacity: 0.8;
 }
 
 .cwchoice-number {
@@ -208,6 +207,11 @@
 		margin: 0;
 	}
 
+	// Themes tell links in their texts by color alone.
+	a {
+		text-decoration: underline;
+	}
+
 	img {
 		max-width: 100%;
 		height: auto;
@@ -278,7 +282,6 @@
 .cwchoice-incentive,
 .cwchoice-line__note {
 	font-size: 0.875em;
-	opacity: 0.85;
 }
 
 .cwchoice-error {
@@ -318,17 +321,10 @@
 	font-size: 0.875em;
 }
 
-// Below the controls, and in view while the shopper is still above it.
 .cwchoice-removed:has(p) {
-	position: sticky;
-	bottom: 0;
-	z-index: 1;
-	margin-block-start: var(--cwchoice-gap);
 	padding: 0.75em 1em;
 	border: 1px solid;
 	border-inline-start-width: 4px;
-	background: canvas;
-	color: canvastext;
 
 	ul {
 		margin-inline-start: 1.25em;
@@ -336,9 +332,12 @@
 	}
 }
 
-// Whatever gets the focus is scrolled to above it.
-.cwchoice-configurator:has(.cwchoice-removed p) :is(input, select, textarea) {
-	scroll-margin-block-end: 12em;
+.cwchoice-configurator > .cwchoice-removed:has(p) {
+	margin-block: var(--cwchoice-gap);
+}
+
+.cwchoice-fields > .cwchoice-removed:not(:has(p)) {
+	display: none;
 }
 
 .cwchoice-summary {
@@ -376,7 +375,6 @@
 
 .cwchoice-line__units {
 	white-space: nowrap;
-	opacity: 0.8;
 }
 
 .cwchoice-line__price,

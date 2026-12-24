@@ -146,6 +146,9 @@ for ( const form of FORMS ) {
 		await expect(
 			control( page, 'material' ).getByLabel( 'Steel braid' )
 		).toBeFocused();
+		// The page did not jump, and the text is where the shopper looks.
+		await expect( removed( page ) ).toBeInViewport( { ratio: 1 } );
+		expect( await barriers( page ) ).toEqual( [] );
 		await picture( page, `${ form }-removed` );
 
 		const said = () =>

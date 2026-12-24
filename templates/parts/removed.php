@@ -1,7 +1,8 @@
 <?php
 /**
- * Choices that the form had to leave out, because others made them impossible. The script takes this part over and reads
- * it to screen readers; the attribute "data-cwchoice-removed" names the controls that it has to show anew.
+ * Choices that the form had to leave out, because others made them impossible. The script shows this part beside the
+ * control that changed and reads it to screen readers. The attribute "data-cwchoice-removed" names the controls that it
+ * has to show anew.
  *
  * @var array{removed: list<array{path: string, text: string}>} $view
  */
