@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Tests\Support\Selections;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Product;
+use WC_Product_Variable;
 use WP_REST_Response;
 
 /** `POST definitions/{key}/preview`: a draft as a shopper would meet it, and how its result came about. */
@@ -130,6 +131,97 @@ final class PreviewTest extends StoreTestCase {
 		$this->assertSame( 'role', $this->request( self::CABLE + array( 'role' => 'nobody' ) )->get_data()['issues'][0]['path'] );
 	}
 
+	/**
+	 * WooCommerce stores the prices of the variations of a product for everybody, and an extension with prices for a
+	 * role can forget to say so. Whatever it reads during a preview, nobody else gets to see those prices, neither in
+	 * the same request nor in a later one, and the preview shows no price that was stored for somebody else.
+	 */
+	#[DataProvider( 'price_caches' )]
+	public function test_the_prices_of_a_role_are_in_no_cache( bool $is_keyed, bool $is_shared, bool $is_known ): void {
+		DefinitionStore::open()->publish( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version, null );
+		update_option( 'woocommerce_feature_product_instance_caching_enabled', $is_shared ? 'yes' : 'no' );
+		$has_role = static fn(): bool => in_array( 'customer', wp_get_current_user()->roles, true );
+		$price    = static fn( mixed $price ): mixed => $has_role() ? '3.33' : $price;
+
+		foreach ( array( 'woocommerce_product_variation_get_price', 'woocommerce_variation_prices_price' ) as $hook ) {
+			add_filter( $hook, $price );
+		}
+
+		if ( $is_keyed ) {
+			add_filter( 'woocommerce_get_variation_prices_hash', static fn( array $hash ): array => array( ...$hash, wp_get_current_user()->roles ) );
+		}
+
+		// What a page has loaded, and what an extension may ask while the preview works.
+		$held = wc_get_product( 100 );
+		$seen = array();
+		$ask  = static function ( mixed $is_purchasable ) use ( $held, &$seen ): mixed {
+			$seen[] = array( ...self::range( $held ), ...self::range( wc_get_product( 100 ) ), wc_get_product( 101 )->get_price() );
+			return $is_purchasable;
+		};
+
+		if ( $is_known ) {
+			$this->assertSame( array( '40.00', '45.00' ), self::range( $held ) );
+			wp_set_current_user( 0 );
+			$this->assertSame( array( '40.00', '45.00' ), self::range( $held ) );
+			wp_set_current_user( (int) username_exists( 'manager' ) );
+		}
+
+		$logins = 0;
+		add_action(
+			'set_current_user',
+			static function () use ( &$logins ): void {
+				++$logins;
+			}
+		);
+
+		$quote   = array( 'selection' => Selections::cable() );
+		$subject = array( WC()->cart, WC()->customer, WC()->session, $GLOBALS['current_user'] );
+		$mine    = $this->quote();
+		add_filter( 'woocommerce_is_purchasable', $ask );
+		$preview = $this->preview( self::CABLE + $quote + array( 'role' => 'customer' ) );
+		remove_filter( 'woocommerce_is_purchasable', $ask );
+
+		$this->assertNotSame( array(), $seen );
+		$this->assertSame( array_fill( 0, count( $seen ), array( '3.33', '3.33', '3.33', '3.33', '3.33' ) ), $seen );
+		$this->assertSame( array( 'catalog', 666 ), array( $preview['staff']['prices'][0]['steps'][0]['step'], $preview['staff']['prices'][0]['steps'][0]['amount'] ) );
+		$this->assertSame( $subject, array( WC()->cart, WC()->customer, WC()->session, $GLOBALS['current_user'] ) );
+		$this->assertSame( 0, $logins );
+
+		// A product object that the page had loaded before remembers them until the request ends, under a key that nobody asks for.
+		$cache = array_diff_key( $GLOBALS['wp_object_cache']->cache, array( 'product_objects' => true ) );
+		$this->assertStringNotContainsString( '3.33', print_r( $cache, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- Looks into the cached objects as well.
+		$this->assertSame( array(), $GLOBALS['wpdb']->get_col( "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_value LIKE '%3.33%'" ) );
+
+		// The author in the same request, then a guest in the same and both in a new one.
+		$this->assertSame( array( '40.00', '45.00', '40.00', '45.00' ), array( ...self::range( $held ), ...self::range( wc_get_product( 100 ) ) ) );
+		$this->assertSame( $mine, $this->quote() );
+		wp_set_current_user( 0 );
+		$this->assertSame( array( '40.00', '45.00', '40.00', '45.00' ), array( ...self::range( $held ), ...self::range( wc_get_product( 100 ) ) ) );
+		$this->assertSame( $mine, $this->quote() );
+
+		foreach ( array( null, 'manager' ) as $login ) {
+			$this->act_as( $login );
+			$this->assertSame( array( '40.00', '45.00' ), self::range( wc_get_product( 100 ) ) );
+			$this->assertSame( $mine, $this->quote() );
+		}
+	}
+
+	/**
+	 * @return array<string, array{bool, bool, bool}>
+	 */
+	public static function price_caches(): array {
+		return array(
+			'keyed, first to ask'                     => array( true, false, false ),
+			'keyed, prices known'                     => array( true, false, true ),
+			'keyed, shared objects, first to ask'     => array( true, true, false ),
+			'keyed, shared objects, prices known'     => array( true, true, true ),
+			'not keyed, first to ask'                 => array( false, false, false ),
+			'not keyed, prices known'                 => array( false, false, true ),
+			'not keyed, shared objects, first to ask' => array( false, true, false ),
+			'not keyed, shared objects, prices known' => array( false, true, true ),
+		);
+	}
+
 	/** An extension that fails must not leave the author logged out. */
 	public function test_a_failure_puts_the_author_back(): void {
 		$user = get_current_user_id();
@@ -138,6 +230,7 @@ final class PreviewTest extends StoreTestCase {
 
 		$this->assertSame( 500, $this->request( self::CABLE )->get_status() );
 		$this->assertSame( array( $user, $cart ), array( get_current_user_id(), WC()->cart ) );
+		$this->assertFalse( has_filter( 'pre_option_woocommerce_feature_product_instance_caching_enabled' ), 'Products are shared again.' );
 	}
 
 	/** The draft takes the place of its published revision and stands beside the other definitions of the host. */
@@ -238,6 +331,34 @@ final class PreviewTest extends StoreTestCase {
 	 */
 	private function request( array $body, ?object $document = null ): WP_REST_Response {
 		return $this->rest( 'POST', '/casoware-custom-choices/v1/definitions/cable/preview', $body + array( 'document' => null === $document ? DefinitionStore::open()->find( 'cable' )->draft : (string) wp_json_encode( $document ) ) );
+	}
+
+	/**
+	 * The lowest and the highest price that a list shows for a product.
+	 *
+	 * @return array{string, string}
+	 */
+	private static function range( WC_Product_Variable $product ): array {
+		return array( (string) $product->get_variation_price( 'min' ), (string) $product->get_variation_price( 'max', true ) );
+	}
+
+	/**
+	 * What the cable costs the current visitor, who gets it from the public route.
+	 *
+	 * @return list<int>
+	 */
+	private function quote(): array {
+		$quote = $this->rest(
+			'POST',
+			'/casoware-custom-choices/v1/quote',
+			array(
+				'sequence'  => 1,
+				'selection' => json_decode( Selections::cable() ),
+			)
+		)->get_data();
+		$this->assertArrayHasKey( 'lines', $quote, (string) wp_json_encode( $quote ) );
+
+		return array_column( $quote['lines'], 'amount' );
 	}
 
 	/**

@@ -16,6 +16,12 @@ use WP_User;
  * capabilities, so nobody gets to see or do more this way.
  */
 final class Shopper {
+	/** The transients of WooCommerce for one product that depend on who asks. */
+	private const PER_PRODUCT = '/^wc_(var_prices|product_children)_\d+$/D';
+
+	/** The feature of WooCommerce that hands out one object per product and request. */
+	private const SHARED_OBJECTS = 'pre_option_woocommerce_feature_product_instance_caching_enabled';
+
 	/**
 	 * @template T
 	 * @param string       $role Name of a role; empty for a guest.
@@ -38,9 +44,46 @@ final class Shopper {
 			$customer->set_shipping_location( $location['country'], $location['state'] );
 			$shop->customer = $customer;
 
-			return $work();
+			return self::apart( $work );
 		} finally {
 			self::enter( ...$before );
+		}
+	}
+
+	/**
+	 * Keep what the work finds out about products away from everybody else.
+	 *
+	 * WooCommerce stores the price range of a variable product, and which of its variations are visible, for all
+	 * visitors. It tells roles apart only when the extension that changes the prices thinks of it. Here the range gets a
+	 * key that nobody else has, so it is neither found by others nor taken from them, and what was stored is deleted
+	 * for just these products. Product objects are not shared either.
+	 *
+	 * @template T
+	 * @param Closure(): T $work
+	 * @return T
+	 */
+	private static function apart( Closure $work ): mixed {
+		$visit  = wp_generate_uuid4();
+		$stored = array();
+		$mark   = static fn( mixed $hash ): array => array( $hash, $visit );
+		$own    = static fn(): string => 'no';
+		$note   = static function ( string $name ) use ( &$stored ): void {
+			if ( 1 === preg_match( self::PER_PRODUCT, $name ) ) {
+				$stored[ $name ] = $name;
+			}
+		};
+
+		add_filter( 'woocommerce_get_variation_prices_hash', $mark, PHP_INT_MAX );
+		add_filter( self::SHARED_OBJECTS, $own, PHP_INT_MAX );
+		add_action( 'set_transient', $note );
+
+		try {
+			return $work();
+		} finally {
+			remove_filter( 'woocommerce_get_variation_prices_hash', $mark, PHP_INT_MAX );
+			remove_filter( self::SHARED_OBJECTS, $own, PHP_INT_MAX );
+			remove_action( 'set_transient', $note );
+			array_map( delete_transient( ... ), $stored );
 		}
 	}
 
