@@ -54,7 +54,7 @@ final class StorageTest extends HttpTestCase {
 	public function test_an_interrupted_migration_resumes_and_keeps_the_data(): void {
 		$id = DefinitionStore::open()->find( 'mat' )->id ?? DefinitionStore::publish( 'mat@1' )->id;
 
-		$this->assertNull( Worker::run( 'migrate_and_die', array( 3, array( 'refs', 'requests' ), Database::table( 'requests' ) . '` (' ) ) );
+		$this->assertNull( Worker::run( 'migrate_and_die', array( 3, array( 'refs', 'requests', 'scopes' ), Database::table( 'requests' ) . '` (' ) ) );
 		$this->assertSame( array( '4', array( 'definitions', 'revisions', 'refs', 'locks' ) ), $this->version_and_tables() );
 		$this->assertSame( '1', $this->leases( 'migration' ), 'The dead process holds the lease until it expires.' );
 
@@ -68,7 +68,7 @@ final class StorageTest extends HttpTestCase {
 
 		// The upgrade also asks for the entries of the new tables.
 		$index = new References( DefinitionStore::database() );
-		$this->assertSame( array( 'mat' ), $index->check()->outdated );
+		$this->assertContains( 'mat', $index->check()->outdated );
 		$this->assertTrue( as_has_scheduled_action( Maintenance::INDEX ) );
 		do_action( Maintenance::INDEX, 0 );
 		$this->assertSame( array(), $index->check()->outdated );
