@@ -23,7 +23,7 @@ final readonly class ProductsRoutes {
 	private const BASE = '/products';
 
 	/** The form of a product, which has an address beside these, is for shoppers. */
-	private const ROUTES = '#^/products(/search|/[0-9]+/usage)?$#D';
+	private const ROUTES = '/products(/search|/[0-9]+/usage)?$';
 
 	private const MAX_PER_PAGE = 100;
 

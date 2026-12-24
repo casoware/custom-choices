@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Product_Simple;
+use WP_Error;
 use WP_REST_Response;
 
 /** The routes with which staff write and publish definitions. */
@@ -103,6 +104,44 @@ final class DefinitionRoutesTest extends StoreTestCase {
 				}
 			}
 		}
+	}
+
+	/** WordPress takes a route in any case of its letters. */
+	public function test_the_case_of_an_address_tells_a_guest_no_more(): void {
+		foreach ( array( '/casoware-custom-choices/v1/DEFINITIONS', '/Casoware-Custom-Choices/v1/definitions/CABLE/Publish', '/casoware-custom-choices/v1/Products/Search' ) as $route ) {
+			$answer = $this->rest( str_ends_with( $route, 'Search' ) ? 'GET' : 'POST', $route );
+			$this->assertSame( array( 401, 'cwchoice_forbidden' ), array( $answer->get_status(), $answer->get_data()['code'] ), $route );
+		}
+	}
+
+	/** A route of another plugin whose address is as long as one of these. */
+	#[DataProvider( 'others' )]
+	public function test_the_answers_of_other_plugins_stay_as_they_are( string $space, string $route ): void {
+		$this->assertSame( strlen( 'casoware-custom-choices/v1' ), strlen( $space ) );
+		rest_get_server()->register_route(
+			$space,
+			"/$space$route",
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => static fn(): WP_Error => new WP_Error( 'theirs', 'Their own words.', array( 'status' => 418 ) ),
+					'permission_callback' => '__return_true',
+				),
+			)
+		);
+		$answer = $this->rest( 'GET', "/$space$route" );
+
+		$this->assertSame( array( 418, 'theirs', 'Their own words.' ), array( $answer->get_status(), $answer->get_data()['code'] ?? '', $answer->get_data()['message'] ?? '' ) );
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function others(): array {
+		return array(
+			'definitions' => array( 'another-plugin-of-shop/v01', '/definitions' ),
+			'products'    => array( 'another-plugin-of-shop/v01', '/products/search' ),
+		);
 	}
 
 	/** From nothing to the trash, in the order in which an author does it. */

@@ -166,7 +166,7 @@ final readonly class DefinitionsRoutes {
 	 * @param mixed $response WP_REST_Response or WP_Error.
 	 */
 	public function finish( mixed $response, mixed $handler, WP_REST_Request $request ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
-		return StaffAccess::finish( $response, $request, '#^/definitions(/|$)#D' );
+		return StaffAccess::finish( $response, $request, '/definitions(/|$)' );
 	}
 
 	private function list( WP_REST_Request $request ): WP_REST_Response {
@@ -361,7 +361,7 @@ final readonly class DefinitionsRoutes {
 			}
 
 			// What keeps a stored text from being published is no error of the request.
-			$is_stored = ! $error instanceof Rejection && 1 === preg_match( '#/(publish|rollback|status)$#D', $request->get_route() );
+			$is_stored = ! $error instanceof Rejection && 1 === preg_match( '#/(publish|rollback|status)$#iD', $request->get_route() );
 
 			return DefinitionsAnswer::because( $refusal, $is_stored && 'commit_failed' !== $refusal->code() ? 422 : null );
 		}
