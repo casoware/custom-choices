@@ -133,7 +133,9 @@ final class Control {
 		}
 
 		if ( $this->node instanceof FieldNode && $this->node->is_choice() ) {
-			return array() !== array_filter( $this->node->visible_options(), fn( $option ): bool => ! $this->is_option_refused( $option->id ) );
+			$open = array_filter( $this->node->visible_options(), fn( $option ): bool => ! $this->is_option_refused( $option->id ) );
+
+			return count( $open ) >= $this->node->least_answers();
 		}
 
 		if ( $this->node instanceof ProductNode ) {

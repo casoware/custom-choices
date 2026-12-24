@@ -56,7 +56,7 @@ abstract class FieldType implements NodeType {
 		$this->check_constraints( $node, $path, $issues );
 
 		// A default is only as good as the constraints that it is held against.
-		if ( null !== $node->default && $issues->count() === $before && null !== AnswerCheck::refuse( $node, $node->default ) ) {
+		if ( null !== $node->default && $issues->count() === $before && null !== $this->refuse_default( $node, $node->default ) ) {
 			$issues->add( IssueCode::InvalidDefault, "$path/default" );
 		}
 
@@ -132,6 +132,15 @@ abstract class FieldType implements NodeType {
 
 	protected static function field_of( Control $control ): FieldNode {
 		return $control->node instanceof FieldNode ? $control->node : throw new LogicException( 'The node is not a field.' );
+	}
+
+	/**
+	 * What is wrong with a default, as far as it can be said without the shop.
+	 *
+	 * @param string|bool|list<string> $value
+	 */
+	protected function refuse_default( FieldNode $node, string|bool|array $value ): ?IssueCode {
+		return AnswerCheck::refuse( $node, $value );
 	}
 
 	/**

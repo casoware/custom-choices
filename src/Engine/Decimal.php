@@ -11,7 +11,7 @@ final class Decimal {
 	private const PATTERN = '/^(-?)(0|[1-9][0-9]*)(?:\\.([0-9]+))?$/D';
 
 	/** Every number of this many digits fits an integer. */
-	private const MAX_DIGITS = 18;
+	public const MAX_DIGITS = 18;
 
 	/** Decimal places that a constraint may ask for. */
 	public const MAX_SCALE = 6;

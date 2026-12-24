@@ -68,6 +68,13 @@ final readonly class FieldNode extends Node {
 		return array_values( array_filter( $this->options, static fn( Option $option ): bool => $option->visible ) );
 	}
 
+	/**
+	 * How many options an answer to this choice has at least.
+	 */
+	public function least_answers(): int {
+		return max( 1, $this->constraints->min_selected ?? 1 );
+	}
+
 	public function rule_word(): string {
 		return 'field';
 	}

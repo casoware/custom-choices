@@ -188,6 +188,8 @@ final class DeadEnds {
 			$max = min( $max, $effect->max ?? $max );
 		}
 
-		return array() !== $options && array() !== $products && $min <= $max;
+		$needed = $node instanceof FieldNode ? $node->least_answers() : 1;
+
+		return ( null === $options || count( $options ) >= $needed ) && array() !== $products && $min <= $max;
 	}
 }

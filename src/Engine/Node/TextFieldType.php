@@ -14,21 +14,26 @@ use Casoware\CustomChoices\Engine\Validation\Issues;
 final class TextFieldType extends BoundFieldType {
 	protected const CONSTRAINTS = array( 'minGraphemes', 'maxGraphemes', 'charset' );
 
+	/** White space, also the kinds without a width. */
+	private const SPACE = '[\s\p{Z}\x{200B}\x{2060}\x{FEFF}]';
+
 	public function types(): array {
 		return FieldNode::TEXT_TYPES;
 	}
 
 	/**
-	 * Without space around it and with \n for every line break. Everything else is the shopper's.
+	 * Without space around it and with \n for every line break; nothing when no character of it can be seen.
+	 * Everything else is the shopper's.
 	 */
 	public function normalize( Node $node, string|bool|array $given ): string|bool|array|null {
 		if ( ! is_string( $given ) ) {
 			return $given;
 		}
 
-		$text = (string) preg_replace( array( '/\r\n?/', '/^[\s\p{Z}]+|[\s\p{Z}]+$/Du' ), array( "\n", '' ), $given );
+		$edges = '/^' . self::SPACE . '++|(?<!' . self::SPACE . ')' . self::SPACE . '++$/Du';
+		$text  = preg_replace( array( '/\r\n?|[\x{85}\x{2028}\x{2029}]/u', $edges ), array( "\n", '' ), $given ) ?? $given;
 
-		return '' === $text ? null : $text;
+		return 1 === preg_match( '/^[\s\p{Z}\p{Cf}]*+$/Du', $text ) ? null : $text;
 	}
 
 	public function describe( Control $control, Showcase $showcase ): Description {

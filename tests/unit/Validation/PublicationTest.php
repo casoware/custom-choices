@@ -18,7 +18,7 @@ use stdClass;
  * What the schemas cannot say: a definition that cannot be used is not read, and one that is wrong is not published.
  */
 final class PublicationTest extends TestCase {
-	private const BINDING = '{"role":"r1","productId":5,"units":{"per":"host","count":1},"price":{"mode":"catalog"},"fulfillment":"loose"}';
+	private const BINDING = '{"role":"r1","productId":5,"units":{"per":"host","count":1},"price":{"mode":"catalog"},"fulfillment":"virtual"}';
 
 	/**
 	 * @param string       $operations RFC 6902 operations.
