@@ -16,6 +16,9 @@ use PHPUnit\Framework\Attributes\Group;
 final class SalesPolicyTest extends HttpTestCase {
 	private const SHOPPERS = array( 'guest', 'customer' );
 
+	/** Whoever manages the shop reads more, and buys no more than others. */
+	private const EVERYBODY = array( ...self::SHOPPERS, 'manager' );
+
 	private const REFUSAL = 'This product is only available as part of another product.';
 
 	private const ADDRESS = array(
@@ -90,7 +93,7 @@ final class SalesPolicyTest extends HttpTestCase {
 		$sets = array();
 
 		foreach ( Vectors::for_test( 'tests/http/SalesPolicyTest.php::test_a_restricted_product_is_refused_on_every_way' ) as $name => list( $vector ) ) {
-			foreach ( self::SHOPPERS as $login ) {
+			foreach ( self::EVERYBODY as $login ) {
 				$sets[ "$name, $login" ] = array( $vector, $login );
 			}
 		}
@@ -100,7 +103,7 @@ final class SalesPolicyTest extends HttpTestCase {
 
 	/** WooCommerce empties the cart for a checkout link, and nothing may take the place of what was there. */
 	public function test_a_checkout_link_does_not_sell_a_component(): void {
-		foreach ( self::SHOPPERS as $login ) {
+		foreach ( self::EVERYBODY as $login ) {
 			foreach ( array( '601:1', 'SLEEVE-BLK' ) as $product ) {
 				$shopper = $this->visitor( $login );
 				$answer  = $shopper->get( '/checkout-link/?products=' . $product );
@@ -123,7 +126,7 @@ final class SalesPolicyTest extends HttpTestCase {
 		$id = $vector->inputs[0]->productId;
 		$this->patch_catalog( array( $id => $vector->catalog[ $id ] ) );
 
-		foreach ( self::SHOPPERS as $login ) {
+		foreach ( self::EVERYBODY as $login ) {
 			$shopper = $this->visitor( $login );
 			$this->assertSame( $vector->expect[ "publicShopContains$id" ], str_contains( $shopper->get( '/shop/' )->body, '/product/adapter/' ) );
 			$this->assertSame( $vector->expect['publicProductStatus'], $shopper->get( '/product/adapter/' )->status );
@@ -210,54 +213,90 @@ final class SalesPolicyTest extends HttpTestCase {
 	public function test_a_shopper_list_takes_no_component(): void {
 		wp_cache_flush();
 		update_option( 'woocommerce_product_wishlist_enabled', 'yes' );
-		$customer = $this->visitor( 'customer' );
-		$add      = static fn( int $id ): Response => $customer->store( 'POST', 'shopper-lists/wishlist/items', array( 'product_id' => $id ) );
+		$add = static fn( Shopper $visitor, int $id ): Response => $visitor->store( 'POST', 'shopper-lists/wishlist/items', array( 'product_id' => $id ) );
 
-		$refused = $add( 601 );
-		$this->assertSame( array( 403, 'cwchoice_component_only' ), array( $refused->status, $refused->json()['code'] ) );
-		$this->assertSame( 201, $add( 300 )->status );
+		// WooCommerce has no lists for guests.
+		$guest = $this->visitor( 'guest' );
+		$this->assertSame( array( 401, 401 ), array( $add( $guest, 300 )->status, $guest->store( 'GET', 'shopper-lists/wishlist/items' )->status ) );
+		$this->assertContains( $add( $guest, 601 )->status, array( 401, 403 ) );
+
+		$people = array();
+
+		foreach ( array( 'customer', 'manager' ) as $login ) {
+			$people[ $login ] = $this->visitor( $login );
+			$refused          = $add( $people[ $login ], 601 );
+			$this->assertSame( array( 403, 'cwchoice_component_only' ), array( $refused->status, $refused->json()['code'] ), $login );
+			$this->assertSame( 201, $add( $people[ $login ], 300 )->status, $login );
+		}
 
 		// One that was kept before the merchant closed it stays, without a way to its page.
 		$this->patch_catalog( array( 300 => array( 'salesMode' => 'component_only' ) ) );
-		$kept = $customer->store( 'GET', 'shopper-lists/wishlist/items' );
+		$kept = array_map( static fn( Shopper $visitor ): string => $visitor->store( 'GET', 'shopper-lists/wishlist/items' )->body, $people );
 		$this->patch_catalog( array( 300 => array( 'salesMode' => 'both' ) ) );
-		$this->assertStringContainsString( 'Adapter', $kept->body );
-		$this->assertStringNotContainsString( 'product\/adapter', $kept->body );
+
+		foreach ( $kept as $login => $body ) {
+			$this->assertStringContainsString( 'Adapter', $body, $login );
+			$this->assertStringNotContainsString( 'product\/adapter', $body, $login );
+		}
+
 		wp_cache_flush();
 		delete_option( 'woocommerce_product_wishlist_enabled' );
 	}
 
+	/** Nobody writes about a product without a page, and staff have no reason to. */
+	public function test_a_component_takes_no_review(): void {
+		foreach ( self::EVERYBODY as $login ) {
+			foreach ( array( 601, 300 ) as $id ) {
+				$answer = $this->visitor( $login )->post(
+					'/wp-comments-post.php',
+					array(
+						'comment_post_ID' => $id,
+						'comment'         => "By $login",
+						'rating'          => 5,
+						'author'          => 'Alex',
+						'email'           => 'alex@shop.test',
+					)
+				);
+				$this->assertSame( 300 === $id, 302 === $answer->status, "$id as $login: $answer->status" );
+			}
+		}
+
+		wp_cache_flush();
+		$this->assertSame( array( 0, 3 ), array_map( static fn( int $id ): int => (int) get_comments( array( 'post_id' => $id, 'count' => true, 'status' => 'all' ) ), array( 601, 300 ) ) ); // phpcs:ignore WordPress.Arrays -- Short.
+	}
+
 	/**
 	 * S10 between processes: another customer buys the last sleeves while the build waits in the cart.
+	 *
+	 * Every request reads the products into the object cache, if the store has one, before the merchant changes them in
+	 * a process of its own. Nothing here empties that cache in between.
 	 */
 	public function test_the_next_request_knows_the_stock_and_the_policy(): void {
+		$orders  = count( $this->placed_orders() );
 		$shopper = $this->shopper();
+		$guest   = $this->shopper();
+		$change  = fn( array $keys ) => $this->assertTrue( Worker::run( 'patch_catalog', array( array( 601 => $keys ) ) ) );
+		$alone   = static fn(): int => $guest->get( '/wp-json/wc/store/v1/products/601' )->status;
 		$this->add_cable( $shopper );
-		$orders = count( $this->placed_orders() );
-		$this->assertSame( array(), $this->issues( $shopper ) );
+		$this->assertSame( array( array(), 404 ), array( $this->issues( $shopper ), $alone() ) );
 
-		$this->patch_catalog( array( 601 => array( 'stock' => 1 ) ) );
+		$change( array( 'stock' => 1 ) );
 		$this->assertSame( array( 601 => 'insufficient_stock' ), array_column( $this->issues( $shopper ), 'error', 'owner' ) );
 		$this->assertSame( 409, $this->pay( $shopper )->status );
 
-		$this->patch_catalog(
-			array(
-				601 => array(
-					'stock'     => 5,
-					'salesMode' => 'disabled',
-				),
-			)
-		);
-		$this->assertSame( array( 'not_a_component' ), array_column( $this->issues( $shopper ), 'error' ) );
-		$this->assertSame( 409, $this->pay( $shopper )->status );
-		$this->assertCount( $orders, $this->placed_orders() );
-
-		$this->patch_catalog( array( 601 => array( 'salesMode' => 'both' ) ) );
+		$change( array( 'stock' => 5 ) );
 		$this->assertSame( array(), $this->issues( $shopper ) );
-		$this->assertSame( 200, $this->shopper()->get( '/wp-json/wc/store/v1/products/601' )->status, 'Now it is also sold alone' );
 
-		$this->patch_catalog( array( 601 => array( 'salesMode' => 'component_only' ) ) );
-		$this->assertSame( 404, $this->shopper()->get( '/wp-json/wc/store/v1/products/601' )->status );
+		$change( array( 'salesMode' => 'disabled' ) );
+		$this->assertSame( array( 'not_a_component' ), array_column( $this->issues( $shopper ), 'error' ) );
+		$this->assertSame( array( 409, 404 ), array( $this->pay( $shopper )->status, $alone() ) );
+
+		$change( array( 'salesMode' => 'both' ) );
+		$this->assertSame( array(), $this->issues( $shopper ) );
+		$this->assertSame( 200, $alone(), 'Now it is also sold alone' );
+
+		$change( array( 'salesMode' => 'component_only' ) );
+		$this->assertSame( 404, $alone() );
 		$this->assertSame( 200, $this->pay( $shopper )->status );
 		$this->assertCount( $orders + 1, $this->placed_orders() );
 	}

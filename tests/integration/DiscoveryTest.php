@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Tests\Support\Selections;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use WC_Product_Grouped;
 use WC_Product_Variable;
 use WC_Product_Variation;
@@ -264,8 +265,11 @@ final class DiscoveryTest extends StoreTestCase {
 		$this->assertSame( 200, $this->rest( 'GET', '/wc/store/v1/products/101' )->get_status() );
 		$this->assertSame( array( 101, 102 ), $cable->get_children(), 'WooCommerce counts the stock of all' );
 
-		$this->assertFalse( WC()->cart->add_to_cart( 100, 1, 102, array( 'attribute_pa_finish' => 'blue' ) ) );
-		$this->assertIsString( WC()->cart->add_to_cart( 100, 1, 101, array( 'attribute_pa_finish' => 'black' ) ) );
+		foreach ( array( null, 'customer', 'manager' ) as $login ) {
+			$this->act_as( $login );
+			$this->assertFalse( WC()->cart->add_to_cart( 100, 1, 102, array( 'attribute_pa_finish' => 'blue' ) ), "Blue as '$login'" );
+			$this->assertIsString( WC()->cart->add_to_cart( 100, 1, 101, array( 'attribute_pa_finish' => 'black' ) ), "Black as '$login'" );
+		}
 	}
 
 	/** The parent is a ceiling: a variation of a component stays one, whatever it says itself. */
@@ -278,9 +282,21 @@ final class DiscoveryTest extends StoreTestCase {
 		$this->assertSame( 404, $this->rest( 'GET', '/wc/store/v1/products/201' )->get_status() );
 	}
 
-	/** Items that nobody can open are named without a link, to whoever looks. */
-	public function test_a_part_has_no_link_in_the_cart_and_in_the_order(): void {
+	/**
+	 * Items that nobody can open are named without a link, to whoever looks.
+	 *
+	 * @param string|null $login Null for a guest.
+	 */
+	#[TestWith( array( null ) )]
+	#[TestWith( array( 'customer' ) )]
+	#[TestWith( array( 'manager' ) )]
+	public function test_a_part_has_no_link_where_it_was_chosen( ?string $login ): void {
+		$this->act_as( $login );
 		DefinitionStore::publish( 'cable@7' );
+		ClassicChannel::new_page();
+		$form = do_shortcode( '[cwchoice_configurator product="100"]' );
+		$this->assertStringContainsString( 'data-cwchoice-control="sleeve"', $form );
+		$this->assertStringNotContainsString( '/product/sleeve-blk', $form );
 		LiveCart::add( Selections::cable() );
 		$this->next_request();
 		$links = array();
@@ -309,9 +325,19 @@ final class DiscoveryTest extends StoreTestCase {
 				'show_downloads' => false,
 			)
 		);
-		$this->assertStringContainsString( 'Sleeve Blk', $html );
-		$this->assertStringNotContainsString( '/product/sleeve-blk', $html );
-		$this->assertStringNotContainsString( 'p=601', $html );
+		$texts = array( 'order' => $html );
+
+		foreach ( array( 'WC_Email_Customer_Processing_Order', 'WC_Email_New_Order' ) as $type ) {
+			$email          = WC()->mailer()->emails[ $type ];
+			$email->object  = $order;
+			$texts[ $type ] = $email->get_content_html() . $email->get_content_plain();
+		}
+
+		foreach ( $texts as $place => $text ) {
+			$this->assertStringContainsString( 'Sleeve Blk', $text, $place );
+			$this->assertStringNotContainsString( '/product/sleeve-blk', $text, $place );
+			$this->assertStringNotContainsString( 'p=601', $text, $place );
+		}
 
 		$answer = $this->rest( 'GET', "/wc/store/v1/order/{$order->get_id()}?key={$order->get_order_key()}&billing_email=alex@shop.test" );
 		$this->assertSame( 200, $answer->get_status() );
@@ -328,6 +354,14 @@ final class DiscoveryTest extends StoreTestCase {
 		$this->assertSame( array( self::ADAPTER ), $this->listed( $route ) );
 		wp_set_current_user( (int) username_exists( 'manager' ) );
 		$this->assertEqualsCanonicalizing( array( self::SLEEVE, self::ADAPTER ), $this->listed( $route ) );
+	}
+
+	/** Reviews are neither shown nor taken; staff read the old ones in the administration. */
+	public function test_a_component_takes_no_review(): void {
+		foreach ( array( '', 'customer', 'manager' ) as $login ) {
+			wp_set_current_user( '' === $login ? 0 : (int) username_exists( $login ) );
+			$this->assertSame( array( false, true ), array( comments_open( self::SLEEVE ), comments_open( self::ADAPTER ) ), $login );
+		}
 	}
 
 	/** Every entrance by which the setting can change: WooCommerce, metadata, and its removal. */

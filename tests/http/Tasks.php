@@ -14,6 +14,7 @@ use Casoware\CustomChoices\Storage\Schema;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
+use Casoware\CustomChoices\Tests\Support\StoreCatalog;
 use Casoware\CustomChoices\Tests\Support\Visit;
 use Throwable;
 use wpdb;
@@ -354,6 +355,17 @@ final class Tasks {
 			usleep( 1000 );
 			clearstatcache();
 		}
+	}
+
+	/**
+	 * Change products as the merchant does in another request, so that nothing else tells the next one about it.
+	 *
+	 * @param array<int, array<string, mixed>> $patches Like the `catalogPatch` of a vector.
+	 */
+	public static function patch_catalog( array $patches ): bool {
+		StoreCatalog::patch( $patches );
+
+		return true;
 	}
 
 	/** Change a product as the administration does. */
