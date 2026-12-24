@@ -34,7 +34,11 @@ export function Conflict( {
 	};
 
 	return (
-		<Notice status="warning" isDismissible={ false }>
+		<Notice
+			className="cwchoice-conflict"
+			status="warning"
+			isDismissible={ false }
+		>
 			<div role="alert">
 				<p>
 					{ __(

@@ -65,6 +65,13 @@ $narrow: 782px;
 
 }
 
+// Nothing is saved until somebody decides, so it stays in sight.
+.cwchoice-conflict.components-notice {
+	position: sticky;
+	inset-block-start: calc(var(--wp-admin--admin-bar--height, 32px) + 50px);
+	z-index: 9;
+}
+
 .cwchoice-header {
 	position: sticky;
 	inset-block-start: var(--wp-admin--admin-bar--height, 32px);
@@ -743,6 +750,7 @@ $narrow: 782px;
 	}
 
 	&__scroll {
+		margin-block-start: 12px;
 		max-height: 45vh;
 		overflow: auto;
 
@@ -961,6 +969,10 @@ $narrow: 782px;
 
 	.cwchoice-header {
 		position: static;
+	}
+
+	.cwchoice-conflict.components-notice {
+		inset-block-start: 46px;
 	}
 
 	// One card for each definition, with the names of the columns in it.

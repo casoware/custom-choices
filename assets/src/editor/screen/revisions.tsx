@@ -216,19 +216,22 @@ export function Revisions( {
 
 const nameOf = ( { revision, author, createdAt, isPublished }: Revision ) =>
 	[
-		sprintf(
-			/* translators: %d: number of a revision. */
-			__( 'Revision %d', 'casoware-custom-choices' ),
-			revision
-		),
-		isPublished ? __( '(published)', 'casoware-custom-choices' ) : '',
-		'·',
+		isPublished
+			? sprintf(
+					/* translators: %d: number of a revision. */
+					__( 'Revision %d (published)', 'casoware-custom-choices' ),
+					revision
+				)
+			: sprintf(
+					/* translators: %d: number of a revision. */
+					__( 'Revision %d', 'casoware-custom-choices' ),
+					revision
+				),
 		dateText( createdAt ),
-		'·',
 		author.name,
 	]
 		.filter( Boolean )
-		.join( ' ' );
+		.join( ' · ' );
 
 const Differences = ( {
 	list,

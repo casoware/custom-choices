@@ -164,6 +164,10 @@ for ( const answer of [ 'Save mine as a copy', 'Load theirs, drop mine' ] ) {
 			'Your work is still here'
 		);
 		await expect( label( page ) ).toHaveValue( 'Mine' );
+		await page.mouse.wheel( 0, 2000 );
+		await expect(
+			page.getByRole( 'button', { name: answer } )
+		).toBeInViewport( { ratio: 1 } );
 		await page.getByRole( 'button', { name: answer } ).click();
 		await expect( page.getByRole( 'alert' ) ).toBeHidden();
 		await saved( page );
