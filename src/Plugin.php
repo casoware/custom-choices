@@ -33,6 +33,7 @@ use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Fulfillment\ShippingPackages;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Order\OrderView;
@@ -172,6 +173,7 @@ final class Plugin {
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
+		( new ShippingPackages( $snapshots ) )->register();
 
 		self::start_refunds( $snapshots, $leases );
 	}
