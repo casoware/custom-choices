@@ -142,6 +142,48 @@ test( 'a product that the shop refuses is named at its choice', async ( {
 	await expect( problem( /^Sleeve Blk: / ) ).toBeVisible();
 } );
 
+test( 'an item of its own cannot have required choices', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Add an adapter' );
+	const other = await api( page, '', {
+		title: 'Engraved adapters',
+		document: JSON.stringify( {
+			schemaVersion: 1,
+			id: 'engraved',
+			revision: 1,
+			preset: 'fields',
+			targets: { include: [ { productId: 300 } ], exclude: [] },
+			nodes: [
+				{
+					id: 'engraving',
+					kind: 'field',
+					type: 'text',
+					label: 'Engraving',
+					required: true,
+				},
+			],
+			rules: [],
+		} ),
+	} );
+	await api( page, '/engraved/publish', {
+		lockVersion: other.lockVersion,
+		expectedRevision: null,
+	} );
+	const problem = panel( page )
+		.locator( '.cwchoice-errors' )
+		.filter( { hasText: /^Adapter: .*required choices of its own/ } );
+
+	await panel( page )
+		.getByLabel( 'In the cart' )
+		.selectOption( 'independent' );
+	await expect( problem ).toBeVisible();
+	await panel( page ).getByLabel( 'In the cart' ).selectOption( 'linked' );
+	await expect( problem ).toBeHidden();
+} );
+
 test( 'parts that the screen does not know stay as they are', async ( {
 	page,
 	store,
