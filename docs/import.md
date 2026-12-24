@@ -1,0 +1,117 @@
+# Import dropdowns
+
+Some shops have dropdowns on their products that are stored in the product field `_product_addons`: a name, some options, and an amount for each. The import turns them into definitions, one product at a time. Every option that costs something becomes a real product with its own SKU and stock.
+
+Nothing changes in the shop until you switch a product. Every switch can be taken back, and the product then has its old dropdowns exactly as they were.
+
+Open **WooCommerce → Custom Choices → Import dropdowns**. You need the right to manage definitions, which administrators and shop managers have, and the right to edit the products.
+
+## 1. Say where the dropdowns are
+
+![The import screen with its source, the question about groups and the list of products](images/import-list.png)
+
+| Source | When to use it |
+|---|---|
+| **The products of this store** | The normal case. The dropdowns are read directly. |
+| **A product file (CSV)** | You want to review an export. In the product export of WooCommerce, switch on **Export custom meta**. |
+
+A file is checked as a whole. When any part of it is damaged, the screen names the row and the column, and nothing is stored. Do not save the file in a spreadsheet first: it can take digits off long IDs, and the import refuses such a file. The file is not kept on the server; only the cells with dropdowns stay in the database until you choose another source.
+
+A product from a file must have the same ID, SKU and dropdowns in this store. If it has others, the file is from another day, and the product cannot be imported from it.
+
+## 2. Answer the question about groups
+
+The plugin that made the dropdowns can also have groups that apply to all products or to categories. Such a group would go on charging beside the new definition. The import does not convert these groups. It counts the ones in this store and shows which products they apply to.
+
+| Answer | Effect |
+|---|---|
+| **I do not know yet** | You can review and approve, but not switch. |
+| **There are none** | You can switch. If the store has such groups, the import contradicts and refuses. |
+| **There are some, and I know which products they are for** | You can switch every product to which none applies. |
+
+## 3. Decide what each option is
+
+Open a product in the list. Shoppers do not see any of this.
+
+![The options of a product with a decision for each](images/import-options.png)
+
+An option **without an amount** can be:
+
+- **Only an answer**, such as "No, thank you".
+- **Comes with the product**, such as a bracket that is in the box anyway. The answer stands in the order for whoever packs it.
+- **A product with its own SKU**, when something is taken from the shelf.
+
+An option **with an amount** always needs a product. Enter its SKU, or its ID as `#123`. While you type, products are suggested. A similar name does not prove that it is the same thing, so nothing is chosen for you.
+
+- If the product does not exist yet, **create it** below the field. It is a draft, sold only as a part of others. Publish it before you switch.
+- The price stays the amount of the old option, whatever the product costs on its own.
+- The old option was only a text. From now on every sale takes one from the stock of the product, if its stock is counted.
+- **The same for every undecided option with this name and amount** saves work when many products have the same option. You still approve each product.
+
+Hidden options stay hidden. The text, the order, the preselected option and whether an answer is required are taken over.
+
+### What cannot be imported
+
+These stop the product, and the screen says why:
+
+- amounts that are a percentage, a flat fee or a discount, and amounts with more decimals than the currency
+- other fields than lists of options, for example text fields
+- products that are not published, or neither simple nor variable. They are listed and left alone.
+- data that does not have the expected form
+
+## 4. Compare the prices
+
+When every option has a decision, the import calculates the price of every selection, for one and for two units: once from the old dropdowns and once from the new definition. The two calculations share no code. If a single price differs, the product cannot be approved.
+
+Of a product with very many combinations, up to 1,000 selections are compared, and every option is in at least one of them. The screen says so and asks whether you agree.
+
+Taxes, coupons and shipping are not part of the comparison. If a part has another tax class than the main product, the screen warns you.
+
+You can download the plan of all products, as a table for a spreadsheet or as JSON with every detail.
+
+## 5. Approve and store the draft
+
+**Approve** records that you have seen the options, the products behind them and the prices. The approval ends by itself when any of this changes, for example the old dropdowns, the SKU of a part or your answer about the groups.
+
+**Store the draft** creates the definition. It is for no product yet, so the shop does not change. You can open it in the editor and look at the preview. If you change it there, approve the import and store the draft again; this replaces your changes.
+
+In the list you can approve and store several products together.
+
+## 6. Switch
+
+![The last part of the screen, ready to switch](images/import-switch.png)
+
+**Switch to the definition** publishes the definition for the product and puts the old dropdowns aside. Both happen in one step, so shoppers always have one or the other and never pay twice.
+
+The switch is refused, and nothing changes, when:
+
+- anything differs from what you approved
+- a part is not published, has no price or is not approved as a part
+- a group for many products applies to the product, or you have not answered the question about groups
+- another plugin still offers the old dropdowns after they were put aside
+- the database of the store cannot make both changes in one step
+
+If the server fails in the middle, the shop has either the old dropdowns or the definition. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
+
+### Open carts
+
+The screen counts the carts that contain the product and asks you to confirm.
+
+- If an answer is required, a cart from before the switch can only be paid for after the shopper has chosen again.
+- If no answer is required, a cart from before keeps what was chosen in it, at the price that the shopper has seen. The stock of the new part does not change for it.
+
+If a page cache or a delivery network holds your product pages, empty it for the product after the switch. A shopper with an old page would otherwise add the product without the option.
+
+## 7. Go back
+
+**Go back to the old dropdowns** takes the definition out of force for the product and gives it the old dropdowns back, byte by byte. This works at any time, also when a part has been deleted in the meantime.
+
+- Orders stay as they are and show what was chosen.
+- A cart with choices of the definition cannot be paid for until the shopper has put the product together again.
+- The definition stays in the library, paused and for no product. You can switch again later.
+
+Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*.
+
+## Before you remove the plugin
+
+Go back to the old dropdowns on every product before you deactivate Custom Choices. Without the plugin, a switched product has neither the definition nor the dropdowns, and is sold without options. If the setting to delete the configuration on uninstall is on, deleting the plugin also gives the products their old dropdowns back.

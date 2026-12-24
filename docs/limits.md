@@ -32,6 +32,15 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - The [warning before a change](product-screen.md#before-something-breaks) belongs to the classic product form of WooCommerce. Changes in the product list, by an import or through the REST API are reported afterwards.
 - After a change, the plugin looks at the parts of the published definitions. That a product with choices of its own lost its SKU, it says in the product form before saving, and not afterwards.
 
+## Import of dropdowns
+
+- The [import](import.md) reads lists of options that are stored in the product field `_product_addons`, on simple and variable products, with amounts for each unit. Groups for many products are counted and not converted. Options with a percentage, a flat fee or a discount, and other types of fields, are named and left alone.
+- One product can have dropdowns of up to 1 MiB. A product file can have up to 16 MiB and 50,000 rows, and the dropdowns in it up to 8 MiB.
+- The switch needs database tables that can change together (InnoDB, the standard of MySQL and MariaDB). Without them it is refused.
+- The import and the other plugin cannot know of each other. When somebody edits the dropdowns of a switched product there and saves them, both plugins offer options. The import shows the status *Dropdowns twice* for it.
+- A cart from before the switch keeps an option that was not required, at its old price. The part behind the new option is not taken from the stock for it.
+- A product with old dropdowns can also get a definition that somebody writes by hand. The plugin does not prevent that, and the shopper then sees both.
+
 ## Product form
 
 - Dates, times and files cannot be asked for yet. [Fields](fields.md) lists what can.

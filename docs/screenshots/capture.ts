@@ -6,6 +6,7 @@ import {
 	SCREEN,
 	writeCable,
 } from '../../tests/e2e/editor-steps';
+import { dropdown, dropdownsOf, IMPORT, press } from '../../tests/e2e/imports';
 import { logIn } from '../../tests/e2e/shopper';
 
 /**
@@ -66,12 +67,13 @@ test( 'images of the first configuration', async ( { page } ) => {
 			.click();
 
 	const templates = editor.getByRole( 'link' );
-	await expect( templates ).toHaveCount( 2 );
+	await expect( templates ).toHaveCount( 3 );
 	await shoot(
 		page,
 		'first-library',
 		editor.getByRole( 'heading', { level: 1 } ),
 		templates.first(),
+		templates.nth( 1 ),
 		templates.last()
 	);
 
@@ -199,4 +201,58 @@ test( 'images of the product screen', async ( { page } ) => {
 	await dialog.getByLabel( 'SKU' ).fill( 'SLEEVE-WOVEN' );
 	await dialog.getByLabel( 'Price' ).fill( '4.50' );
 	await take( 'product-create', dialog );
+} );
+
+test( 'images of the import of dropdowns', async ( { page } ) => {
+	await logIn( page, 'manager' );
+	await dropdownsOf( page, 800, [
+		dropdown( undefined, { required: 1, default: '0' } ),
+	] );
+	await dropdownsOf( page, 850, [
+		dropdown( [
+			[ 'No clip', '', 1 ],
+			[ 'Demo Clip', '4.00', 1 ],
+		] ),
+	] );
+	const screen = page.locator( '.cwchoice-import' );
+	const heading = ( name: string ) => screen.getByRole( 'heading', { name } );
+
+	await page.goto( IMPORT );
+	await page.getByLabel( 'There are none' ).check();
+	await press( page, 'Save the answer', 'The answer is saved' );
+	await page.goto( IMPORT );
+	await shoot(
+		page,
+		'import-list',
+		heading( 'Import dropdowns' ),
+		screen.getByRole( 'table' ),
+		screen.getByRole( 'button', { name: 'Download everything (JSON)' } )
+	);
+
+	await page.goto( `${ IMPORT }&host=850` );
+	await page.getByLabel( 'What it is' ).selectOption( 'answer' );
+	await page
+		.getByRole( 'group', { name: /^Demo Clip/ } )
+		.getByLabel( 'SKU, or #ID' )
+		.fill( 'DEMO-CLIP' );
+	await press( page, 'Save the decisions', 'The decisions are saved.' );
+	await page.goto( `${ IMPORT }&host=850` );
+	await shoot(
+		page,
+		'import-options',
+		heading( 'Demo Mat' ),
+		screen.locator( '.cwchoice-group' ),
+		screen.getByRole( 'button', { name: 'Save the decisions' } ).last()
+	);
+
+	await press( page, 'Approve', 'is approved' );
+	await press( page, 'Store the draft', 'The draft is stored' );
+	await page.getByText( 'Show the prices' ).click();
+	await shoot(
+		page,
+		'import-switch',
+		heading( 'Prices before and after' ),
+		screen.getByRole( 'table' ),
+		screen.getByRole( 'button', { name: 'Switch to the definition' } )
+	);
 } );
