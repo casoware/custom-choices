@@ -60,6 +60,11 @@ final class PlacementTest extends StoreTestCase {
 
 	public function test_what_a_shopper_must_not_see_is_not_shown(): void {
 		$this->publish();
+		$this->patch_catalog( array( 100 => array( 'salesMode' => 'component_only' ) ) );
+		$shown = do_shortcode( self::SHORTCODE );
+		$this->assertStringContainsString( 'This product is not sold on its own.', $shown );
+		$this->assertStringNotContainsString( 'data-cwchoice', $shown );
+
 		wp_update_post(
 			array(
 				'ID'          => 100,

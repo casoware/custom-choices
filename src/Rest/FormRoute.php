@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Rest;
 
+use Casoware\CustomChoices\Quote\HostPage;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
@@ -16,9 +17,6 @@ use WP_REST_Server;
  * `GET products/{id}/form`: the choices of a product before the shopper made any.
  */
 final readonly class FormRoute {
-	/** Issues with which a product has no page either. */
-	private const HIDDEN = array( 'product_unavailable', 'component_only', 'not_for_sale' );
-
 	public function __construct(
 		private QuoteService $quotes,
 		private QuoteLimit $limit,
@@ -70,8 +68,8 @@ final readonly class FormRoute {
 		}
 
 		$plan      = $offer->plan;
-		$is_hidden = post_password_required( $product_id )
-			|| array() !== array_filter( $offer->issues, static fn( object $issue ): bool => 'host' === $issue->path && in_array( $issue->error->value, self::HIDDEN, true ) );
+		$is_hidden = ! HostPage::is_open( $product_id, $request['variation'] )
+			|| array() !== array_filter( $offer->issues, static fn( object $issue ): bool => 'host' === $issue->path && 'product_unavailable' === $issue->error->value );
 
 		if ( null === $plan || $is_hidden ) {
 			return QuoteRoute::respond(
