@@ -48,10 +48,12 @@ validation:
 
 exclude_docs: |
   /requirements.txt
+  /screenshots/
 
 nav:
   - Overview: index.md
   - Install and update: install.md
+  - First configuration: first-configuration.md
   - Which products get which choices: targets.md
   - Accessories and offers: accessories.md
   - Component-only products: component-only.md

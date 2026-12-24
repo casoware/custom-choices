@@ -2,7 +2,7 @@
 
 What a product can ask for, which answers it accepts, and what happens to an answer when another one rules it out.
 
-There is no screen to set up choices yet, so that needs code. The names in `code style` below are the ones of the definition.
+Set them up in the [editor](first-configuration.md). The names in `code style` below are the ones of the definition, which code and an exported file use.
 
 ## Types
 

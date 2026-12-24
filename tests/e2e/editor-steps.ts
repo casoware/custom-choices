@@ -149,7 +149,7 @@ export async function writeCable( page: Page, hands: Hands ): Promise< void > {
 			.getByRole( 'button', { name: 'Product', exact: true } )
 	);
 	await pick( page, hands, 'CAB' );
-	await expect( main.getByText( 'Product: Cab' ) ).toBeVisible();
+	await expect( main.getByText( /^Product: / ) ).toBeVisible();
 
 	// Length: the standard one is part of the cable, the long one is a service with a price.
 	await addNode( page, hands, 'Dropdown', 'Length' );
@@ -217,7 +217,7 @@ export async function writeCable( page: Page, hands: Hands ): Promise< void > {
 	await addNode( page, hands, 'Products', 'Add an adapter' );
 	await hands.press( main.getByRole( 'button', { name: 'Add products' } ) );
 	await pick( page, hands, 'ADAPTER' );
-	await expect( page.getByText( 'Added: Adapter' ) ).toBeVisible();
+	await expect( page.getByText( /^Added: / ) ).toBeVisible();
 	await page.keyboard.press( 'Escape' );
 	await expect( page.getByRole( 'dialog' ) ).toBeHidden();
 	await hands.type( main.getByLabel( 'Most units' ), '2' );

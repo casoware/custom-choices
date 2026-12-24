@@ -1,0 +1,98 @@
+# First configuration
+
+From an empty list to a product that a shopper configures and buys. The example is a patch cable that comes in two lengths, with a sleeve, a printed label and an adapter.
+
+## Before you start
+
+Whatever adds something to the price or the parcel is a product of its own. Create these under **Products** first, each with a price and a SKU that no other product has:
+
+| Product | SKU in the images | Price |
+|---|---|---|
+| Patch Cable, in the finishes black and blue | `CAB` | $40.00 and $45.00 |
+| Extra Length, virtual | `LEN-LONG` | $9.00 |
+| Protective Sleeve | `SLEEVE-BLK` | $3.00 |
+| Label Printing, virtual | `LABEL-SET` | $5.00 |
+| Right-Angle Adapter | `ADAPTER` | $18.00 |
+
+The last four are offered by the first one. A product has to allow that, otherwise publishing names it as a problem. Set the mode `component_only` for parts that nobody can buy alone, and `both` for the adapter: see [Component-only products](component-only.md).
+
+## 1. Create a definition
+
+Choices are kept in *definitions*. Go to **WooCommerce → Custom Choices** and choose **Fields**.
+
+![The empty list with the two templates Fields and Accessories](images/first-library.png)
+
+Enter a title. Only staff sees it. Every change is saved as a draft a moment later, and shoppers see nothing of it until you publish.
+
+## 2. Say where it applies
+
+Under **For these products** press **Product** and pick the cable. A category, a tag or all products of a type work the same way: see [Which products get which choices](targets.md).
+
+![The part Where it applies, with the patch cable as the product](images/first-targets.png)
+
+## 3. Add the choices
+
+Press **Add** beside **Choices**, choose a type and enter the label that shoppers read.
+
+1. **Dropdown**, label *Length*, **Required**. The option *Standard* has the effect **Included in base**: it costs nothing and needs no product. The option *Long* has the effect **Adds products**. Press **Use existing product** and pick *Extra Length*.
+2. **Yes or no**, label *Sleeve*, with the product *Protective Sleeve*.
+3. **Text**, label *Label text*, with the product *Label Printing*. Set **Counted** to **once per purchase**, so that ten cables pay for one setup, and **Most characters** to 12.
+
+![The dropdown Length with its two options](images/first-options.png)
+
+## 4. Offer an accessory
+
+Add a choice of the type **Products**, label *Add an adapter*, and pick the adapter. Here it costs 90% of its price, and whoever takes it gets 5% off the cable.
+
+![The settings of the accessory: products, units, price and discount](images/first-products.png)
+
+The price stays connected to the catalog. When the adapter goes on sale, so does the offer.
+
+## 5. Add a rule
+
+A rule changes the form after an answer. Press **Add a rule**, then choose when it applies and what happens.
+
+![A rule that hides the sleeve when the length is Standard](images/first-rule.png)
+
+## 6. Try it
+
+The preview beside the settings is a working form of the draft. Choose a variation, a quantity and the kind of customer, and answer like a shopper. Below the total you find what only staff sees: which rules apply, how each price came about, the SKUs, and where stock is counted.
+
+![The preview with answers and a total of $71.20](images/first-preview.png)
+
+## 7. Publish
+
+**Publish…** checks the definition and its products, and shows what would change in the shop. A problem has a link to its place.
+
+![The dialog with the products that get the choices and their prices](images/first-publish.png)
+
+Press **Publish**. The form is on the product page now, and every part becomes a row of its own in the cart and the order.
+
+![The product page with the choices, the prices and the total](images/first-product.png)
+
+## Later
+
+| You want to | Do this |
+|---|---|
+| Change something | Edit the definition and publish again. Until then the shop keeps the last published revision. |
+| See what changed | **⋯ → Revisions** compares two revisions, or one with the draft |
+| Go back | **Publish this revision again** in the same dialog. The draft stays as it is. |
+| Take the choices off the shop for a while | **Pause** |
+| Get rid of a definition | **Pause**, then **Trash**. **Restore** brings it back. |
+| Use a choice again in another definition | Select it, press ++ctrl+c++, open the other definition and press ++ctrl+v++ |
+| Keep a copy outside the shop | **Export** gives a JSON file |
+
+When somebody else changed the same definition in the meantime, the editor says so before it saves anything. You then load the other version or save yours as a copy.
+
+## Keys
+
+| Key | In the editor |
+|---|---|
+| ++ctrl+z++, ++ctrl+shift+z++ | Undo, redo |
+| ++ctrl+s++ | Save now |
+| ++alt+arrow-up++, ++alt+arrow-down++ | Move the selected choice or rule |
+| ++ctrl+c++, ++ctrl+v++ | Copy and paste a choice |
+| ++ctrl+d++ | Duplicate it |
+| ++delete++ | Delete it |
+
+On a Mac, use ++cmd++ in place of ++ctrl++ and ++option++ in place of ++alt++.

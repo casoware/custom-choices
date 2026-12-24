@@ -2,7 +2,7 @@
 
 ## Status
 
-The plugin is in development. There is no screen to set up choices yet, so that needs code.
+The plugin is in development. The editor for definitions covers fields, products to add and rules. A definition with kits, guided steps or questions inside a choice opens in it, and those parts stay unchanged. Which products are sold only as part of another is still set [in code](component-only.md).
 
 ## Compatibility
 

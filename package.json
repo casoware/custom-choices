@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "wp-scripts build --webpack-src-dir=assets/src",
-    "lint:js": "wp-scripts lint-js assets/src tests/js tests/e2e webpack.config.js vitest.config.ts playwright.config.ts",
+    "lint:js": "wp-scripts lint-js assets/src tests/js tests/e2e docs/screenshots webpack.config.js vitest.config.ts playwright.config.ts",
     "lint:style": "wp-scripts lint-style \"assets/src/**/*.{css,scss}\" --allow-empty-input",
     "typecheck": "tsc --noEmit && tsc --noEmit --project tests/e2e",
     "test": "vitest run",
