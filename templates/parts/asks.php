@@ -13,20 +13,26 @@ if ( array() === $view['asks'] ) {
 	return;
 }
 
-$cwchoice_chosen = $view['asks'][0]['chosen'];
+$cwchoice_products = array();
 
-?>
-<fieldset class="cwchoice-asks" data-cwchoice-for="<?php echo esc_attr( $view['key'] ); ?>"<?php echo $cwchoice_chosen ? '' : ' hidden disabled'; ?>>
-	<legend class="screen-reader-text"><?php echo esc_html( $view['asks'][0]['product'] ); ?></legend>
-	<?php foreach ( $view['asks'] as $cwchoice_ask ) : ?>
-		<p class="cwchoice-ask">
-			<label for="<?php echo esc_attr( $cwchoice_ask['id'] ); ?>"><?php echo esc_html( $cwchoice_ask['label'] ); ?></label>
-			<select id="<?php echo esc_attr( $cwchoice_ask['id'] ); ?>" name="<?php echo esc_attr( $cwchoice_ask['name'] ); ?>" aria-required="true">
-				<option value=""><?php esc_html_e( 'Please choose', 'casoware-custom-choices' ); ?></option>
-				<?php foreach ( $cwchoice_ask['values'] as $cwchoice_value ) : ?>
-					<option value="<?php echo esc_attr( $cwchoice_value['value'] ); ?>"<?php selected( $cwchoice_value['value'], $cwchoice_ask['value'] ); ?>><?php echo esc_html( $cwchoice_value['label'] ); ?></option>
-				<?php endforeach; ?>
-			</select>
-		</p>
-	<?php endforeach; ?>
-</fieldset>
+foreach ( $view['asks'] as $cwchoice_ask ) {
+	$cwchoice_products[ $cwchoice_ask['product'] ][] = $cwchoice_ask;
+}
+
+foreach ( $cwchoice_products as $cwchoice_product => $cwchoice_asks ) :
+	?>
+	<fieldset class="cwchoice-asks" data-cwchoice-for="<?php echo esc_attr( $view['key'] ); ?>"<?php echo $cwchoice_asks[0]['chosen'] ? '' : ' hidden disabled'; ?>>
+		<legend class="<?php echo count( $cwchoice_products ) > 1 ? 'cwchoice-asks__product' : 'screen-reader-text'; ?>"><?php echo esc_html( (string) $cwchoice_product ); ?></legend>
+		<?php foreach ( $cwchoice_asks as $cwchoice_ask ) : ?>
+			<p class="cwchoice-ask">
+				<label for="<?php echo esc_attr( $cwchoice_ask['id'] ); ?>"><?php echo esc_html( $cwchoice_ask['label'] ); ?></label>
+				<select id="<?php echo esc_attr( $cwchoice_ask['id'] ); ?>" name="<?php echo esc_attr( $cwchoice_ask['name'] ); ?>" aria-required="true">
+					<option value=""><?php esc_html_e( 'Please choose', 'casoware-custom-choices' ); ?></option>
+					<?php foreach ( $cwchoice_ask['values'] as $cwchoice_value ) : ?>
+						<option value="<?php echo esc_attr( $cwchoice_value['value'] ); ?>"<?php selected( $cwchoice_value['value'], $cwchoice_ask['value'] ); ?>><?php echo esc_html( $cwchoice_value['label'] ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</p>
+		<?php endforeach; ?>
+	</fieldset>
+<?php endforeach; ?>

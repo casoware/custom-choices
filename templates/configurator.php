@@ -8,7 +8,7 @@
  * @var array{
  *     id: string, product: int, config: array<string, mixed>, hidden: array<string, string>,
  *     message: array{id: string, errors: list<array{message: string, target: string}>, notice: string},
- *     fields: list<array<string, mixed>>,
+ *     fields: list<array<string, mixed>>, removed: list<array{path: string, text: string}>,
  *     summary: array{lines: list<array<string, mixed>>, total: string, suffix: string}|null
  * } $view
  */
@@ -34,6 +34,7 @@ defined( 'ABSPATH' ) || exit;
 		}
 		?>
 	</div>
+	<?php Template::render( 'parts/removed', array( 'removed' => $view['removed'] ) ); ?>
 	<?php Template::render( 'parts/summary', array( 'summary' => $view['summary'] ) ); ?>
 	<div class="cwchoice-status" data-cwchoice-status></div>
 	<p class="screen-reader-text cwchoice-live" role="status" data-cwchoice-live></p>

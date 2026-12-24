@@ -130,5 +130,194 @@
 				}
 			]
 		}
+	},
+	{
+		"title": "numbers with a decimal point",
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[numbers][a]", "1,234,567.50" ],
+			[ "cwchoice[numbers][b]", " 1234.5 " ],
+			[ "cwchoice[numbers][c]", "\u22121,000" ],
+			[ "cwchoice[numbers][d]", "-0.5" ],
+			[ "cwchoice[numbers][e]", "0" ],
+			[ "cwchoice[numbers][f]", "" ],
+			[ "cwchoice[numbers][g]", "  " ],
+			[ "cwchoice[numbers][h]", "\u00a07\u202f" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"a": "1234567.50",
+				"b": "1234.5",
+				"c": "-1000",
+				"d": "-0.5",
+				"e": "0",
+				"h": "7"
+			},
+			"choices": []
+		}
+	},
+	{
+		"title": "what is no number with a decimal point goes to the server as it came",
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[numbers][a]", "1,5" ],
+			[ "cwchoice[numbers][b]", "12,34" ],
+			[ "cwchoice[numbers][c]", "1,2345" ],
+			[ "cwchoice[numbers][d]", "0,125" ],
+			[ "cwchoice[numbers][e]", "1,234,56" ],
+			[ "cwchoice[numbers][f]", "1.234,5" ],
+			[ "cwchoice[numbers][g]", "1 234" ],
+			[ "cwchoice[numbers][h]", "ten" ],
+			[ "cwchoice[numbers][i]", "1e3" ],
+			[ "cwchoice[numbers][j]", "+5" ],
+			[ "cwchoice[numbers][k]", ".5" ],
+			[ "cwchoice[numbers][l]", "5." ],
+			[ "cwchoice[numbers][m]", "\u0661" ],
+			[ "cwchoice[numbers][n]", " 1,5 " ],
+			[ "cwchoice[numbers][o]", "--5" ],
+			[ "cwchoice[numbers][p]", "1,,234" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"a": "1,5",
+				"b": "12,34",
+				"c": "1,2345",
+				"d": "0,125",
+				"e": "1,234,56",
+				"f": "1.234,5",
+				"g": "1 234",
+				"h": "ten",
+				"i": "1e3",
+				"j": "+5",
+				"k": ".5",
+				"l": "5.",
+				"m": "\u0661",
+				"n": " 1,5 ",
+				"o": "--5",
+				"p": "1,,234"
+			},
+			"choices": []
+		}
+	},
+	{
+		"title": "numbers with a decimal comma",
+		"format": { "decimal": ",", "group": "." },
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[numbers][a]", "1.234.567,50" ],
+			[ "cwchoice[numbers][b]", "2,5" ],
+			[ "cwchoice[numbers][c]", "1.500" ],
+			[ "cwchoice[numbers][d]", "1234,5" ],
+			[ "cwchoice[numbers][e]", "\u22120,5" ],
+			[ "cwchoice[numbers][f]", "1,234.5" ],
+			[ "cwchoice[numbers][g]", "2,5,5" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"a": "1234567.50",
+				"b": "2.5",
+				"c": "1500",
+				"d": "1234.5",
+				"e": "-0.5",
+				"f": "1,234.5",
+				"g": "2,5,5"
+			},
+			"choices": []
+		}
+	},
+	{
+		"title": "numbers with a space between thousands, in any of its forms",
+		"format": { "decimal": ",", "group": " " },
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[numbers][a]", "1 234 567,5" ],
+			[ "cwchoice[numbers][b]", "1\u00a0234" ],
+			[ "cwchoice[numbers][c]", "1\u202f234,25" ],
+			[ "cwchoice[numbers][d]", "12 34" ],
+			[ "cwchoice[numbers][e]", "1.234" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"a": "1234567.5",
+				"b": "1234",
+				"c": "1234.25",
+				"d": "12 34",
+				"e": "1.234"
+			},
+			"choices": []
+		}
+	},
+	{
+		"title": "numbers without a separator between thousands",
+		"format": { "decimal": ",", "group": "" },
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[numbers][a]", "1234,5" ],
+			[ "cwchoice[numbers][b]", "1 234" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"a": "1234.5",
+				"b": "1 234"
+			},
+			"choices": []
+		}
+	},
+	{
+		"title": "a number, a list and the attributes of several answers about a chosen product",
+		"format": { "decimal": ",", "group": "." },
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[answers][colors][]", "red" ],
+			[ "cwchoice[answers][size]", "1,5" ],
+			[ "cwchoice[bindingAttributes][red][pa_color]", "r" ],
+			[ "cwchoice[bindingAttributes][blue][pa_color]", "b" ],
+			[ "cwchoice[choices][offer][product]", "300" ],
+			[ "cwchoice[choices][offer][numbers][width]", "1.000,5" ],
+			[ "cwchoice[choices][offer][answers][marks][]", "a" ],
+			[ "cwchoice[choices][offer][answers][marks][]", "b" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": {
+				"colors": [
+					"red"
+				],
+				"size": "1,5"
+			},
+			"bindingAttributes": {
+				"red": {
+					"pa_color": "r"
+				},
+				"blue": {
+					"pa_color": "b"
+				}
+			},
+			"choices": [
+				{
+					"path": "offer",
+					"productId": 300,
+					"units": 1,
+					"answers": {
+						"marks": [
+							"a",
+							"b"
+						],
+						"width": "1000.5"
+					}
+				}
+			]
+		}
 	}
 ]

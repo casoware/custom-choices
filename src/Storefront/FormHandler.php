@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
+use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 
 /**
  * The form without JavaScript, in two steps: the first POST keeps the input and shows its price, the second one
@@ -53,7 +54,7 @@ final readonly class FormHandler {
 	 * @param array<mixed> $fields Without slashes.
 	 */
 	public function read( array $fields ): Submission {
-		$submission = Submission::from_fields( $fields );
+		$submission = Submission::from_fields( $fields, NumberFormat::of_shop() );
 		$variation  = null === $submission->variation_id() && array() !== $submission->attributes() ? $this->quotes->variation( $submission->host_id(), $submission->attributes() ) : null;
 
 		return null === $variation ? $submission : $submission->with_variation( $variation );

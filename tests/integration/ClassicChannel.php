@@ -22,9 +22,6 @@ final class ClassicChannel implements Channel {
 	/** @var array<string, Form> The page with the price, by name. */
 	private array $pages = array();
 
-	/** @var array<string, array<string, string>> Toggles that the selection answers, by name. */
-	private array $toggles = array();
-
 	/**
 	 * @param Closure $capture      Of the test case.
 	 * @param Closure $next_request Of the test case.
@@ -38,14 +35,11 @@ final class ClassicChannel implements Channel {
 		$given  = json_decode( $selection );
 		$fields = array_diff_key( $this->show( $given->hostId )->fields(), array( 'cwchoice' => true ) );
 
-		$sent = Form::fields_of( $given ) + $fields;
-
-		$this->toggles[ $name ] = $sent['cwchoice']['toggles'] ?? array();
-		$this->pages[ $name ]   = $this->submit( $sent );
+		$this->pages[ $name ] = $this->submit( Form::fields_of( $given ) + $fields );
 	}
 
 	public function commit( string $name ): Answer {
-		return $this->confirm( $this->pages[ $name ], $this->toggles[ $name ] );
+		return $this->confirm( $this->pages[ $name ] );
 	}
 
 	public function edit( string $group_id, stdClass $answers ): Answer {
@@ -122,20 +116,9 @@ final class ClassicChannel implements Channel {
 		return $this->show( (int) ( $fields['cwchoice']['hostId'] ?? 0 ), $query );
 	}
 
-	/**
-	 * Press the button on the page with the price.
-	 *
-	 * @param array<string, string>|null $toggles The form says "off" about a toggle that nobody has touched. A selection
-	 *                                            of a vector leaves it out, so the submission does too. Null for a form
-	 *                                            that was sent as a whole from the start.
-	 */
-	private function confirm( Form $page, ?array $toggles = null ): Answer {
+	/** Press the button on the page with the price. */
+	private function confirm( Form $page ): Answer {
 		$fields = $page->fields();
-
-		if ( null !== $toggles && isset( $fields['cwchoice']['toggles'] ) ) {
-			$untouched                     = array_filter( $fields['cwchoice']['toggles'], static fn( string $value ): bool => '0' === $value );
-			$fields['cwchoice']['toggles'] = array_diff_key( $fields['cwchoice']['toggles'], array_diff_key( $untouched, $toggles ) );
-		}
 
 		if ( ! isset( $fields['cwchoice_quote'] ) ) {
 			return new Answer( $page->errors(), null );

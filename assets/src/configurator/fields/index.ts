@@ -1,3 +1,5 @@
+import { PLAIN, readNumber, type NumberFormat } from './numbers';
+
 /** What a shopper chose, as the server reads it. */
 export interface Selection {
 	hostId?: unknown;
@@ -18,9 +20,11 @@ type Tree = { [ key: string ]: Value };
  * describes the fields.
  *
  * @param entries Names and values in document order, as in FormData.
+ * @param format  In which the shop writes numbers.
  */
 export function toSelection(
-	entries: Iterable< [ string, unknown ] >
+	entries: Iterable< [ string, unknown ] >,
+	format: NumberFormat = PLAIN
 ): Selection {
 	const fields: Tree = Object.create( null );
 
@@ -30,13 +34,12 @@ export function toSelection(
 		}
 	}
 
-	const { toggles, answers, bindingAttributes, choices, ...given } = map(
-		fields.cwchoice
-	);
+	const { toggles, numbers, answers, bindingAttributes, choices, ...given } =
+		map( fields.cwchoice );
 	const selection: Selection = {
 		...given,
 		quantity: integer( fields.quantity || '1' ),
-		answers: toAnswers( answers, toggles ),
+		answers: toAnswers( { answers, toggles, numbers }, format ),
 		choices: [],
 	};
 	const host: Record< string, unknown > = {};
@@ -71,14 +74,18 @@ export function toSelection(
 		if ( typeof choice !== 'object' || Array.isArray( choice ) ) {
 			selection.choices.push( choice );
 		} else if ( choice.product ) {
-			selection.choices.push( toChoice( path, choice ) );
+			selection.choices.push( toChoice( path, choice, format ) );
 		}
 	}
 
 	return selection;
 }
 
-function toChoice( path: string, given: Tree ): Record< string, unknown > {
+function toChoice(
+	path: string,
+	given: Tree,
+	format: NumberFormat
+): Record< string, unknown > {
 	const {
 		product,
 		units,
@@ -86,12 +93,16 @@ function toChoice( path: string, given: Tree ): Record< string, unknown > {
 		independent,
 		answers: answered,
 		toggles,
+		numbers,
 		...rest
 	} = given;
 	const key = typeof product === 'string' ? product : 'none';
 	const [ productId, variationId ] = key.split( /:(.*)/s );
 	const chosen = filled( map( attributes )[ key ] ?? {} );
-	const answers = toAnswers( answered, toggles );
+	const answers = toAnswers(
+		{ answers: answered, toggles, numbers },
+		format
+	);
 
 	return {
 		path,
@@ -110,8 +121,8 @@ function toChoice( path: string, given: Tree ): Record< string, unknown > {
 }
 
 function toAnswers(
-	answers: Value,
-	toggles: Value
+	{ answers, toggles, numbers }: Tree,
+	format: NumberFormat
 ): Record< string, unknown > {
 	const result: Record< string, unknown > = {};
 
@@ -123,6 +134,15 @@ function toAnswers(
 
 	for ( const [ node, value ] of Object.entries( map( toggles ) ) ) {
 		result[ node ] ??= boolean( value );
+	}
+
+	for ( const [ node, value ] of Object.entries( map( numbers ) ) ) {
+		const number =
+			typeof value === 'string' ? readNumber( value, format ) : value;
+
+		if ( number !== '' ) {
+			result[ node ] ??= number;
+		}
 	}
 
 	return result;

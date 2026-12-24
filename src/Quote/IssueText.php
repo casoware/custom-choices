@@ -42,7 +42,7 @@ final class IssueText {
 			IssueCode::SelectionCount       => __( 'Please check the number of your choices.', 'casoware-custom-choices' ),
 			IssueCode::TooShort             => __( 'The text is too short.', 'casoware-custom-choices' ),
 			IssueCode::TooLong              => __( 'The text is too long.', 'casoware-custom-choices' ),
-			IssueCode::InvalidFormat        => __( 'The text has a character or a form that is not allowed.', 'casoware-custom-choices' ),
+			IssueCode::InvalidFormat        => __( 'The entry has a character or a form that is not allowed.', 'casoware-custom-choices' ),
 			IssueCode::OutOfRange           => __( 'The number is outside the allowed range.', 'casoware-custom-choices' ),
 			IssueCode::InvalidStep          => __( 'The number is not one of the allowed steps.', 'casoware-custom-choices' ),
 			IssueCode::MissingAttribute     => __( 'Please choose all options of the product.', 'casoware-custom-choices' ),

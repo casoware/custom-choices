@@ -1,7 +1,11 @@
+import { openAsks } from './fields/asks';
 import type { Issue, Quote, Texts } from './server';
 
 /** Announcements closer together than this are joined, so that a screen reader is not interrupted all the time. */
 const QUIET_MS = 1000;
+
+/** The form can have answers that it has to leave out, although no control looks different. */
+const LEAVE_OUT = new Set( [ 'inactive_answer', 'incompatible_choice' ] );
 
 /** What the script writes into the markup of one configurator. */
 export class View {
@@ -10,8 +14,14 @@ export class View {
 	private readonly status: HTMLElement;
 	private readonly live: HTMLElement;
 	private readonly fields: HTMLElement;
+	private readonly removed: HTMLElement;
+	private hasNewRemoved = false;
+
+	/** Path of the control by path of a product that one of its answers adds. */
+	private owners = new Map< string, string >();
 	private timer = 0;
 	private announced = '';
+	private owed: string[] = [];
 	private signature = '';
 
 	/**
@@ -27,6 +37,7 @@ export class View {
 		this.status = this.part( 'status' );
 		this.live = this.part( 'live' );
 		this.fields = this.part( 'fields' );
+		this.removed = this.part( 'removed' );
 	}
 
 	/**
@@ -35,6 +46,8 @@ export class View {
 	 * @param quote New answer.
 	 */
 	isOutdated( quote: Quote ): boolean {
+		this.owners = ownersOf( quote );
+
 		// Asked for this state already. A control without a template stays missing, however often one asks.
 		if ( ! quote.controls || signatureOf( quote ) === this.signature ) {
 			return false;
@@ -45,6 +58,7 @@ export class View {
 
 		return (
 			quote.revision !== this.revision()?.value ||
+			quote.issues.some( ( { error } ) => LEAVE_OUT.has( error ) ) ||
 			shown.length !== states.size ||
 			shown.some(
 				( control ) =>
@@ -72,6 +86,10 @@ export class View {
 			return;
 		}
 
+		const removed = page.querySelector< HTMLElement >( REMOVED );
+		const emptied = new Set(
+			removed?.dataset.cwchoiceRemoved?.split( ' ' ).filter( Boolean )
+		);
 		const current = new Map(
 			this.controls( this.fields ).map( ( control ) => [
 				pathOf( control ),
@@ -81,7 +99,9 @@ export class View {
 		const wanted = this.controls( fields ).map( ( control ) => {
 			const old = current.get( pathOf( control ) );
 
-			return old?.dataset.cwchoiceState === control.dataset.cwchoiceState
+			return old?.dataset.cwchoiceState ===
+				control.dataset.cwchoiceState &&
+				! emptied.has( pathOf( control ) )
 				? old
 				: document.adoptNode( control );
 		} );
@@ -89,7 +109,12 @@ export class View {
 		// A control that is moved loses the focus as well.
 		const active = this.root.ownerDocument.activeElement;
 		const id = active && this.fields.contains( active ) ? active.id : '';
+		const cursor = isText( active ) ? active.selectionStart : null;
 		this.fields.replaceChildren( ...( wanted as Node[] ) );
+
+		if ( removed?.childElementCount ) {
+			this.addRemoved( removed );
+		}
 
 		const old = this.revision();
 		const revision = page.querySelector< HTMLInputElement >( REVISION );
@@ -101,31 +126,44 @@ export class View {
 		}
 
 		if ( id !== '' ) {
-			document.getElementById( id )?.focus( { preventScroll: true } );
+			const next = document.getElementById( id );
+			next?.focus( { preventScroll: true } );
+
+			if ( isText( next ) ) {
+				next.setSelectionRange( cursor, cursor );
+			}
 		}
+	}
+
+	private addRemoved( removed: HTMLElement ): void {
+		if ( ! this.hasNewRemoved ) {
+			this.removed.replaceChildren();
+		}
+
+		this.removed.append( ...removed.children );
+		this.hasNewRemoved = true;
+	}
+
+	/**
+	 * Once the choices have their price: what the form had to leave out stays on the page until the next change.
+	 *
+	 * @return The same as text, empty when nothing was left out since the last time.
+	 */
+	settleRemoved(): string {
+		if ( ! this.hasNewRemoved ) {
+			this.removed.replaceChildren();
+			return '';
+		}
+
+		this.hasNewRemoved = false;
+		return [ ...this.removed.querySelectorAll( 'p, li' ) ]
+			.map( ( { textContent } ) => textContent.trim() )
+			.join( ' ' );
 	}
 
 	/** Open the attributes of the products that are chosen now, and close the others. */
 	openAsks(): void {
-		for ( const group of this.fields.querySelectorAll< HTMLFieldSetElement >(
-			'[data-cwchoice-for]'
-		) ) {
-			const key = group.dataset.cwchoiceFor;
-			const scope =
-				group.closest( '.cwchoice-product' ) ??
-				group.closest( '[data-cwchoice-control]' );
-			const input = scope?.querySelector<
-				HTMLInputElement | HTMLSelectElement
-			>( '[data-cwchoice-input]' );
-			const isChosen =
-				input instanceof HTMLInputElement && input.type !== 'text'
-					? input.checked
-					: !! input?.value.trim() &&
-						( key === '*' || input.value === key );
-
-			group.hidden = ! isChosen;
-			group.disabled = ! isChosen;
-		}
+		openAsks( this.fields );
 	}
 
 	/**
@@ -197,18 +235,20 @@ export class View {
 			const place = control?.querySelector< HTMLElement >(
 				':scope > [data-cwchoice-error]'
 			);
-			const input = control?.querySelector( '[data-cwchoice-input]' );
+			const inputs = control ? inputsOf( control ) : [];
 
 			if ( place && place.hidden ) {
 				place.textContent = issue.message;
 				place.hidden = false;
-				input?.setAttribute( 'aria-invalid', 'true' );
+				inputs.forEach( ( input ) =>
+					input.setAttribute( 'aria-invalid', 'true' )
+				);
 			}
 
 			if ( ! seen.has( issue.message ) ) {
 				seen.add( issue.message );
 				const item = element( 'li' );
-				const target = control?.id || input?.id;
+				const target = control?.id || inputs[ 0 ]?.id;
 
 				if ( target ) {
 					const link = element( 'a', '', issue.message );
@@ -252,27 +292,31 @@ export class View {
 	/**
 	 * For screen readers, once the last change has settled.
 	 *
-	 * @param text What to say. The same text is not repeated.
+	 * @param text  What to say. The same text is not repeated.
+	 * @param first What to say before it. It is said even if the shopper goes on at once and the text is out of date.
 	 */
-	announce( text: string ): void {
+	announce( text: string, first = '' ): void {
+		this.owed.push( first );
 		window.clearTimeout( this.timer );
 		this.timer = window.setTimeout( () => {
-			if ( text !== this.announced ) {
-				this.announced = text;
-				this.live.textContent = text;
+			const all = [ ...this.owed, text ].filter( Boolean ).join( ' ' );
+			this.owed = [];
+
+			if ( all !== this.announced ) {
+				this.announced = all;
+				this.live.textContent = all;
 			}
 		}, QUIET_MS );
 	}
 
 	/**
+	 * The price as a sentence.
+	 *
 	 * @param quote Current offer.
 	 */
-	announceTotal( quote: Quote ): void {
+	totalOf( quote: Quote ): string {
 		const total = quote.summary?.total;
-
-		if ( total ) {
-			this.announce( this.texts.total.replace( '%s', () => total ) );
-		}
+		return total ? this.texts.total.replace( '%s', () => total ) : '';
 	}
 
 	/**
@@ -296,14 +340,11 @@ export class View {
 	 * @param path Of the issue.
 	 */
 	private controlOf( path: string ): HTMLElement | null {
-		const place = CSS.escape( path );
-		const attribute = this.fields.querySelector(
-			`[name^="cwchoice[bindingAttributes][${ place }]"]`
-		);
-		const control =
+		const at = ( place: string ) =>
 			this.fields.querySelector< HTMLElement >(
-				`[data-cwchoice-control="${ place }"]`
-			) ?? attribute?.closest< HTMLElement >( '[data-cwchoice-control]' );
+				`[data-cwchoice-control="${ CSS.escape( place ) }"]`
+			);
+		const control = at( path ) ?? at( this.owners.get( path ) ?? '' );
 
 		return (
 			control ??
@@ -329,6 +370,46 @@ export class View {
 }
 
 const REVISION = 'input[name="cwchoice[definitionRevision]"]';
+const REMOVED = '[data-cwchoice-removed]';
+
+const isText = (
+	field: Element | null
+): field is HTMLInputElement | HTMLTextAreaElement =>
+	field instanceof HTMLTextAreaElement ||
+	( field instanceof HTMLInputElement && field.type === 'text' );
+
+/**
+ * What to mark when the answer is wrong. Radio buttons cannot be wrong, only their group can.
+ *
+ * @param control
+ */
+function inputsOf( control: HTMLElement ): Element[] {
+	return control.getAttribute( 'role' ) === 'radiogroup'
+		? [ control ]
+		: [ ...control.querySelectorAll( '[data-cwchoice-input]' ) ].filter(
+				( input ) =>
+					input.closest( '[data-cwchoice-control]' ) === control
+			);
+}
+
+/**
+ * @param quote          Answer of the server.
+ * @param quote.controls
+ */
+function ownersOf( { controls = [] }: Quote ): Map< string, string > {
+	return new Map(
+		controls.flatMap( ( { path, products = [], options = [] } ) => {
+			const scope = path.slice( 0, path.lastIndexOf( '/' ) + 1 );
+
+			return [
+				...products,
+				...options.flatMap( ( option ) => option.products ),
+			].flatMap( ( { role } ) =>
+				role ? [ [ scope + role, path ] as const ] : []
+			);
+		} )
+	);
+}
 
 function pathOf( control: HTMLElement ): string {
 	return control.dataset.cwchoiceControl ?? '';

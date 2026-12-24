@@ -4,24 +4,26 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Storefront;
 
+use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 use stdClass;
 
 /**
  * The fields of the form as a selection. It decides nothing: whatever it does not know goes into the selection as it
- * came, for the evaluation to refuse. fields.ts does the same in the browser.
+ * came, for the evaluation to refuse. assets/src/configurator/fields does the same in the browser.
  *
  * | Field                                               | Part of the selection                            |
  * |-----------------------------------------------------|--------------------------------------------------|
  * | `quantity`, `variation_id`, `attribute_*`            | of WooCommerce: host quantity, variation, attributes |
  * | `cwchoice[hostId]`, `cwchoice[definitionRevision]`   | the same                                         |
- * | `cwchoice[answers][node]`                            | an answer                                        |
+ * | `cwchoice[answers][node]`, `[answers][node][]`       | an answer; several of them                       |
+ * | `cwchoice[numbers][node]`                            | a number as the shop writes them                 |
  * | `cwchoice[toggles][node]`                            | an answer that is 1 for true or 0 for false      |
  * | `cwchoice[bindingAttributes][path][axis]`            | the same                                         |
  * | `cwchoice[choices][path][product]`                   | a chosen product: `product` or `product:variation` |
  * | `cwchoice[choices][path][units]`                     | its units                                        |
  * | `cwchoice[choices][path][attributes][product][axis]` | its attributes                                   |
  * | `cwchoice[choices][path][independent]`               | 1 for true or 0 for false                        |
- * | `cwchoice[choices][path][answers]`, `[toggles]`      | answers about it                                 |
+ * | `cwchoice[choices][path][answers]` and so on         | answers about it                                 |
  */
 final readonly class Submission {
 	private function __construct( private stdClass $selection ) {}
@@ -29,9 +31,9 @@ final readonly class Submission {
 	/**
 	 * @param array<mixed> $fields Of the request, without slashes.
 	 */
-	public static function from_fields( array $fields ): self {
+	public static function from_fields( array $fields, NumberFormat $format = new NumberFormat() ): self {
 		$given     = is_array( $fields['cwchoice'] ?? null ) ? $fields['cwchoice'] : array();
-		$selection = array_diff_key( $given, array_flip( array( 'toggles', 'answers', 'bindingAttributes', 'choices' ) ) );
+		$selection = array_diff_key( $given, array_flip( array( 'toggles', 'numbers', 'answers', 'bindingAttributes', 'choices' ) ) );
 		$host      = array();
 
 		foreach ( $fields as $name => $value ) {
@@ -53,7 +55,7 @@ final readonly class Submission {
 		}
 
 		$selection['quantity'] = self::integer( in_array( $fields['quantity'] ?? '', array( '' ), true ) ? '1' : $fields['quantity'] );
-		$selection['answers']  = self::answers( $given );
+		$selection['answers']  = self::answers( $given, $format );
 		$attributes            = array_filter( array_map( self::filled( ... ), self::map( $given['bindingAttributes'] ?? array() ) ), static fn( mixed $values ): bool => array() !== $values );
 
 		if ( array() !== $attributes ) {
@@ -66,7 +68,7 @@ final readonly class Submission {
 			if ( ! is_array( $choice ) ) {
 				$selection['choices'][] = $choice;
 			} elseif ( '' !== ( $choice['product'] ?? '' ) ) {
-				$selection['choices'][] = (object) self::choice( (string) $path, $choice );
+				$selection['choices'][] = (object) self::choice( (string) $path, $choice, $format );
 			}
 		}
 
@@ -82,8 +84,28 @@ final readonly class Submission {
 		return new self( $selection instanceof stdClass ? $selection : new stdClass() );
 	}
 
+	/** Without a host, so that nobody takes it for a choice. */
 	public static function none(): self {
 		return new self( new stdClass() );
+	}
+
+	/**
+	 * What the merchant preselected for a product, or none().
+	 *
+	 * @param list<array<string, mixed>> $controls Of the form.
+	 */
+	public static function of_defaults( int $product_id, string $revisions, array $controls ): self {
+		$answers = array_filter( array_column( $controls, 'default', 'path' ), static fn( mixed $default ): bool => ! in_array( $default, array( null, '', array() ), true ) );
+
+		return array() === $answers ? self::none() : new self(
+			(object) array(
+				'hostId'             => $product_id,
+				'quantity'           => 1,
+				'definitionRevision' => $revisions,
+				'answers'            => (object) $answers,
+				'choices'            => array(),
+			)
+		);
 	}
 
 	public function json(): string {
@@ -103,6 +125,68 @@ final readonly class Submission {
 		$selection->variationId = $variation_id;
 
 		return new self( $selection );
+	}
+
+	/**
+	 * @param string|null $option The only one to take out of several; null for the whole answer.
+	 */
+	public function without_answer( string $path, ?string $option = null ): self {
+		$copy    = self::from_json( $this->json() );
+		$slash   = strrpos( $path, '/' );
+		$answers = false === $slash ? $copy->selection->answers ?? null : $copy->choice_at( substr( $path, 0, $slash ) )->answers ?? null;
+		$node    = false === $slash ? $path : substr( $path, $slash + 1 );
+
+		if ( $answers instanceof stdClass && isset( $answers->{$node} ) ) {
+			$left = null === $option ? array() : array_values( array_diff( array_filter( (array) $answers->{$node}, is_string( ... ) ), array( $option ) ) );
+
+			if ( array() === $left ) {
+				unset( $answers->{$node} );
+			} else {
+				$answers->{$node} = $left;
+			}
+		}
+
+		return $copy;
+	}
+
+	/**
+	 * @param string $path Of a chosen product, or of a slot for all products in it.
+	 */
+	public function without_choices( string $path ): self {
+		$copy = self::from_json( $this->json() );
+		$gone = array_keys( $copy->choices( $path ) );
+
+		$copy->selection->choices = array_values( array_filter( (array) ( $copy->selection->choices ?? array() ), static fn( mixed $choice ): bool => ! in_array( $choice->path ?? null, $gone, true ) ) );
+
+		return $copy;
+	}
+
+	/**
+	 * What was chosen for the products that answers add: only of these.
+	 *
+	 * @param list<string> $paths Of the products.
+	 */
+	public function with_attributes_of( array $paths ): self {
+		$copy  = self::from_json( $this->json() );
+		$given = (array) ( $copy->selection->bindingAttributes ?? array() );
+		$left  = array_intersect_key( $given, array_flip( $paths ) );
+
+		unset( $copy->selection->bindingAttributes );
+
+		if ( array() !== $left ) {
+			$copy->selection->bindingAttributes = (object) $left;
+		}
+
+		return $copy;
+	}
+
+	/**
+	 * @return array<string, list<string>> Axes by path of the product.
+	 */
+	public function attributes_of_answers(): array {
+		$given = array_filter( (array) ( $this->selection->bindingAttributes ?? array() ), static fn( mixed $values ): bool => $values instanceof stdClass );
+
+		return array_map( static fn( stdClass $values ): array => array_map( strval( ... ), array_keys( get_object_vars( $values ) ) ), $given );
 	}
 
 	/** As it was entered, also when it is no number. */
@@ -173,7 +257,7 @@ final readonly class Submission {
 	 * @param array<mixed> $given
 	 * @return array<string, mixed>
 	 */
-	private static function choice( string $path, array $given ): array {
+	private static function choice( string $path, array $given, NumberFormat $format ): array {
 		list( $product, $variation ) = array( ...explode( ':', is_string( $given['product'] ) ? $given['product'] : 'none', 2 ), null );
 
 		$key    = $given['product'];
@@ -188,7 +272,7 @@ final readonly class Submission {
 
 		$choice['units'] = self::integer( $given['units'] ?? '1' );
 		$attributes      = self::filled( is_string( $key ) && is_array( $given['attributes'] ?? null ) ? $given['attributes'][ $key ] ?? array() : array() );
-		$answers         = self::answers( $given );
+		$answers         = self::answers( $given, $format );
 
 		if ( array() !== $attributes ) {
 			$choice['attributes'] = self::object( $attributes );
@@ -202,14 +286,15 @@ final readonly class Submission {
 			$choice['answers'] = $answers;
 		}
 
-		return $choice + array_diff_key( $given, array_flip( array( 'product', 'units', 'attributes', 'independent', 'answers', 'toggles' ) ) );
+		return $choice + array_diff_key( $given, array_flip( array( 'product', 'units', 'attributes', 'independent', 'answers', 'toggles', 'numbers' ) ) );
 	}
 
 	/**
 	 * @param array<mixed> $given
 	 */
-	private static function answers( array $given ): object {
-		$answers = self::filled( self::map( $given['answers'] ?? array() ) ) + array_map( self::boolean( ... ), self::map( $given['toggles'] ?? array() ) );
+	private static function answers( array $given, NumberFormat $format ): object {
+		$numbers = array_map( static fn( mixed $value ): mixed => is_string( $value ) ? $format->read( $value ) : $value, self::map( $given['numbers'] ?? array() ) );
+		$answers = self::filled( self::map( $given['answers'] ?? array() ) ) + array_map( self::boolean( ... ), self::map( $given['toggles'] ?? array() ) ) + self::filled( $numbers );
 
 		return (object) array_map( static fn( mixed $answer ): mixed => is_array( $answer ) && array_is_list( $answer ) ? $answer : self::object( $answer ), $answers );
 	}

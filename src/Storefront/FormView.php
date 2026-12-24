@@ -7,7 +7,9 @@ namespace Casoware\CustomChoices\Storefront;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\PriceText;
-use WP_Term;
+use Casoware\CustomChoices\Storefront\Fields\AddedProducts;
+use Casoware\CustomChoices\Storefront\Fields\Limits;
+use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 
 /**
  * The controls of a product with the entered values, as plain data for the templates: names, labels, prices as text.
@@ -15,31 +17,47 @@ use WP_Term;
  * @phpstan-type Field array<string, mixed>
  */
 final readonly class FormView {
+	/** Template of each type that does not have one of its own name. */
+	private const TEMPLATES = array(
+		'email'       => 'text',
+		'url'         => 'text',
+		'amount'      => 'number',
+		'radio'       => 'options',
+		'checkboxes'  => 'options',
+		'multiselect' => 'options',
+		'swatch'      => 'options',
+		'images'      => 'options',
+	);
+
+	private int $decimals;
 	private PriceText $prices;
+	private NumberFormat $numbers;
+	private AddedProducts $added;
+	private Limits $limits;
 
 	/** @var array<string, string> Messages by path of the control that has the issue. */
 	private array $errors;
 
 	/**
-	 * @param bool $is_fresh   Whether the shopper chose nothing yet, so that the defaults of the merchant count.
-	 * @param bool $has_errors Whether to say at each control what is wrong with it.
+	 * @param Offer      $offer  What the form shows.
+	 * @param Offer|null $judged Whose issues to name at each control: the same offer, or the one that was submitted.
+	 *                           Null while the shopper is still choosing.
 	 */
 	public function __construct(
 		private int $product_id,
 		private Offer $offer,
 		private Submission $values,
-		private bool $is_fresh,
-		bool $has_errors,
+		private ?Offer $judged = null,
 	) {
-		$this->prices = new PriceText( $offer->plan->prices->decimals ?? wc_get_price_decimals() );
-		$errors       = array();
+		$this->decimals = $offer->plan->prices->decimals ?? wc_get_price_decimals();
+		$this->prices   = new PriceText( $this->decimals );
+		$this->numbers  = NumberFormat::of_shop();
+		$this->added    = new AddedProducts( $this->prices );
+		$this->limits   = new Limits( $this->numbers, $this->prices, $this->decimals );
+		$errors         = array();
 
-		foreach ( $has_errors ? ( new OfferView( $offer ) )->issues() : array() as $issue ) {
-			$control = $this->control_of( $issue['path'] );
-
-			if ( null !== $control ) {
-				$errors[ $control ] ??= $issue['message'];
-			}
+		foreach ( $this->issues() as $issue ) {
+			$errors[ $issue['control'] ] ??= $issue['message'];
 		}
 
 		$this->errors = $errors;
@@ -58,40 +76,55 @@ final readonly class FormView {
 	public function errors(): array {
 		$errors = array();
 
-		foreach ( ( new OfferView( $this->offer ) )->issues() as $issue ) {
-			$control = $this->control_of( $issue['path'] );
-
+		foreach ( $this->issues() as $issue ) {
 			$errors[ $issue['message'] ] ??= array(
 				'message' => $issue['message'],
-				'target'  => null === $control ? '' : self::id( $this->product_id, $control ),
+				'target'  => '' === $issue['control'] ? '' : self::id( $this->product_id, $issue['control'] ),
 			);
 		}
 
 		return array_values( $errors );
 	}
 
-	/** Whether the merchant preselected anything. */
-	public function has_defaults(): bool {
-		return array() !== array_filter( $this->offer->plan?->form() ?? array(), static fn( array $control ): bool => null !== ( $control['default'] ?? null ) );
+	/**
+	 * @return list<array{control: string, message: string}> The path of the control is empty when none has the issue,
+	 *                                                       or none that the shopper could change.
+	 */
+	private function issues(): array {
+		if ( null === $this->judged ) {
+			return array();
+		}
+
+		$open = array_column( array_filter( $this->offer->plan?->form() ?? array(), static fn( array $control ): bool => $control['visible'] && $control['enabled'] ), 'path' );
+
+		return array_map(
+			function ( array $issue ) use ( $open ): array {
+				$control = $this->control_of( $issue['path'] );
+
+				return array(
+					'control' => null !== $control && in_array( $control, $open, true ) ? $control : '',
+					'message' => $issue['message'],
+				);
+			},
+			( new OfferView( $this->judged ) )->issues()
+		);
 	}
 
 	/**
 	 * @return list<Field> The visible controls in display order. Questions about a chosen product are inside their slot.
 	 */
 	public function fields(): array {
-		return $this->fields_below( '' );
+		return $this->fields_in( '' );
 	}
 
 	/**
 	 * @return list<Field>
 	 */
-	private function fields_below( string $parent ): array {
+	private function fields_in( string $scope ): array {
 		$fields = array();
 
 		foreach ( ( new OfferView( $this->offer ) )->controls() as $control ) {
-			$slash = strrpos( $control['path'], '/' );
-
-			if ( $control['visible'] && ( false === $slash ? '' : substr( $control['path'], 0, $slash ) ) === $parent ) {
+			if ( $control['visible'] && self::scope( $control['path'] ) === $scope ) {
 				$fields[] = $this->field( $control );
 			}
 		}
@@ -105,11 +138,12 @@ final readonly class FormView {
 	 */
 	private function field( array $control ): array {
 		$path   = $control['path'];
-		$answer = $this->values->answer( $path ) ?? ( $this->is_fresh ? $control['default'] ?? null : null );
+		$type   = 'field' === $control['kind'] ? (string) $control['type'] : $control['kind'];
 		$common = array(
 			'id'       => self::id( $this->product_id, $path ),
 			'path'     => $path,
-			'template' => 'slot' === $control['kind'] ? 'slot' : (string) $control['type'],
+			'type'     => (string) $control['type'],
+			'template' => self::TEMPLATES[ $type ] ?? $type,
 			'state'    => $control['state'],
 			'label'    => $control['label'],
 			'help'     => $control['help'],
@@ -122,49 +156,101 @@ final readonly class FormView {
 		return array_replace(
 			$common,
 			match ( true ) {
-				'slot' === $control['kind']   => $this->slot( $control ),
-				isset( $control['options'] )  => array(
-					'name'    => $this->name( $path, 'answers' ),
-					'options' => $this->options( $control, $answer ),
+				'slot' === $control['kind']    => $this->slot( $control ),
+				'display' === $control['kind'] => array(
+					'content' => $control['content'],
+					'image'   => self::image( $control['imageId'] ?? null, 'large', $control['label'] ),
 				),
-				'toggle' === $control['type'] => array(
-					'name'    => $this->name( $path, 'toggles' ),
-					'checked' => true === $answer,
-					'price'   => $this->price( $control['products'] ),
-					'enabled' => $control['enabled'] && ( true === $answer || self::is_available( $control['products'] ) ),
-					'reason'  => self::reason( $control['reason'], $control['products'] ),
-					'asks'    => $this->bound_asks( $path, $control['products'], true === $answer ),
-				),
-				default                       => array(
-					'name'        => $this->name( $path, 'answers' ),
-					'value'       => is_scalar( $answer ) ? (string) $answer : '',
-					'placeholder' => $control['placeholder'] ?? '',
-					'limits'      => $this->limits( $control ),
-					'price'       => $this->price( $control['products'] ?? array() ),
-					'asks'        => $this->bound_asks( $path, $control['products'] ?? array(), is_string( $answer ) && '' !== $answer ),
-				),
+				isset( $control['options'] )   => $this->options( $control, $common['id'] ),
+				default                        => $this->answer( $control, $common['id'] ),
 			}
 		);
 	}
 
 	/**
+	 * A field that is yes or no, a text or a number.
+	 *
 	 * @param array<string, mixed> $control
-	 * @return list<array<string, mixed>>
+	 * @return array<string, mixed>
 	 */
-	private function options( array $control, mixed $answer ): array {
-		return array_map(
-			fn( array $option ): array => array(
-				'id'       => $option['id'],
+	private function answer( array $control, string $id ): array {
+		$path      = $control['path'];
+		$type      = $control['type'];
+		$answer    = $this->values->answer( $path );
+		$value     = is_scalar( $answer ) && ! is_bool( $answer ) ? (string) $answer : '';
+		$is_chosen = 'toggle' === $type ? true === $answer : '' !== $value;
+		$products  = $control['products'] ?? array();
+		$common    = array(
+			'price'   => $this->added->price( $products ),
+			'enabled' => $control['enabled'] && ( $is_chosen || AddedProducts::are_available( $products ) ),
+			'reason'  => AddedProducts::reason( $control['reason'], $products ),
+		);
+
+		if ( 'toggle' === $type ) {
+			return $common + array(
+				'name'     => $this->name( $path, 'toggles' ),
+				'answered' => null !== $answer,
+				'checked'  => $is_chosen,
+				'asks'     => AddedProducts::asks( self::scope( $path ), $id, $products, $is_chosen, $this->values ),
+			);
+		}
+
+		$keyboard  = in_array( $type, array( 'email', 'url' ), true ) ? $type : 'text';
+		$is_number = in_array( $type, array( 'number', 'amount' ), true );
+		$units     = array_values( array_filter( $products, static fn( array $product ): bool => 'answer' === $product['per'] ) );
+		// Zero units need no color.
+		$has_units = 1 === preg_match( '/[1-9]/', $value );
+		$others    = array_values( array_filter( $products, static fn( array $product ): bool => 'answer' !== $product['per'] ) );
+
+		return $common + array(
+			'name'         => $this->name( $path, $is_number ? 'numbers' : 'answers' ),
+			'value'        => $is_number ? $this->numbers->write( $value, 'amount' === $type ? $this->decimals : 0 ) : $value,
+			'placeholder'  => $control['placeholder'] ?? '',
+			'limits'       => $this->limits->of( $control ),
+			'asks'         => AddedProducts::asks( self::scope( $path ), $id, $others, $is_chosen, $this->values ),
+			'unit_asks'    => AddedProducts::asks( self::scope( $path ), $id, $units, $has_units, $this->values ),
+			'inputmode'    => $is_number ? Limits::keyboard( $control ) : $keyboard,
+			'autocomplete' => 'text' === $keyboard ? 'off' : $keyboard,
+			'currency'     => 'amount' === $type ? html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) : '',
+			'is_after'     => str_starts_with( (string) get_option( 'woocommerce_currency_pos' ), 'right' ),
+		);
+	}
+
+	/**
+	 * A field with options.
+	 *
+	 * @param array<string, mixed> $control
+	 * @return array<string, mixed>
+	 */
+	private function options( array $control, string $id ): array {
+		$path        = $control['path'];
+		$answer      = (array) $this->values->answer( $path );
+		$is_multiple = in_array( $control['type'], array( 'checkboxes', 'multiselect', 'images' ), true );
+		$options     = array();
+
+		foreach ( $control['options'] as $option ) {
+			$is_chosen = in_array( $option['id'], $answer, true );
+			$options[] = array(
+				'key'      => $option['id'],
+				'id'       => "$id-option-{$option['id']}",
 				'label'    => $option['label'],
 				'help'     => $option['help'],
-				'image'    => self::image( $option['imageId'] ),
-				'price'    => $this->price( $option['products'] ),
-				'enabled'  => $option['enabled'] && self::is_available( $option['products'] ),
-				'reason'   => self::reason( $option['reason'], $option['products'] ),
-				'selected' => in_array( $option['id'], (array) $answer, true ),
-				'asks'     => $this->bound_asks( $control['path'], $option['products'], in_array( $option['id'], (array) $answer, true ) ),
-			),
-			$control['options']
+				'color'    => $option['color'] ?? '',
+				'image'    => self::image( $option['imageId'], 'images' === $control['type'] ? 'woocommerce_thumbnail' : 'thumbnail' ),
+				'price'    => $this->added->price( $option['products'] ),
+				'enabled'  => $option['enabled'] && AddedProducts::are_available( $option['products'] ),
+				'reason'   => AddedProducts::reason( $option['reason'], $option['products'] ),
+				'selected' => $is_chosen,
+				'asks'     => AddedProducts::asks( self::scope( $path ), "$id-option-{$option['id']}", $option['products'], $is_chosen, $this->values ),
+			);
+		}
+
+		return array(
+			'name'     => $this->name( $path, 'answers' ) . ( $is_multiple ? '[]' : '' ),
+			'multiple' => $is_multiple,
+			'is_empty' => ! in_array( true, array_column( $options, 'selected' ), true ),
+			'limits'   => $this->limits->of( $control ),
+			'options'  => $options,
 		);
 	}
 
@@ -197,8 +283,8 @@ final readonly class FormView {
 					'price'   => null === $price ? '' : ( 0 === $price ? $this->prices->extra( 0 ) : sprintf( __( '%s each', 'casoware-custom-choices' ), $this->prices->extra( $this->prices->displayed( $price, $product['variationId'] ?? $product['productId'] ) ) ) ),
 					'checked' => $is_checked,
 					'enabled' => $product['enabled'] && $product['available'],
-					'reason'  => self::reason( $product['reason'], array( $product ) ),
-					'asks'    => $this->asks( $this->choice_name( $row_path, 'attributes' ) . "[$key]", self::id( $this->product_id, "$row_path/$key" ), $product, $is_checked, static fn( string $axis ): string => $is_checked && is_string( $choice->attributes->{$axis} ?? null ) ? $choice->attributes->{$axis} : '' ),
+					'reason'  => AddedProducts::reason( $product['reason'], array( $product ) ),
+					'asks'    => AddedProducts::of_product( $this->choice_name( $row_path, 'attributes' ) . "[$key]", self::id( $this->product_id, "$row_path/$key" ), $product, $is_checked, static fn( string $axis ): string => $is_checked && is_string( $choice->attributes->{$axis} ?? null ) ? $choice->attributes->{$axis} : '' ),
 					'details' => $control['multiple'] ? $this->details( $control, $row_path, $choice ) : null,
 				);
 			}
@@ -209,6 +295,7 @@ final readonly class FormView {
 			'input'     => $control['multiple'] || ( 1 === count( $rows ) && ! $control['required'] ) ? 'checkbox' : 'radio',
 			'name'      => $this->choice_name( $path, 'product' ),
 			'multiple'  => $control['multiple'],
+			'limits'    => $this->limits->of( $control ),
 			'is_empty'  => array() === $chosen,
 			'products'  => $rows,
 			'details'   => $control['multiple'] ? null : $this->details( $control, $path, $chosen[ $path ] ?? null ),
@@ -237,95 +324,8 @@ final readonly class FormView {
 				'name'    => $this->choice_name( $path, 'independent' ),
 				'checked' => true === ( $choice->independent ?? null ),
 			),
-			'fields'      => null === $choice ? array() : $this->fields_below( $path ),
+			'fields'      => null === $choice ? array() : $this->fields_in( "$path/" ),
 		);
-	}
-
-	/**
-	 * Attributes that the products of an answer leave open.
-	 *
-	 * @param list<array<string, mixed>> $products
-	 * @return list<array<string, mixed>>
-	 */
-	private function bound_asks( string $path, array $products, bool $is_chosen ): array {
-		$slash = strrpos( $path, '/' );
-		$scope = false === $slash ? '' : substr( $path, 0, $slash + 1 );
-		$asks  = array();
-
-		foreach ( $products as $product ) {
-			$role = $scope . $product['role'];
-			array_push( $asks, ...$this->asks( "cwchoice[bindingAttributes][$role]", self::id( $this->product_id, "$path/{$product['role']}/" . self::key( $product['productId'], $product['variationId'] ) ), $product, $is_chosen, fn( string $axis ): string => $this->values->binding_attribute( $role, $axis ) ) );
-		}
-
-		return $asks;
-	}
-
-	/**
-	 * @param array<string, mixed>     $product
-	 * @param callable(string): string $value   By axis.
-	 * @return list<array<string, mixed>>
-	 */
-	private function asks( string $name, string $id, array $product, bool $is_chosen, callable $value ): array {
-		$asks   = array();
-		$parent = wc_get_product( $product['productId'] );
-
-		foreach ( get_object_vars( $product['ask'] ) as $axis => $values ) {
-			$axis   = (string) $axis;
-			$asks[] = array(
-				'id'      => "$id-$axis",
-				'name'    => "{$name}[$axis]",
-				'label'   => wc_attribute_label( $axis, $parent instanceof \WC_Product ? $parent : '' ),
-				'product' => $product['name'],
-				'chosen'  => $is_chosen,
-				'value'   => $value( $axis ),
-				'values'  => array_map(
-					static function ( string $slug ) use ( $axis ): array {
-						$term = taxonomy_exists( $axis ) ? get_term_by( 'slug', $slug, $axis ) : null;
-
-						return array(
-							'value' => $slug,
-							'label' => $term instanceof WP_Term ? $term->name : $slug,
-						);
-					},
-					$values
-				),
-			);
-		}
-
-		return $asks;
-	}
-
-	/**
-	 * What an answer adds to the price, or an empty text when it adds no product or that is not known yet.
-	 *
-	 * @param list<array<string, mixed>> $products
-	 */
-	private function price( array $products ): string {
-		$amounts = array();
-
-		foreach ( $products as $product ) {
-			if ( null === $product['unitAmount'] ) {
-				return '';
-			}
-
-			// Each product can have a tax rate of its own.
-			$amount = $this->prices->displayed( $product['unitAmount'] * $product['count'], $product['variationId'] ?? $product['productId'] );
-
-			$amounts[ $product['per'] ] = ( $amounts[ $product['per'] ] ?? 0 ) + $amount;
-		}
-
-		if ( array() !== $amounts && 0 === array_sum( $amounts ) ) {
-			return $this->prices->extra( 0 );
-		}
-
-		$parts = array();
-
-		foreach ( array_filter( $amounts ) as $per => $amount ) {
-			/* translators: %s: price that is charged once, whatever the quantity is. */
-			$parts[] = 'group' === $per ? sprintf( __( '%s once', 'casoware-custom-choices' ), $this->prices->extra( $amount ) ) : $this->prices->extra( $amount );
-		}
-
-		return implode( ', ', $parts );
 	}
 
 	/**
@@ -348,44 +348,13 @@ final readonly class FormView {
 	}
 
 	/**
-	 * The length of a text in words. No maxlength: browsers count differently for emoji and accents.
-	 *
-	 * @param array<string, mixed> $control
-	 */
-	private function limits( array $control ): string {
-		$min = $control['minGraphemes'] ?? null;
-		$max = $control['maxGraphemes'] ?? null;
-
-		return match ( true ) {
-			null !== $min && null !== $max => sprintf(
-				/* translators: 1: smallest and 2: largest number of characters. */
-				__( '%1$s to %2$s characters', 'casoware-custom-choices' ),
-				number_format_i18n( $min ),
-				number_format_i18n( $max )
-			),
-			null !== $max                  => sprintf(
-				/* translators: %s: largest number of characters. */
-				_n( 'Up to %s character', 'Up to %s characters', $max, 'casoware-custom-choices' ),
-				number_format_i18n( $max )
-			),
-			null !== $min                  => sprintf(
-				/* translators: %s: smallest number of characters. */
-				_n( 'At least %s character', 'At least %s characters', $min, 'casoware-custom-choices' ),
-				number_format_i18n( $min )
-			),
-			default                        => '',
-		};
-	}
-
-	/**
 	 * @param string $path Of an issue: a control, a product that an answer adds, or something inside either.
 	 */
 	private function control_of( string $path ): ?string {
 		$found = null;
 
-		foreach ( $this->offer->plan?->form() ?? array() as $control ) {
-			$slash = strrpos( $control['path'], '/' );
-			$scope = false === $slash ? '' : substr( $control['path'], 0, $slash + 1 );
+		foreach ( ( $this->judged ?? $this->offer )->plan?->form() ?? array() as $control ) {
+			$scope = self::scope( $control['path'] );
 			$roles = array_column( array_merge( $control['products'] ?? array(), ...array_column( $control['options'] ?? array(), 'products' ) ), 'role' );
 
 			if ( $path === $control['path'] ) {
@@ -398,6 +367,13 @@ final readonly class FormView {
 		}
 
 		return $found;
+	}
+
+	/** Path of the product that a question is about with a slash, or empty. */
+	private static function scope( string $path ): string {
+		$slash = strrpos( $path, '/' );
+
+		return false === $slash ? '' : substr( $path, 0, $slash + 1 );
 	}
 
 	/** Of a field that is an answer. */
@@ -420,20 +396,9 @@ final readonly class FormView {
 	}
 
 	/**
-	 * @param list<array<string, mixed>> $products
+	 * @param string $text What stands in for the image; empty when its name is beside it.
 	 */
-	private static function is_available( array $products ): bool {
-		return ! in_array( false, array_column( $products, 'available' ), true );
-	}
-
-	/**
-	 * @param list<array<string, mixed>> $products
-	 */
-	private static function reason( string $reason, array $products ): string {
-		return '' === $reason && ! self::is_available( $products ) ? __( 'not available', 'casoware-custom-choices' ) : $reason;
-	}
-
-	private static function image( ?int $image_id ): string {
-		return null === $image_id ? '' : wp_get_attachment_image( $image_id, 'thumbnail', false, array( 'alt' => '' ) );
+	private static function image( ?int $image_id, string $size = 'thumbnail', string $text = '' ): string {
+		return null === $image_id ? '' : wp_get_attachment_image( $image_id, $size, false, array( 'alt' => $text ) );
 	}
 }

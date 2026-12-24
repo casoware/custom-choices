@@ -5,10 +5,12 @@ import cases from './form-fields.json';
 
 // tests/unit/SubmissionTest.php runs the same cases for the form without JavaScript.
 describe( 'toSelection', () => {
-	it.each( cases )( '$title', ( { fields, selection } ) => {
+	it.each( cases )( '$title', ( { fields, format, selection } ) => {
 		expect(
 			JSON.parse(
-				JSON.stringify( toSelection( fields as [ string, string ][] ) )
+				JSON.stringify(
+					toSelection( fields as [ string, string ][], format )
+				)
 			)
 		).toEqual( selection );
 	} );

@@ -201,6 +201,170 @@ final class FormTest extends StoreTestCase {
 		}
 	}
 
+	/**
+	 * The form shows what it had to leave out, and a purchase of it is refused in every channel all the same.
+	 */
+	public function test_answers_that_another_one_rules_out_are_cleared_and_named(): void {
+		$this->publish_with_rules();
+		$selection = Selections::cable();
+		$this->channel->quote( 'A', $selection );
+		$form = $this->page( 'A' );
+
+		$this->assertCount( 2, $form->errors() );
+		$this->assertSame(
+			array( 'Sleeve: Long cables have no sleeve.', 'Label text: There is no room for it.' ),
+			$form->texts( '//*[@data-cwchoice-removed]//li' )
+		);
+		$this->assertArrayNotHasKey( 'cwchoice_quote', $form->fields() );
+		$this->assertArrayNotHasKey( 'toggles', $form->fields()['cwchoice'] );
+		$this->assertArrayNotHasKey( 'label', $form->fields()['cwchoice']['answers'] );
+		$this->assertSame( array( 'long', '300' ), array( $form->fields()['cwchoice']['answers']['length'], $form->fields()['cwchoice']['choices']['offer']['product'] ) );
+
+		// The price is shown only now, and agreed to with the third press.
+		$priced = $this->submit( $form->fields() );
+		$this->assertSame( array(), $priced->errors() );
+		$this->assertSame( array(), $priced->texts( '//*[@data-cwchoice-removed]//li' ) );
+		$this->assertSame( array(), WC()->cart->get_cart() );
+		$this->submit( $priced->fields(), false );
+		$this->assertCount( 1, LiveCart::rows() );
+	}
+
+	public function test_a_purchase_with_a_ruled_out_answer_is_refused_in_both_channels(): void {
+		$this->publish_with_rules();
+		$selection = Selections::cable();
+		$fields    = Form::fields_of( json_decode( $selection ) ) + $this->channel->show( 100 )->fields();
+
+		// The shopper agreed to the price of what is possible, and sends the rest with it.
+		$fields['cwchoice_review'] = $this->submit( $fields )->fields()['cwchoice_review'];
+		$fields['cwchoice_quote']  = LiveCart::fingerprint(
+			Selections::cable(
+				2,
+				array(
+					'sleeve' => false,
+					'label'  => '',
+				)
+			)
+		);
+		$this->assertNotSame( '', $fields['cwchoice_quote'] );
+		$this->assertNotSame( array(), $this->submit( $fields )->errors() );
+		$this->assertSame( array(), WC()->cart->get_cart() );
+
+		$store = new StoreApiChannel( $this->rest( ... ) );
+		$store->quote( 'A', $selection );
+		$this->assertContains( 'inactive_answer', array_column( $store->commit( 'A' )->issues, 'error' ) );
+		$this->assertSame( array(), WC()->cart->get_cart() );
+	}
+
+	/** The adapter went out of stock, which may be over in a minute. The shopper decides what to do about it. */
+	public function test_a_choice_that_is_out_of_stock_stays_with_its_error(): void {
+		DefinitionStore::publish( 'cable@7' );
+		$this->patch_catalog(
+			array(
+				300 => array(
+					'stock'  => 0,
+					'status' => 'outofstock',
+				),
+			)
+		);
+		$this->channel->quote( 'A', Selections::cable() );
+		$form = $this->page( 'A' );
+
+		$this->assertNotSame( array(), $form->errors() );
+		$this->assertSame( array(), $form->texts( '//*[@data-cwchoice-removed]//li' ) );
+		$this->assertSame( '300', $form->fields()['cwchoice']['choices']['offer']['product'] );
+	}
+
+	/** A excludes B and B excludes C: without B nothing speaks against C. */
+	public function test_only_what_is_really_impossible_goes(): void {
+		$this->publish_with_rules(
+			array(
+				self::rule( 'a', array( 'eq' => array( array( 'field' => 'length' ), 'long' ) ), array( 'disable' => array( 'field' => 'sleeve' ) ), 'No sleeve.' ),
+				self::rule( 'b', array( 'eq' => array( array( 'field' => 'sleeve' ), true ) ), array( 'hide' => array( 'field' => 'label' ) ), 'No label.' ),
+			)
+		);
+		$this->channel->quote( 'A', Selections::cable() );
+		$form = $this->page( 'A' );
+
+		$this->assertSame( array( 'Sleeve: No sleeve.' ), $form->texts( '//*[@data-cwchoice-removed]//li' ) );
+		$this->assertSame( 'BENCH', $form->fields()['cwchoice']['answers']['label'] );
+	}
+
+	public function test_a_default_is_there_at_first_and_does_not_come_back(): void {
+		$definition = json_decode( DefinitionStore::fixture( 'cable@7' ), false );
+
+		$definition->nodes[0]->default = 'long';
+		$definition->nodes[2]->default = 'BENCH';
+		DefinitionStore::publish( 'cable@7', array( 'nodes' => $definition->nodes ) );
+		$form = $this->channel->show( 100 );
+
+		$this->assertSame( array( 'long', 'BENCH' ), array_values( $form->fields()['cwchoice']['answers'] ) );
+		$this->assertSame( array(), $form->errors() );
+		$this->assertArrayNotHasKey( 'toggles', $form->fields()['cwchoice'] );
+
+		$fields                                  = Form::fields_of( json_decode( Selections::cable() ) );
+		$fields['cwchoice']['answers']['label']  = '';
+		$fields['cwchoice']['answers']['length'] = '';
+
+		$answer = Form::read( "<form class='cart'>{$this->fragment( $fields )['output']}</form>" );
+		$this->assertSame( array( '', '' ), array_values( $answer->fields()['cwchoice']['answers'] ) );
+	}
+
+	/** Missing is not "off". The page with the price may not make one of the other, or it would not be the same offer. */
+	public function test_a_yes_or_no_that_nobody_touched_has_no_answer(): void {
+		DefinitionStore::publish( 'cable@7' );
+		$selection = json_decode( Selections::cable() );
+		unset( $selection->answers->sleeve );
+		$this->channel->quote( 'A', (string) wp_json_encode( $selection ) );
+		$fields = $this->page( 'A' )->fields();
+
+		$this->assertArrayNotHasKey( 'toggles', $fields['cwchoice'] );
+		$this->submit( $fields, false );
+		$this->assertObjectNotHasProperty( 'sleeve', json_decode( array_values( LiveCart::groups()->groups() )[0]->selection )->answers );
+	}
+
+	public function test_a_yes_by_default_can_become_a_no(): void {
+		$definition = json_decode( DefinitionStore::fixture( 'cable@7' ), false );
+
+		$definition->nodes[1]->default = true;
+		DefinitionStore::publish( 'cable@7', array( 'nodes' => $definition->nodes ) );
+		$form = $this->channel->show( 100 );
+
+		$this->assertSame( '1', $form->fields()['cwchoice']['toggles']['sleeve'] );
+		// What is sent when the box is not ticked.
+		$this->assertSame( array( '0' ), $form->texts( '//input[@type="hidden" and @name="cwchoice[toggles][sleeve]"]/@value' ) );
+	}
+
+	/**
+	 * @param list<array<string, mixed>>|null $rules Without them, a long cable has no sleeve and no label.
+	 */
+	private function publish_with_rules( ?array $rules = null ): void {
+		$is_long = array( 'eq' => array( array( 'field' => 'length' ), 'long' ) );
+
+		DefinitionStore::publish(
+			'cable@7',
+			array(
+				'rules' => $rules ?? array(
+					self::rule( 'sleeve', $is_long, array( 'disable' => array( 'field' => 'sleeve' ) ), 'Long cables have no sleeve.' ),
+					self::rule( 'label', $is_long, array( 'hide' => array( 'field' => 'label' ) ), 'There is no room for it.' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * @param array<string, mixed> $when
+	 * @param array<string, mixed> $effect
+	 * @return array<string, mixed>
+	 */
+	private static function rule( string $id, array $when, array $effect, string $reason ): array {
+		return array(
+			'id'     => $id,
+			'when'   => $when,
+			'then'   => array( $effect ),
+			'reason' => $reason,
+		);
+	}
+
 	private function assert_every_control_has_a_name( Form $form ): void {
 		$ids = $form->texts( '//*[@data-cwchoice-configurator]//*[(self::input and not(@type="hidden")) or self::select]/@id' );
 		$this->assertNotSame( array(), $ids );

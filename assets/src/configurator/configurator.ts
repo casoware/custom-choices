@@ -79,7 +79,7 @@ export class Configurator {
 	}
 
 	private selection(): Selection {
-		return toSelection( new FormData( this.form ) );
+		return toSelection( new FormData( this.form ), this.config.numbers );
 	}
 
 	private body(): string {
@@ -200,14 +200,18 @@ export class Configurator {
 
 			this.quote = quote;
 			this.quotedAt = Date.now();
-			this.show( quote );
+			this.show( quote, this.view.settleRemoved() );
 			return quote;
 		}
 
 		throw new Unavailable( 'network' );
 	}
 
-	private show( quote: Quote ): void {
+	/**
+	 * @param quote   Current offer.
+	 * @param removed What the form had to leave out for it, to be read together with the price.
+	 */
+	private show( quote: Quote, removed = '' ): void {
 		const wrong = quote.issues.filter(
 			( { error } ) => this.wantsToBuy || ! OPEN.has( error )
 		);
@@ -219,11 +223,12 @@ export class Configurator {
 			this.wantsToBuy ? '' : ( quote.issues[ 0 ]?.message ?? '' )
 		);
 
-		if ( quote.valid ) {
-			this.view.announceTotal( quote );
-		} else {
-			this.view.announce( quote.issues[ 0 ]?.message ?? '' );
-		}
+		this.view.announce(
+			quote.valid
+				? this.view.totalOf( quote )
+				: ( quote.issues[ 0 ]?.message ?? '' ),
+			removed
+		);
 
 		this.emit( 'quote', { quote } );
 	}

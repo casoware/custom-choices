@@ -15,6 +15,9 @@ final readonly class FormState {
 	 * @param int          $version  Of that group.
 	 * @param string       $token    Of the review; empty when this is none.
 	 * @param list<string> $messages What to say besides the issues of the offer.
+	 * @param bool         $is_fresh Whether the shopper chose nothing yet. The submission then has the defaults of the merchant.
+	 * @param Offer|null   $refused  The offer for what was submitted, when the form has to leave something out.
+	 * @param list<array{path: string, text: string}> $removed That, with the reasons.
 	 */
 	public function __construct(
 		public Submission $submission,
@@ -23,15 +26,13 @@ final readonly class FormState {
 		public int $version = 0,
 		public string $token = '',
 		public array $messages = array(),
+		public bool $is_fresh = false,
+		public ?Offer $refused = null,
+		public array $removed = array(),
 	) {}
-
-	/** Whether the shopper chose nothing yet. */
-	public function is_fresh(): bool {
-		return 0 === $this->submission->host_id();
-	}
 
 	/** Whether the shopper asked for a price, so that an open question is a mistake now. */
 	public function is_submitted(): bool {
-		return '' !== $this->token || ( null !== $this->group && ! $this->offer->is_valid() );
+		return '' !== $this->token || ( null !== $this->group && ! ( $this->refused ?? $this->offer )->is_valid() );
 	}
 }

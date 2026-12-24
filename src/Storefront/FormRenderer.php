@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
+use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 use WC_AJAX;
 use WC_Product;
 use WP_Block;
@@ -32,13 +33,17 @@ final class FormRenderer {
 	/** @var array<int, FormState> By product. */
 	private array $states = array();
 
+	private readonly Dependents $dependents;
+
 	public function __construct(
 		private readonly QuoteService $quotes,
 		private readonly QuoteLimit $limit,
 		private readonly GroupCart $groups,
 		private readonly Reviews $reviews,
 		private readonly FormHandler $handler,
-	) {}
+	) {
+		$this->dependents = new Dependents( $quotes );
+	}
 
 	public function register(): void {
 		add_action( 'woocommerce_before_add_to_cart_button', array( $this, 'render' ) );
@@ -51,6 +56,9 @@ final class FormRenderer {
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'chosen_quantity' ), 10, 2 );
 		add_filter( 'render_block_woocommerce/add-to-cart-with-options', array( $this, 'complete_block' ), 10, 3 );
 		add_filter( 'woocommerce_product_single_add_to_cart_text', array( $this, 'button_text' ), 10, 2 );
+
+		// Block themes make the whole page typographic, which would change "3x4" in what the shopper entered.
+		add_filter( 'no_texturize_tags', static fn( mixed $tags ): array => array( ...(array) $tags, 'textarea' ) );
 	}
 
 	/** Inside the form of the current product. */
@@ -105,7 +113,7 @@ final class FormRenderer {
 		$group = is_string( $fields['cwchoice_group'] ?? null ) && '' !== $fields['cwchoice_group'] ? sanitize_key( $fields['cwchoice_group'] ) : null;
 
 		wc_nocache_headers();
-		$this->show( $product, new FormState( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );
+		$this->show( $product, $this->submitted( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );
 		wp_die( '', '', array( 'response' => 200 ) );
 	}
 
@@ -115,13 +123,13 @@ final class FormRenderer {
 	public function chosen_attributes( mixed $attributes, mixed $product ): mixed {
 		$state = $this->requested( $product );
 
-		return null === $state || $state->is_fresh() ? $attributes : $state->submission->attributes();
+		return null === $state || $state->is_fresh ? $attributes : $state->submission->attributes();
 	}
 
 	public function chosen_quantity( mixed $arguments, mixed $product ): mixed {
 		$state = $this->requested( $product );
 
-		return ! is_array( $arguments ) || null === $state || $state->is_fresh() ? $arguments : array( 'input_value' => $state->submission->quantity() ) + $arguments;
+		return ! is_array( $arguments ) || null === $state || $state->is_fresh ? $arguments : array( 'input_value' => $state->submission->quantity() ) + $arguments;
 	}
 
 	/**
@@ -134,7 +142,7 @@ final class FormRenderer {
 		$state = $this->requested( wc_get_product( $instance->context['postId'] ?? 0 ) );
 		$tags  = new WP_HTML_Tag_Processor( $html );
 
-		if ( null === $state || $state->is_fresh() || ! is_int( $state->submission->quantity() ) || ! $tags->next_tag( 'form' ) ) {
+		if ( null === $state || $state->is_fresh || ! is_int( $state->submission->quantity() ) || ! $tags->next_tag( 'form' ) ) {
 			return $html;
 		}
 
@@ -188,9 +196,9 @@ final class FormRenderer {
 	private function show( WC_Product $product, FormState $state ): void {
 		$id     = $product->get_id();
 		$offer  = null === $state->offer->plan ? $this->quotes->form( $id ) : $state->offer;
-		$form   = new FormView( $id, $offer, $state->submission, $state->is_fresh(), $state->is_submitted() );
+		$form   = new FormView( $id, $offer, $state->submission, $state->is_submitted() ? $state->refused ?? $state->offer : null );
 		$quote  = new OfferView( $state->offer );
-		$errors = $state->is_submitted() ? ( $offer === $state->offer ? $form->errors() : array_map( static fn( string $message ): array => self::error( $message ), $state->offer->messages() ) ) : array();
+		$errors = $form->errors();
 
 		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ) ) as $message ) {
 			array_unshift( $errors, self::error( $message ) );
@@ -201,7 +209,7 @@ final class FormRenderer {
 			array(
 				'id'      => FormView::id( $id, 'form' ),
 				'product' => $id,
-				'config'  => self::config( $form->has_defaults() && $state->is_fresh() ),
+				'config'  => self::config( $state->is_fresh && 0 !== $state->submission->host_id() ),
 				'hidden'  => array_filter(
 					array(
 						'cwchoice[hostId]'             => (string) $id,
@@ -209,7 +217,8 @@ final class FormRenderer {
 						'cwchoice_group'               => (string) $state->group,
 						'cwchoice_version'             => null === $state->group ? '' : (string) $state->version,
 						'cwchoice_review'              => $state->token,
-						'cwchoice_quote'               => '' === $state->token ? '' : (string) $state->offer->plan?->quote_fingerprint,
+						// What was left out has to be looked at first.
+						'cwchoice_quote'               => '' === $state->token || null !== $state->refused ? '' : (string) $state->offer->plan?->quote_fingerprint,
 					),
 					static fn( string $value ): bool => '' !== $value
 				),
@@ -219,13 +228,15 @@ final class FormRenderer {
 					'notice' => self::notice( $state ),
 				),
 				'fields'  => $form->fields(),
-				'summary' => $state->is_fresh() ? null : $quote->summary(),
+				'removed' => $state->removed,
+				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),
 			)
 		);
 	}
 
 	private static function notice( FormState $state ): string {
 		return match ( true ) {
+			null !== $state->refused => '',
 			'' !== $state->token && $state->offer->is_valid() && null === $state->group => __( 'Please check your choices and the price. Then add the product to your cart.', 'casoware-custom-choices' ),
 			'' !== $state->token && $state->offer->is_valid() => __( 'Please check your choices and the price. Then update your cart.', 'casoware-custom-choices' ),
 			default => '',
@@ -278,7 +289,7 @@ final class FormRenderer {
 			if ( $review && $product_id === $review['product'] ) {
 				$submission = Submission::from_json( $review['selection'] );
 
-				return new FormState( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'] );
+				return $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'] );
 			}
 
 			return $this->fresh( $product_id, array( __( 'Your choices are no longer stored. Please choose again.', 'casoware-custom-choices' ) ) );
@@ -290,17 +301,38 @@ final class FormRenderer {
 
 			return null === $group || $product_id !== $submission->host_id()
 				? $this->fresh( $product_id, Rejection::because( 'group_gone' )->messages() )
-				: new FormState( $submission, $this->quotes->again( $group->selection, $group->id ), $group->id, $group->version );
+				: $this->submitted( $submission, $this->quotes->again( $group->selection, $group->id ), $group->id, $group->version );
 		}
 
 		return $this->fresh( $product_id );
 	}
 
 	/**
+	 * The form with these choices, without those that the others made impossible.
+	 *
+	 * @param list<string> $messages
+	 */
+	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array() ): FormState {
+		list( $left, $current, $removed ) = $this->dependents->clear( $submission, $offer, $group );
+
+		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed );
+	}
+
+	/**
+	 * The form with the defaults of the merchant. Only here: whatever the shopper empties later stays empty.
+	 *
 	 * @param list<string> $messages
 	 */
 	private function fresh( int $product_id, array $messages = array() ): FormState {
-		return new FormState( Submission::none(), $this->quotes->form( $product_id ), messages: $messages );
+		$offer      = $this->quotes->form( $product_id );
+		$submission = Submission::of_defaults( $product_id, (string) $offer->plan?->revisions, $offer->plan?->form() ?? array() );
+
+		// A default can make another one impossible.
+		if ( 0 !== $submission->host_id() ) {
+			list( $submission, $offer ) = $this->dependents->clear( $submission, $this->offer( $submission, null ), null );
+		}
+
+		return new FormState( $submission, $offer, messages: $messages, is_fresh: true );
 	}
 
 	private static function parameter( string $name ): string {
@@ -338,6 +370,7 @@ final class FormRenderer {
 			'restNonce'     => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 			'opensCart'     => 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ),
 			'quotesAtStart' => $quotes_at_start,
+			'numbers'       => NumberFormat::of_shop(),
 			'texts'         => array(
 				/* translators: %s: price of the product with all choices. */
 				'total'    => __( 'Total before coupons: %s', 'casoware-custom-choices' ),

@@ -1,4 +1,5 @@
 import type { Selection } from './fields';
+import type { NumberFormat } from './fields/numbers';
 
 export interface Issue {
 	error: string;
@@ -15,6 +16,19 @@ export interface Line {
 	notes: string[];
 }
 
+interface Product {
+	role?: string;
+}
+
+/** What the script has to know about a control. Its markup comes from the server. */
+export interface Control {
+	path: string;
+	visible: boolean;
+	state: string;
+	products?: Product[];
+	options?: { products: Product[] }[];
+}
+
 export interface Quote {
 	sequence?: number;
 	valid: boolean;
@@ -23,7 +37,7 @@ export interface Quote {
 	quoteFingerprint?: string | null;
 	ttlSeconds?: number;
 	summary?: { lines: Line[]; total: string; suffix: string } | null;
-	controls?: { path: string; visible: boolean; state: string }[];
+	controls?: Control[];
 }
 
 /** What the script says. It comes with the page, translated like the rest of the form. */
@@ -51,6 +65,8 @@ export interface Config {
 	restNonce: string;
 	opensCart: boolean;
 	quotesAtStart: boolean;
+	/** How the shop writes numbers. */
+	numbers: NumberFormat;
 }
 
 /** What the cart said to an operation. */
