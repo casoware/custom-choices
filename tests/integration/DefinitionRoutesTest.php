@@ -233,6 +233,31 @@ final class DefinitionRoutesTest extends StoreTestCase {
 		);
 	}
 
+	/** The answer to a save must not carry the lock version of a change that its author has never seen. */
+	public function test_a_change_right_after_a_save_is_not_overwritten_by_the_next_one(): void {
+		$this->act_as( 'manager' );
+		$seen     = $this->definition( $this->two_revisions( 'cable' ) );
+		$is_saved = false;
+		add_filter(
+			'query',
+			static function ( string $query ) use ( &$is_saved ): string {
+				if ( $is_saved && str_starts_with( $query, 'SELECT * FROM' ) ) {
+					$is_saved = false;
+					DefinitionStore::database()->run( 'UPDATE %i SET lock_version = lock_version + 1', Database::table( 'definitions' ) );
+				}
+
+				$is_saved = $is_saved || ( str_starts_with( $query, 'UPDATE' ) && str_contains( $query, 'updated_by' ) );
+
+				return $query;
+			}
+		);
+
+		$saved = $this->save( $seen, $seen['document'] );
+		$this->assertSame( $seen['lockVersion'] + 1, $saved['lockVersion'] );
+		$this->assertSame( $seen['lockVersion'] + 2, $this->definition( 'cable' )['lockVersion'] );
+		$this->save( $saved, $seen['document'], 409 );
+	}
+
 	public function test_publishing_names_the_revision_that_the_author_has_seen(): void {
 		$this->act_as( 'manager' );
 		$seen = $this->definition( $this->two_revisions( 'cable' ) );

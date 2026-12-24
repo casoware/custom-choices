@@ -295,15 +295,13 @@ final readonly class Definitions {
 	}
 
 	/**
-	 * The definition as this change left it.
-	 *
-	 * @throws Refused With stale_revision when somebody else changed it right after. The author has to see that before
-	 *                 the next change, and must not get the new lock version as if it was the own one.
+	 * The definition after a change. When somebody else changed it right after, it still has the lock version of this
+	 * change, so that the next one of this author is refused.
 	 */
 	private function reload( string $key, int $lock_version ): StoredDefinition {
 		$stored = $this->find( $key ) ?? throw new StorageFailure( 'The definition is gone.' );
 
-		return $stored->lock_version === $lock_version ? $stored : Refused::because( IssueCode::StaleRevision );
+		return $stored->lock_version === $lock_version ? $stored : new StoredDefinition( ...array_replace( get_object_vars( $stored ), array( 'lock_version' => $lock_version ) ) );
 	}
 
 	/**
