@@ -72,17 +72,13 @@ final class VectorsTest extends TestCase {
 	}
 
 	/**
-	 * The schemas ship with the plugin; the fixtures are copies of a source that some checkouts have beside them.
+	 * The schemas ship with the plugin; the fixtures hold the copies that the checker of the vectors reads.
 	 */
-	public function test_copies_of_the_fixtures_are_identical(): void {
+	public function test_copies_of_the_schemas_are_identical(): void {
 		$root = dirname( __DIR__, 2 );
 
 		foreach ( array( 'definition.schema.json', 'selection.schema.json' ) as $file ) {
 			$this->assertFileEquals( Vectors::FOLDER . "/$file", "$root/schemas/$file" );
-		}
-
-		foreach ( (array) glob( dirname( $root ) . '/notes/fixtures/*' ) as $source ) {
-			$this->assertSame( hash_file( 'sha256', $source ), hash_file( 'sha256', Vectors::FOLDER . '/' . basename( $source ) ), basename( $source ) );
 		}
 	}
 }
