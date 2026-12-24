@@ -117,7 +117,8 @@ final class OrderView {
 		wp_register_style( self::STYLE, false, array(), CWCHOICE_VERSION );
 
 		if ( ! wp_style_is( self::STYLE ) ) {
-			wp_add_inline_style( self::STYLE, '.cwchoice-part > td:first-child { padding-inline-start: 2.5em; }' );
+			// The class counts more than once to win over the tables of themes.
+			wp_add_inline_style( self::STYLE, '.cwchoice-part.cwchoice-part.cwchoice-part > td:first-child { padding-inline-start: 2.5em; }' );
 			wp_enqueue_style( self::STYLE );
 		}
 	}
