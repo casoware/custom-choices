@@ -47,6 +47,22 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  integration:
+    name: Integration tests on the current pair
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - run: bin/composer install --no-interaction --no-progress
+      - run: bin/test-env up
+      - run: bin/composer integration
+      - run: bin/composer http
+      - run: bin/test-env down
+        if: always()
+
   build:
     name: Zip build
     runs-on: ubuntu-latest

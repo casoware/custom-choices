@@ -1,0 +1,87 @@
+# Everything that ci.yml leaves out because it takes long: both compatibility pairs on every PHP version, the
+# browser suites and the WordPress.org plugin check. Run it by hand at the end of a milestone; a release
+# calls it for its tag.
+name: Full test matrix
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Tag, branch or commit to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # One job per PHP version runs both pairs, which share the images and the Composer packages.
+  integration:
+    name: Integration tests on PHP ${{ matrix.php }}, ${{ matrix.storage }} order storage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.3', storage: hpos }
+          - { php: '8.4', storage: legacy }
+          - { php: '8.5', storage: hpos }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - run: bin/composer install --no-interaction --no-progress
+      - name: Minimum pair
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair min --php ${{ matrix.php }} --storage ${{ matrix.storage }}
+          bin/test-env run -- vendor/bin/phpunit --testsuite integration,http
+      - name: Current pair
+        if: ${{ !cancelled() }}
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair current --php ${{ matrix.php }} --storage ${{ matrix.storage }}
+          bin/test-env run -- vendor/bin/phpunit --testsuite integration,http
+
+  browser:
+    name: Browser suites and plugin check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Classic theme
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --theme classic
+          npm run e2e
+      - name: Block theme
+        if: ${{ !cancelled() }}
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --theme block
+          npm run e2e -- --output test-results/playwright-block-theme
+      - name: WordPress.org plugin check on the built zip
+        if: ${{ !cancelled() }}
+        run: |
+          bin/build-zip.sh
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --zip dist/casoware-custom-choices.zip
+          bin/test-env run -- bash tests/env/plugin-check.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-traces
+          path: test-results
+          retention-days: 7

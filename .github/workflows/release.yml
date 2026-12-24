@@ -37,9 +37,16 @@ jobs:
     with:
       ref: ${{ needs.release-please.outputs.tag }}
 
+  full:
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    uses: ./.github/workflows/full.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag }}
+
   zip:
     name: Attach casoware-custom-choices.zip
-    needs: [release-please, checks]
+    needs: [release-please, checks, full]
     runs-on: ubuntu-latest
     permissions:
       contents: write
