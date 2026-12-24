@@ -1,5 +1,5 @@
-# Everything that ci.yml leaves out because it takes long: both compatibility pairs on every PHP version, the
-# browser suites and the WordPress.org plugin check. Run it by hand at the end of a milestone; a release
+# Everything that ci.yml leaves out because it takes long: both compatibility pairs on every PHP version, a store with a
+# persistent object cache, the browser suites, the limits for large stores and the WordPress.org plugin check. Run it by hand at the end of a milestone; a release
 # calls it for its tag.
 name: Full test matrix
 
@@ -51,6 +51,64 @@ jobs:
           trap 'bin/test-env down' EXIT
           bin/test-env up --pair current --php ${{ matrix.php }} --storage ${{ matrix.storage }}
           bin/test-env run -- vendor/bin/phpunit --testsuite integration,http
+
+  # What one request leaves in Redis is there for the next one, so a stale price, stock or sales mode shows here.
+  object-cache:
+    name: Integration tests with a persistent object cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: bin/composer install --no-interaction --no-progress
+      - name: Classic theme
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair current --php 8.5 --cache
+          bin/test-env run -- vendor/bin/phpunit --testsuite integration,http
+      - name: Sales policy with the block theme
+        if: ${{ !cancelled() }}
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair current --php 8.5 --theme block --cache
+          bin/test-env run -- vendor/bin/phpunit --testsuite integration,http --group Q05a
+
+  # Each script fails when it is over the limit that it names.
+  large-store:
+    name: Limits for large stores
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: bin/composer install --no-interaction --no-progress
+      - name: Search in 10,000 products
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair current --php 8.5
+          bin/test-env run -- wp eval-file --use-include tests/perf/products.php --user=admin
+      - name: Impact report on 5,000 products
+        if: ${{ !cancelled() }}
+        run: |
+          trap 'bin/test-env down' EXIT
+          bin/test-env up --pair current --php 8.5
+          bin/test-env run -- wp eval-file --use-include tests/perf/impact.php --user=admin
 
   # Both themes with the current pair, and the oldest supported pair with the older order storage.
   browser:

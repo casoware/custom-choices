@@ -1,6 +1,7 @@
 <?php
 /**
- * Measures the search for products in a test store with a large catalog, and removes the products again.
+ * Measures the search for products in a test store with a large catalog, and removes the products again. It fails when
+ * one of the searches takes too long. The median counts, so that a pause of the machine does not decide.
  *
  * Usage: bin/test-env run -- wp eval-file --use-include tests/perf/products.php [products] [variable products] [variations] --user=admin
  *
@@ -22,6 +23,9 @@ require_once dirname( __DIR__, 2 ) . '/vendor/autoload.php';
 
 const FIRST = 1000000;
 const BATCH = 500;
+
+/** Milliseconds for a search. */
+const LONGEST = 1000;
 
 /**
  * @param string                  $table
@@ -128,6 +132,7 @@ $wpdb->query( "ANALYZE TABLE $wpdb->posts, $wpdb->postmeta, $wpdb->wc_product_me
 print_line( sprintf( '%d products and %d variations, database %s', $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'product'" ), $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'product_variation'" ), $wpdb->db_version() ) );
 
 $cwchoice_search = new ProductSearch( new Database( $wpdb ) );
+$cwchoice_slow   = array();
 
 foreach ( array(
 	'nothing typed'            => new ProductQuery(),
@@ -156,6 +161,11 @@ foreach ( array(
 	}
 
 	sort( $cwchoice_times );
+
+	if ( $cwchoice_times[2] >= LONGEST ) {
+		$cwchoice_slow[] = $cwchoice_name;
+	}
+
 	print_line( sprintf( '%-26s %5.0f ms (slowest of 5: %5.0f), %2d statements, %3d of %5d rows', $cwchoice_name, $cwchoice_times[2], $cwchoice_times[4], $cwchoice_queries, count( $cwchoice_page->products ), $cwchoice_page->total ) );
 }
 
@@ -180,3 +190,8 @@ foreach ( array_slice( array_values( array_filter( $cwchoice_statements, static 
 
 clean();
 wp_cache_flush();
+
+if ( array() !== $cwchoice_slow ) {
+	print_line( sprintf( 'Longer than %d ms: %s.', LONGEST, implode( ', ', $cwchoice_slow ) ) );
+	exit( 1 );
+}

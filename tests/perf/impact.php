@@ -1,7 +1,7 @@
 <?php
 /**
  * Measures the impact report and the check before publishing for a definition with many hosts in a test store, and
- * removes the hosts again.
+ * removes the hosts again. It fails when a part of the report or the check takes more memory than PHP often has.
  *
  * Usage: bin/test-env run -- wp eval-file --use-include tests/perf/impact.php [products] [variations] --user=admin
  *
@@ -27,6 +27,9 @@ use WC_Product_Variable;
 use WC_Product_Variation;
 
 require_once dirname( __DIR__, 2 ) . '/vendor/autoload.php';
+
+/** Megabytes, for PHP as a whole. */
+const MOST_MEMORY = 256;
 
 /**
  * @param int $variations Per product; 0 for a simple one.
@@ -158,3 +161,10 @@ foreach ( $cwchoice_hosts as $cwchoice_index => $cwchoice_host ) {
 
 wp_delete_term( $cwchoice_category, 'product_cat' );
 echo_line( 'Products left: %d.', (int) $cwchoice_database->value( "SELECT COUNT(*) FROM %i WHERE post_title LIKE 'Host %%'", Database::store_table( 'posts' ) ) );
+
+$cwchoice_memory = max( $cwchoice_memory, ...array_column( $cwchoice_parts, 2 ) );
+
+if ( $cwchoice_rows[0] < $cwchoice_count || $cwchoice_memory >= MOST_MEMORY ) {
+	echo_line( 'Too much: %.0f MB for %d rows, and the limit is %d MB.', $cwchoice_memory, $cwchoice_rows[0], MOST_MEMORY );
+	exit( 1 );
+}

@@ -108,7 +108,7 @@ A node kind is a class in `src/Engine/Node/` that implements `NodeType`: how its
 | `assets/src/` | TypeScript and styles, one folder per entry point |
 | `build/` | Compiled scripts, not committed |
 | `tests/` | Unit tests in `unit/`, Vitest tests in `js/`, tests against a store in `integration/`, `http/` and `e2e/` |
-| `tests/perf/` | Scripts that measure large catalogs in a test store and remove them again |
+| `tests/perf/` | Scripts that measure large catalogs in a test store, remove them again, and fail over their limit |
 | `tests/env/`, `tests/doubles/` | The test store: containers, versions, seed data, and stand-ins for a gateway, a carrier and other plugins |
 
 ### Modules
