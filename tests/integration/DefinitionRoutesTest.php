@@ -39,6 +39,7 @@ final class DefinitionRoutesTest extends StoreTestCase {
 
 	/** A new route without its capability check fails here. */
 	public function test_every_route_is_for_staff_only(): void {
+		$this->add_editor();
 		$routes = array();
 
 		foreach ( rest_get_server()->get_routes( 'casoware-custom-choices/v1' ) as $route => $handlers ) {
@@ -57,6 +58,7 @@ final class DefinitionRoutesTest extends StoreTestCase {
 			foreach ( array(
 				array( null, 401 ),
 				array( 'customer', 403 ),
+				array( 'editor', 403 ),
 				array( 'manager', 200 ),
 			) as list( $login, $status ) ) {
 				foreach ( array( 'definitions', 'revisions', 'refs', 'scopes' ) as $table ) {

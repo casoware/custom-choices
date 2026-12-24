@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Admin\ImportForm;
 use Casoware\CustomChoices\Admin\ImportText;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Import\CsvReader;
@@ -29,6 +30,26 @@ final class ImportScreenTest extends StoreTestCase {
 		$this->act_as( 'manager' );
 		ImportStore::put_all( Vectors::get( 'V21' )->legacy );
 		$this->importer = ImportStore::open();
+	}
+
+	/** The nonce is right, so that only the capability can refuse the request. */
+	public function test_the_forms_are_for_staff_only(): void {
+		$this->add_editor();
+
+		foreach ( array(
+			'customer' => false,
+			'editor'   => false,
+			'manager'  => true,
+		) as $login => $is_allowed ) {
+			$this->next_request( $login );
+			$_POST    = array(
+				'do'       => 'none',
+				'_wpnonce' => wp_create_nonce( ImportForm::nonce( 'none', 0 ) ),
+			);
+			$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- The test is the form.
+			$answer   = $this->capture( static fn() => do_action( 'admin_post_' . ImportForm::ACTION ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- As admin-post.php does.
+			$this->assertSame( $is_allowed, null !== $answer['redirect'], $login );
+		}
 	}
 
 	public function test_a_product_is_found_by_its_sku_or_id_and_never_guessed(): void {

@@ -4,12 +4,15 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Http;
 
+use Casoware\CustomChoices\Admin\ImportForm;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 
 /** The screen for staff, and what two of them can do at the same moment. */
 final class LibraryPageTest extends HttpTestCase {
 	private const PAGE = '/wp-admin/admin.php?page=casoware-custom-choices';
+
+	private const IMPORT = '/wp-admin/admin.php?page=casoware-custom-choices-import';
 
 	private const ROUTES = '/wp-json/casoware-custom-choices/v1/definitions';
 
@@ -22,8 +25,11 @@ final class LibraryPageTest extends HttpTestCase {
 		$customer->log_in( 'customer' );
 		$this->assertStringNotContainsString( 'cwchoice-editor', $customer->get( self::PAGE )->body );
 
+		$this->assertSame( 403, $customer->get( self::IMPORT )->status );
+
 		$manager = $this->shopper();
 		$nonce   = $this->nonce( $manager, 'manager' );
+		$this->assertSame( 200, $manager->get( self::IMPORT )->status );
 		$this->assertStringNotContainsString( 'build/editor.js', $manager->get( '/wp-admin/admin.php?page=wc-settings' )->body );
 
 		// Without the nonce a cookie proves nothing: another site can send it as well.
@@ -33,6 +39,42 @@ final class LibraryPageTest extends HttpTestCase {
 		$answer = $manager->get( self::ROUTES, array( 'X-WP-Nonce' => $nonce ) );
 		$this->assertSame( 200, $answer->status );
 		$this->assertStringContainsString( 'no-store', $answer->headers['cache-control'] );
+	}
+
+	/** An editor works in the administration every day, and with everything but the shop. */
+	public function test_an_editor_gets_neither_a_screen_nor_a_route(): void {
+		wp_cache_flush();
+		$this->assertIsInt(
+			wp_insert_user(
+				array(
+					'user_login' => 'editor',
+					'user_pass'  => 'editor',
+					'user_email' => 'editor@shop.test',
+					'role'       => 'editor',
+				)
+			)
+		);
+		$editor = $this->shopper();
+		$editor->log_in( 'editor' );
+		$home = $editor->get( '/wp-admin/edit.php' );
+		$this->assertSame( 200, $home->status );
+		$this->assertStringNotContainsString( 'page=casoware-custom-choices', $home->body );
+
+		foreach ( array( self::PAGE, self::PAGE . '&definition=cable', self::IMPORT, self::IMPORT . '&host=850' ) as $path ) {
+			$answer = $editor->get( $path );
+			$this->assertSame( 403, $answer->status, $path );
+			$this->assertStringNotContainsString( 'cwchoice-', $answer->body, $path );
+		}
+
+		$this->assertSame( 403, $editor->post( '/wp-admin/admin-post.php', array( 'action' => ImportForm::ACTION ) )->status );
+
+		// With the nonce that every page of the administration has for its scripts.
+		$this->assertSame( 1, preg_match( '/createNonceMiddleware\( "(\w+)" \)/', $editor->get( '/wp-admin/post-new.php' )->body, $nonce ) );
+
+		foreach ( array( self::ROUTES, self::ROUTES . '/cable', '/wp-json/casoware-custom-choices/v1/products/search?search=lamp', '/wp-json/casoware-custom-choices/v1/products/601/usage' ) as $route ) {
+			$answer = $editor->get( $route, array( 'X-WP-Nonce' => $nonce[1] ) );
+			$this->assertSame( array( 403, 'cwchoice_forbidden' ), array( $answer->status, $answer->json()['code'] ), $route );
+		}
 	}
 
 	public function test_two_people_never_overwrite_each_other(): void {

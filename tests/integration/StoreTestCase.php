@@ -119,6 +119,22 @@ abstract class StoreTestCase extends TestCase {
 		$this->assertSame( array(), $violations );
 	}
 
+	/** Somebody who writes for the site and has nothing to do with the shop. The store has no such user of its own. */
+	protected function add_editor(): string {
+		$this->assertIsInt(
+			wp_insert_user(
+				array(
+					'user_login' => 'editor',
+					'user_pass'  => 'editor',
+					'user_email' => 'editor@shop.test',
+					'role'       => 'editor',
+				)
+			)
+		);
+
+		return 'editor';
+	}
+
 	/** Continue as this user: "customer", "manager", "admin", or null for a guest. The cart starts over. */
 	protected function act_as( ?string $login ): void {
 		$this->next_request( $login );
