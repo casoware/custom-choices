@@ -39,6 +39,7 @@ add_filter(
 | `tax_exempt` | boolean | Whether the customer pays no tax |
 
 - A price replaces the active price. The regular price, the stock and the sales policy stay as they are.
+- An accessory that the shopper buys as [an item of its own](accessories.md) is an ordinary row of the cart. It has the price of the shop, not the one of the list.
 - A product without a catalog price stays unavailable, also when the list names it.
 - A result that breaks a rule is ignored as a whole. The catalog prices apply, and the WooCommerce log says so under `casoware-custom-choices`.
 - The filter runs for every calculation. Read your prices in one query and not one by one.

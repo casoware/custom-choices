@@ -10,7 +10,7 @@ The order also keeps a record of each configured product: its choices and answer
 |---|---|
 | Order pages and emails to the customer | The main product with the answers, its parts below it. Parts have no link to a product page. |
 | Emails to the shop | The same as the customer gets |
-| Order screen of the staff | In addition private answers, codes, production instructions, questions without an answer, how each part is supplied, the revision of the choices, and the SKU when ordered if the product has another one now |
+| Order screen of the staff | In addition private answers, codes, production instructions, questions without an answer, how each part is supplied, the revision of the choices, and the SKU when ordered if the product has another one now, and accessories that the customer bought as [items of their own](accessories.md) |
 
 An answer to a question that is set to private appears only on the order screen of the staff. It is in no email, because an email can be forwarded.
 
