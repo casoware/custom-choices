@@ -5,9 +5,11 @@ import {
 	api,
 	expectCable,
 	keyboard,
+	lookUp,
 	mouse,
 	opened,
 	panel,
+	resultOf,
 	saved,
 	SCREEN,
 	type Stored,
@@ -99,9 +101,10 @@ test( 'a variation that is offered keeps its attributes, and can be published', 
 	await open( page, 'cable', 'Add an adapter' );
 	await panel( page ).getByRole( 'button', { name: 'Add products' } ).click();
 	const dialog = page.getByRole( 'dialog' );
-	await dialog.getByRole( 'searchbox' ).fill( 'End' );
-	await dialog.getByRole( 'button', { name: 'Variations' } ).first().click();
-	await dialog.getByRole( 'button', { name: /Left/ } ).click();
+	await lookUp( page, mouse, 'End' );
+	const ends = resultOf( page, 'Ends' );
+	await ends.getByRole( 'button', { name: 'Variations' } ).click();
+	await ends.getByRole( 'button', { name: /Left/ } ).click();
 	await expect( dialog.getByText( /^Added: / ) ).toBeVisible();
 	await page.keyboard.press( 'Escape' );
 	await saved( page );
@@ -117,6 +120,93 @@ test( 'a variation that is offered keeps its attributes, and can be published', 
 	] );
 	await publish( page );
 	await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
+} );
+
+test( 'nothing is chosen from the results of an earlier search', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Add an adapter' );
+	let answer = () => {};
+	const isAnswered = new Promise< void >( ( resolve ) => {
+		answer = resolve;
+	} );
+	await page.route( /products\/search\?.*search=Ends/, async ( route ) => {
+		await isAnswered;
+		await route.continue();
+	} );
+	await page.route( /products\/search\?.*search=Kit/, ( route ) =>
+		route.abort()
+	);
+	await panel( page ).getByRole( 'button', { name: 'Add products' } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	const search = dialog.getByRole( 'searchbox' );
+	const list = dialog.locator( '.cwchoice-picker__results' );
+	const old = resultOf( page, 'Kit' ).getByRole( 'button' );
+	await expect( old ).toBeVisible();
+
+	// From the first letter on, with the mouse and with the keyboard.
+	await search.fill( 'Ends' );
+	expect( await list.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+	const place = await old.boundingBox();
+	await page.mouse.click( ( place?.x ?? 0 ) + 20, ( place?.y ?? 0 ) + 10 );
+	await search.focus();
+
+	for ( let stop = 0; stop < 5; stop++ ) {
+		await page.keyboard.press( 'Tab' );
+		expect(
+			await list.evaluate( ( element ) =>
+				element.contains( element.ownerDocument.activeElement )
+			)
+		).toBe( false );
+	}
+
+	await search.focus();
+	await expect( old ).toBeVisible();
+	await expect( dialog.getByText( /^Added: / ) ).toHaveCount( 0 );
+
+	answer();
+	await expect( resultOf( page, 'Ends' ) ).toBeVisible();
+	await expect( old ).toHaveCount( 0 );
+	await expect( list ).not.toHaveAttribute( 'inert' );
+	await expect( search ).toBeFocused();
+
+	// A search that fails says so, and leaves nothing from before.
+	await search.fill( 'Kit' );
+	await expect( dialog.getByRole( 'status' ).first() ).not.toBeEmpty();
+	await expect( dialog.getByRole( 'listitem' ) ).toHaveCount( 0 );
+	await expect( dialog.getByRole( 'status' ).first() ).toContainText(
+		/[a-z]{3}/
+	);
+	await expect( list ).not.toHaveAttribute( 'inert' );
+	await search.fill( 'Adapter' );
+	await resultOf( page, 'Adapter' ).getByRole( 'button' ).click();
+	await expect( dialog.getByText( 'Added: Adapter' ) ).toBeVisible();
+} );
+
+test( 'the results stay in reach while more of them are loaded', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Add an adapter' );
+	await page.route( /products\/search\?.*page=1\b/, async ( route ) => {
+		const response = await route.fetch();
+		await route.fulfill( {
+			response,
+			json: { ...( await response.json() ), pages: 2 },
+		} );
+	} );
+	const isAsked = page.waitForRequest( /products\/search\?.*page=2\b/ );
+	// Never answered.
+	await page.route( /products\/search\?.*page=2\b/, () => {} );
+	await panel( page ).getByRole( 'button', { name: 'Add products' } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	await dialog.getByRole( 'button', { name: 'Show more' } ).click();
+	await isAsked;
+	await resultOf( page, 'Kit' ).getByRole( 'button' ).click();
+	await expect( dialog.getByText( 'Added: Kit' ) ).toBeVisible();
 } );
 
 test( 'a product that the shop refuses is named at its choice', async ( {

@@ -18,6 +18,8 @@ export interface Results< T > {
 	items: T[];
 	hasMore: boolean;
 	isBusy: boolean;
+	/** Whether the items belong to another text than the one that is there now. */
+	isStale: boolean;
 	error: string;
 	more: () => void;
 }
@@ -32,9 +34,10 @@ export function useSearch< T >(
 	search: Search< T >,
 	text: string
 ): Results< T > {
-	const [ found, setFound ] = useState< Found< T > >( {
+	const [ found, setFound ] = useState< Found< T > & { of: string } >( {
 		items: [],
 		hasMore: false,
+		of: text,
 	} );
 	const [ page, setPage ] = useState( 1 );
 	const [ isBusy, setBusy ] = useState( true );
@@ -63,14 +66,25 @@ export function useSearch< T >(
 									? next.items
 									: [ ...items, ...next.items ],
 							hasMore: next.hasMore,
+							of: text,
 						} ) );
 						setBusy( false );
 					}
 				} catch ( reason ) {
 					if ( ! abort.signal.aborted ) {
 						setError(
-							reason instanceof ApiError ? reason.message : ''
+							reason instanceof ApiError
+								? reason.message
+								: __(
+										'The server did not answer.',
+										'casoware-custom-choices'
+									)
 						);
+
+						if ( page === 1 ) {
+							setFound( { items: [], hasMore: false, of: text } );
+						}
+
 						setBusy( false );
 					}
 				}
@@ -84,9 +98,14 @@ export function useSearch< T >(
 		};
 	} );
 
+	const { items, hasMore, of } = found;
+	const isStale = of !== text;
+
 	return {
-		...found,
-		isBusy,
+		items,
+		hasMore,
+		isBusy: isBusy || isStale,
+		isStale,
 		error,
 		more: () => setPage( ( now ) => now + 1 ),
 	};
@@ -111,7 +130,7 @@ const countText = ( count: number, hasMore: boolean ) =>
 			);
 
 export const ResultList = < T extends { id: number | string } >( {
-	results: { items, hasMore, isBusy, error, more },
+	results: { items, hasMore, isBusy, isStale, error, more },
 	children,
 }: {
 	results: Results< T >;
@@ -126,7 +145,14 @@ export const ResultList = < T extends { id: number | string } >( {
 						? __( 'Nothing found.', 'casoware-custom-choices' )
 						: countText( items.length, hasMore ) ) ) }
 		</div>
-		<ul className="cwchoice-picker__results">
+		<ul
+			className="cwchoice-picker__results"
+			aria-busy={ isStale }
+			// Rows of an earlier search take no clicks and no keys. As a property, React would not write it in every version.
+			ref={ ( list ) => {
+				list?.toggleAttribute( 'inert', isStale );
+			} }
+		>
 			{ items.map( ( item ) => (
 				<li key={ item.id }>{ children( item ) }</li>
 			) ) }

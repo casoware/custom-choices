@@ -813,6 +813,10 @@ $narrow: 782px;
 	&__results {
 		margin: 0;
 
+		&[inert] {
+			opacity: 0.5;
+		}
+
 		li {
 			margin: 0;
 			border-block-start: 1px solid $line;

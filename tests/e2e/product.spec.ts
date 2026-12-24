@@ -105,7 +105,9 @@ test( 'a part that does not exist yet is created where it is needed', async ( {
 	await kit.getByRole( 'button', { name: 'Attach a definition…' } ).click();
 	await dialog.getByRole( 'searchbox' ).fill( 'cable' );
 	expect( await violationsIn( page, '.cwchoice-dialog' ) ).toEqual( [] );
-	await dialog.getByRole( 'button', { name: /^Attach: / } ).click();
+	await dialog
+		.getByRole( 'button', { name: 'Attach: Definition cable@7' } )
+		.click();
 	await expect(
 		dialog.getByText( /The shop shows it when you publish/ )
 	).toBeVisible();

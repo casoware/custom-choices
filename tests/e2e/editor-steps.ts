@@ -72,6 +72,35 @@ export function keyboard( page: Page ): Hands {
 }
 
 /**
+ * Look up something in the open dialog and wait for the answer. The rows of the search before stay until then.
+ *
+ * @param page
+ * @param hands
+ * @param text
+ */
+export async function lookUp(
+	page: Page,
+	hands: Hands,
+	text: string
+): Promise< void > {
+	const dialog = page.getByRole( 'dialog' );
+	await hands.type( dialog.getByRole( 'searchbox' ), text );
+	await expect( dialog.locator( '[aria-busy="true"]' ) ).toHaveCount( 0 );
+}
+
+/**
+ * The row of a product in the open dialog, with its variations once they are open.
+ *
+ * @param page
+ * @param text That only this product shows, as a whole: its name or SKU.
+ */
+export const resultOf = ( page: Page, text: string ): Locator =>
+	page
+		.getByRole( 'dialog' )
+		.locator( '.cwchoice-picker__results > li' )
+		.filter( { has: page.getByText( text, { exact: true } ) } );
+
+/**
  * Look up a product in the open dialog and take it.
  *
  * @param page
@@ -83,14 +112,9 @@ export async function pick(
 	hands: Hands,
 	sku: string
 ): Promise< void > {
-	const dialog = page.getByRole( 'dialog' );
-	await hands.type( dialog.getByRole( 'searchbox' ), sku );
-	const result = dialog
-		.getByRole( 'listitem' )
-		.filter( { has: page.getByText( sku, { exact: true } ) } )
-		.getByRole( 'button' )
-		.first();
-	await hands.press( result );
+	await lookUp( page, hands, sku );
+	// The first button of a row is the product itself.
+	await hands.press( resultOf( page, sku ).getByRole( 'button' ).first() );
 }
 
 async function addNode(
