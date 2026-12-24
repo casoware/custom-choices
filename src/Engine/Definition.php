@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Engine\Definition\Rule;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
 use Casoware\CustomChoices\Engine\Validation\NodeKinds;
+use stdClass;
 
 /**
  * One revision of a definition. It can be read, which does not mean that it may be published: see Publication.
@@ -76,6 +77,30 @@ final readonly class Definition {
 	}
 
 	/**
+	 * The same definition with the texts of a locale. Keys are `node.label`, `node.help`, `node.placeholder`,
+	 * `node.option.label`, `node.option.help` and `rule.reason`, with the IDs of the document. A text without a
+	 * translation stays, and so do the hash and the canonical JSON.
+	 *
+	 * @param string $locale Such as `de_DE`.
+	 */
+	public function in_locale( string $locale ): self {
+		$texts = $this->translations[ $locale ] ?? array();
+
+		if ( array() === $texts ) {
+			return $this;
+		}
+
+		$document = Json::decode( $this->canonical, null, DefinitionReader::MAX_DEPTH );
+		self::translate_nodes( $document->nodes, $texts );
+
+		foreach ( $document->rules as $rule ) {
+			self::translate( $rule, $rule->id, array( 'reason' ), $texts );
+		}
+
+		return new self( ...array( 'canonical' => $this->canonical ) + get_object_vars( self::from_data( $document ) ) );
+	}
+
+	/**
 	 * Every node, each parent before its children, by its position in the document.
 	 *
 	 * @return array<string, Node>
@@ -97,5 +122,34 @@ final readonly class Definition {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * @param list<stdClass>        $nodes
+	 * @param array<string, string> $texts
+	 */
+	private static function translate_nodes( array $nodes, array $texts ): void {
+		foreach ( $nodes as $node ) {
+			self::translate( $node, $node->id, array( 'label', 'help', 'placeholder' ), $texts );
+
+			foreach ( $node->options ?? array() as $option ) {
+				self::translate( $option, "{$node->id}.{$option->id}", array( 'label', 'help' ), $texts );
+			}
+
+			self::translate_nodes( $node->children ?? array(), $texts );
+		}
+	}
+
+	/**
+	 * @param list<string>          $properties
+	 * @param array<string, string> $texts
+	 */
+	private static function translate( stdClass $part, string $id, array $properties, array $texts ): void {
+		foreach ( $properties as $property ) {
+			// A text that the document does not have is not one that this kind of node can have.
+			if ( isset( $part->{$property}, $texts[ "$id.$property" ] ) ) {
+				$part->{$property} = $texts[ "$id.$property" ];
+			}
+		}
 	}
 }

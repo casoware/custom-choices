@@ -54,6 +54,41 @@ final readonly class QuoteService implements HostRules {
 	}
 
 	/**
+	 * What the form of a product shows before the shopper made any choice. The issues say what is still open.
+	 *
+	 * @param int|null              $variation_id Null while none is chosen.
+	 * @param array<string, string> $attributes   Of the host, by axis.
+	 * @param string|null           $locale       Such as `de_DE`; null for the language of the request.
+	 */
+	public function form( int $product_id, ?int $variation_id = null, array $attributes = array(), ?string $locale = null ): Offer {
+		$definitions = self::translated( $this->targets->for_host( $product_id, $variation_id ), $locale );
+		$selection   = Selection::of( $product_id, $variation_id, $attributes, 1, self::revisions( $definitions ), array(), array(), array() );
+
+		return Offer::of( $this->plan( $selection, $definitions, null ) );
+	}
+
+	/**
+	 * Where the choices of a product are asked: `form` for its add form, `manual` for a place that the merchant
+	 * chose, null when it has none.
+	 *
+	 * @param list<int> $variation_ids Of the product. One with choices is enough.
+	 */
+	public function placement( int $product_id, array $variation_ids = array() ): ?string {
+		$definitions = $this->targets->around( $product_id, $variation_ids );
+
+		return array() === $definitions ? null : ( in_array( 'manual', array_column( $definitions, 'placement' ), true ) ? 'manual' : 'form' );
+	}
+
+	/**
+	 * The variation that some attributes mean, for a form that sends no ID.
+	 *
+	 * @param array<string, string> $attributes By axis.
+	 */
+	public function variation( int $product_id, array $attributes ): ?int {
+		return ProductResolver::variation( $this->catalog->build( array( $product_id ) )->catalog, $product_id, $attributes );
+	}
+
+	/**
 	 * What a selection that is stored in the cart buys now, under the revisions that are in force now.
 	 *
 	 * @param int|null    $quantity Another number of hosts.
@@ -151,7 +186,17 @@ final readonly class QuoteService implements HostRules {
 	 * @return list<Definition>
 	 */
 	private function definitions( Selection $selection ): array {
-		return $this->targets->for_host( $selection->host_id, $selection->variation_id );
+		return self::translated( $this->targets->for_host( $selection->host_id, $selection->variation_id ), null );
+	}
+
+	/**
+	 * @param list<Definition> $definitions
+	 * @return list<Definition>
+	 */
+	private static function translated( array $definitions, ?string $locale ): array {
+		$locale ??= determine_locale();
+
+		return array_map( static fn( Definition $definition ): Definition => $definition->in_locale( $locale ), $definitions );
 	}
 
 	/**

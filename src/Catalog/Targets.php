@@ -32,6 +32,21 @@ final readonly class Targets {
 		);
 	}
 
+	/**
+	 * Every published definition that applies to the product or to one of its variations.
+	 *
+	 * @param list<int> $variation_ids Of the product.
+	 * @return list<Definition>
+	 */
+	public function around( int $product_id, array $variation_ids ): array {
+		return array_values(
+			array_filter(
+				$this->revisions->in_force(),
+				static fn( Definition $definition ): bool => array() !== array_filter( array( 0, ...$variation_ids ), static fn( int $id ): bool => self::apply( $definition, $product_id, 0 === $id ? null : $id ) )
+			)
+		);
+	}
+
 	private static function apply( Definition $definition, int $product_id, ?int $variation_id ): bool {
 		foreach ( $definition->exclude as $target ) {
 			if ( self::is_within( $target, $product_id, $variation_id ) ) {

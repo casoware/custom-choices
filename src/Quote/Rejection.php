@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Quote;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Policy\Denial;
 use Casoware\CustomChoices\Storage\Refused;
 use RuntimeException;
 use Throwable;
@@ -67,6 +68,11 @@ final class Rejection extends RuntimeException {
 	 */
 	public function details(): array {
 		return array_map( fn( Issue $issue ): array => $issue->to_array() + array( 'message' => IssueText::all( array( $issue ), $this->offer?->plan )[0] ), $this->issues );
+	}
+
+	/** For the Store API, which turns it into the answer of the request. */
+	public function denial(): Denial {
+		return Denial::because( $this->code(), implode( ' ', $this->messages() ), $this->http_status(), $this->details() );
 	}
 
 	/**
