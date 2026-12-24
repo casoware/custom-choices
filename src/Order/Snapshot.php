@@ -36,6 +36,9 @@ use JsonException;
  * | lines.item                | What WooCommerce charged, always without tax: subtotal, discount and total, their   |
  * |                           | taxes, and `taxes` by rate. Null for a choice that is no item of the group          |
  * | adjustments, packages     | See Plan\Adjustment and Plan\Package                                                |
+ * | independent               | Products that the customer chose here and bought as items of their own, when it was |
+ * |                           | put into the cart. Missing without any. Such an item is not tied to the group and   |
+ * |                           | says nothing about it. See Cart\Group::$apart                                       |
  *
  * A new key does not raise the schema version; a changed or removed one does.
  */
@@ -75,7 +78,7 @@ final readonly class Snapshot {
 				'subtotal'      => $plan->subtotal,
 				'taxIncluded'   => $basis['taxIncluded'],
 				'taxRemoved'    => $basis['taxRemoved'],
-			) + array_intersect_key( $all, array_flip( array( 'selection', 'contentHashes', 'planFingerprint', 'quoteFingerprint', 'currency', 'decimals', 'priceList', 'answers', 'adjustments', 'packages' ) ) )
+			) + ( array() === $group->apart ? array() : array( 'independent' => array_values( $group->apart ) ) ) + array_intersect_key( $all, array_flip( array( 'selection', 'contentHashes', 'planFingerprint', 'quoteFingerprint', 'currency', 'decimals', 'priceList', 'answers', 'adjustments', 'packages' ) ) )
 		);
 
 		return new self( $json, json_decode( $json, true, 512, JSON_THROW_ON_ERROR ) );

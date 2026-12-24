@@ -176,13 +176,14 @@ final class GroupWriter {
 			$keys[ $line->path ]         = $key;
 		}
 
-		$bought = $this->add_independent( $cart, $edit );
+		list( $bought, $apart ) = $this->add_independent( $cart, $edit );
 
 		$cart->cart_contents[ $keys[ Group::HOST ] ][ CartRows::KEY ] += array(
 			'selection'   => $plan->selection->canonical_json(),
 			'record'      => $edit->accepted ?? $plan->record(),
 			'members'     => $keys,
-			'independent' => $edit->offer === $edit->whole ? $bought : array(),
+			'independent' => array_filter( $bought, static fn( string $path ): bool => null !== $plan->line( $path ), ARRAY_FILTER_USE_KEY ),
+			'apart'       => $apart,
 			'request'     => $request,
 		);
 
@@ -195,10 +196,12 @@ final class GroupWriter {
 	/**
 	 * Add the choices that become ordinary rows. Those that an earlier version of the group bought stay as they are.
 	 *
-	 * @return array<string, array{int, int}> Product and units by path.
+	 * @return array{array<string, array{int, int}>, array<string, array<string, mixed>>} Product and units by path, and
+	 *                                                                                    everything bought so far. See Group.
 	 */
 	private function add_independent( WC_Cart $cart, Edit $edit ): array {
-		$bought = array();
+		$bought = null === $edit->whole ? $edit->bought : array();
+		$apart  = $edit->apart;
 
 		foreach ( $edit->whole->plan->lines ?? array() as $line ) {
 			if ( ! $line->independent ) {
@@ -212,10 +215,19 @@ final class GroupWriter {
 
 			if ( $units > 0 ) {
 				self::add( $cart, $line->product->product_id, (int) $line->product->variation_id, $line->product->attributes, $units, array() );
+
+				$apart[ "$line->path:$id" ] = array(
+					'path'        => $line->path,
+					'label'       => $line->label,
+					'name'        => $line->name,
+					'productId'   => $line->product->product_id,
+					'variationId' => $line->product->variation_id,
+					'units'       => $units + ( $apart[ "$line->path:$id" ]['units'] ?? 0 ),
+				);
 			}
 		}
 
-		return $bought;
+		return array( $bought, $apart );
 	}
 
 	/**

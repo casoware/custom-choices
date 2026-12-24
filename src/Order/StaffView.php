@@ -73,6 +73,12 @@ final readonly class StaffView {
 
 		if ( Group::HOST === $meta->path ) {
 			$this->show_missing( $item->get_order(), $snapshot );
+
+			foreach ( $snapshot->data['independent'] ?? array() as $product ) {
+				/* translators: 1: name of a product, 2: number of units. */
+				echo '<div>' . esc_html( sprintf( __( 'Chosen as an item of its own: %1$s × %2$d', 'casoware-custom-choices' ), $product['name'], $product['units'] ) ) . '</div>';
+			}
+
 			/* translators: 1: names and revisions of definitions, 2: ID of the configured product. */
 			echo '<div class="cwchoice-build">' . esc_html( sprintf( __( 'Choices %1$s, build %2$s', 'casoware-custom-choices' ), $snapshot->data['selection']['definitionRevision'] ?? '', $meta->group ) ) . '</div>';
 		}

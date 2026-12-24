@@ -21,7 +21,11 @@ final readonly class Group {
 	 * @param int                                                                              $quantity  Of the host.
 	 * @param string                                                                           $selection JSON; empty when the host is missing.
 	 * @param array{fingerprint: string|null, basis: string, amounts: array<string, int>}|null $record    What the shopper accepted.
-	 * @param array<string, array{int, int}>                                                   $independent Product and units by path of choices that became ordinary rows.
+	 * @param array<string, array{int, int}>                                                   $independent Product and units by path of choices that became ordinary rows and that the
+	 *                                                                                                    selection still names.
+	 * @param array<string, array{path: string, label: string, name: string, productId: int, variationId: int|null, units: int}> $apart Everything that was
+	 *                                                                                                    bought with the group as an ordinary row. The
+	 *                                                                                                    shopper may have changed those rows since.
 	 * @param string                                                                           $request   ID of the request that wrote this version.
 	 * @param list<string>                                                                     $broken    Paths that are missing, there twice, or not as the host says.
 	 * @param Assessment|null                                                                  $assessment Null when the group was not evaluated in this request.
@@ -37,6 +41,7 @@ final readonly class Group {
 		public string $selection,
 		public ?array $record,
 		public array $independent,
+		public array $apart,
 		public string $request,
 		public array $broken,
 		public ?Assessment $assessment = null,

@@ -72,12 +72,14 @@ final readonly class GroupCart {
 			function ( WC_Cart $cart ) use ( $group_id, $version, $selection, $quote_fingerprint ): Edit {
 				$group = self::find( $cart, $group_id, $version );
 
-				return $this->rewrite( $group, self::accepted( $this->quotes->quote( $selection, $group_id ), $quote_fingerprint ) );
+				$offer = self::accepted( $this->quotes->quote( $selection, $group_id ), $quote_fingerprint );
+
+				return $this->rewrite( $group, $offer, whole: $offer );
 			}
 		);
 	}
 
-	/** The same build in another number. */
+	/** The same build in another number. Choices that became ordinary rows keep theirs. */
 	public function quantity( string $request_id, string $group_id, int $version, int $quantity ): Outcome {
 		return $this->operate(
 			'quantity',
@@ -168,7 +170,7 @@ final readonly class GroupCart {
 					throw Rejection::because( 'quote_changed', '', $offer ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
 				}
 
-				return new Edit( $group, ( $group->version ?? $removed['version'] ) + 1, $this->quotes->linked_part( $offer, $group_id ), $offer, $removed['independent'], 'dearer' === $change ? $removed['record'] : null, array() );
+				return new Edit( $group, ( $group->version ?? $removed['version'] ) + 1, $this->quotes->linked_part( $offer, $group_id ), null, $removed['independent'], 'dearer' === $change ? $removed['record'] : null, array(), $removed['apart'] ?? array() );
 			}
 		);
 	}
@@ -326,11 +328,12 @@ final readonly class GroupCart {
 	}
 
 	/**
-	 * @param Offer                     $offer   What the group will be, with the choices that become ordinary rows.
+	 * @param Offer                     $offer   What the group will be.
 	 * @param array<string, mixed>|null $removed See Edit.
+	 * @param Offer|null                $whole   See Edit.
 	 */
-	private function rewrite( Group $group, Offer $offer, ?array $removed = null ): Edit {
-		return new Edit( $group, $group->version + 1, $this->quotes->linked_part( $offer, $group->id ), $offer, $group->independent, null, $removed );
+	private function rewrite( Group $group, Offer $offer, ?array $removed = null, ?Offer $whole = null ): Edit {
+		return new Edit( $group, $group->version + 1, $this->quotes->linked_part( $offer, $group->id ), $whole, $group->independent, null, $removed, $group->apart );
 	}
 
 	/**
@@ -355,6 +358,11 @@ final readonly class GroupCart {
 	 */
 	private static function is_dearer_each( Group $group, Offer $offer ): bool {
 		foreach ( $offer->plan->lines ?? array() as $line ) {
+			// The shop decides what an ordinary row costs.
+			if ( $line->independent ) {
+				continue;
+			}
+
 			$before = $group->units[ $line->path ] ?? 0;
 
 			if ( $line->amount * $before > ( $group->record['amounts'][ $line->path ] ?? 0 ) * $line->units || 0 === $before ) {
@@ -391,6 +399,7 @@ final readonly class GroupCart {
 			'selection'   => $group->selection,
 			'record'      => $group->record,
 			'independent' => $group->independent,
+			'apart'       => $group->apart,
 		);
 	}
 

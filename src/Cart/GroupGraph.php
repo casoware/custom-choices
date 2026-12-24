@@ -98,6 +98,7 @@ final class GroupGraph {
 			$host['selection'] ?? '',
 			$host['record'] ?? null,
 			$host['independent'] ?? array(),
+			$host['apart'] ?? array(),
 			$host['request'] ?? '',
 			array_values( array_unique( $broken ) )
 		);
