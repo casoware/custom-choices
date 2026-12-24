@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
@@ -181,6 +182,51 @@ final class DefinitionRoutesTest extends StoreTestCase {
 		$paused = $this->move( $this->definition( 'cable' ), 'paused' );
 
 		$this->assertStringContainsString( 'open cart', $this->move( $paused, 'trashed', 409 )['message'] );
+	}
+
+	/**
+	 * A cart without a session does not keep a definition out of the trash, and can return later. It then meets the same
+	 * as after a pause. Taking the definition out of the trash changes nothing for shoppers.
+	 */
+	public function test_only_a_published_definition_is_in_force(): void {
+		$this->act_as( 'manager' );
+		$published = DefinitionStore::publish( 'cable@7' );
+		LiveCart::add( Selections::cable() );
+		$this->assertSame( array( 'cable@7', false, array( 'ok' ) ), $this->shop() );
+
+		$paused = $this->move( $this->definition( 'cable' ), 'paused' );
+		$closed = $this->shop();
+		$this->assertSame( array( '', true, array( 'blocked' ) ), $closed );
+
+		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}woocommerce_sessions" );
+		$trashed = $this->move( $paused, 'trashed' );
+		$this->assertSame( $closed, $this->shop() );
+
+		$restored = $this->move( $trashed, 'restored' );
+		$this->assertSame( array( 'paused', $published->published_revision ), array( $restored['status'], $restored['publishedRevision'] ) );
+		$this->assertSame( $closed, $this->shop() );
+
+		$this->move( $restored, 'published' );
+		$this->assertSame( array( 'cable@7', false, array( 'ok' ) ), $this->shop() );
+	}
+
+	/**
+	 * What shoppers get for the product 100 in a new request: the definitions of its form, whether it can be bought as
+	 * it is, and the states of the groups in the cart.
+	 *
+	 * @return array{string, bool, list<string>}
+	 */
+	private function shop(): array {
+		$this->next_request();
+		$states = array_map( static fn( Group $group ): string => $group->state()->value, array_values( LiveCart::groups()->groups() ) );
+		$row    = WC()->cart->add_to_cart( 100, 1, 101, array( 'attribute_pa_finish' => 'black' ) );
+		wc_clear_notices();
+
+		if ( false !== $row ) {
+			WC()->cart->remove_cart_item( $row );
+		}
+
+		return array( $this->rest( 'GET', '/casoware-custom-choices/v1/products/100/form' )->get_data()['revision'] ?? '', false !== $row, $states );
 	}
 
 	/**
