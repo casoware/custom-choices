@@ -13,53 +13,58 @@ import { expect, test } from './store';
 
 // A product that is sold only as a component: nobody finds it, and everybody can choose it at its host.
 
-test(
-	'S02: the sleeve cannot be found, and sells through its host',
-	{ tag: '@Q05a' },
-	async ( { page, store } ) => {
-		await openCable( page, store, 'classic' );
-		await page.goto( '/?s=sleeve&post_type=product' );
-		await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
-		expect( ( await page.goto( '/product/sleeve-blk/' ) )?.status() ).toBe(
-			404
-		);
-		await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
+for ( const cart of [ 'classic', 'block' ] as const ) {
+	test(
+		`S02: the sleeve cannot be found, and sells through its host (${ cart } cart)`,
+		{ tag: '@Q05a' },
+		async ( { page, store } ) => {
+			await store.useCheckout( cart );
+			await openCable( page, store, 'classic' );
+			await page.goto( '/?s=sleeve&post_type=product' );
+			await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
+			expect(
+				( await page.goto( '/product/sleeve-blk/' ) )?.status()
+			).toBe( 404 );
+			await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
 
-		await page.goto( '/product/cab/' );
-		await chooseCable( page );
-		await chooseFinish( page, 'classic', 'black' );
-		await expect( page.locator( '[data-cwchoice-total]' ) ).toHaveText(
-			'$121.20'
-		);
-		await button( page ).click();
-		await expect( page.locator( '[data-cwchoice-status]' ) ).toContainText(
-			'Added to your cart.'
-		);
-		expect( await rows( page ) ).toEqual( [
-			'7600',
-			'1800',
-			'600',
-			'500',
-			'1620',
-		] );
+			await page.goto( '/product/cab/' );
+			await chooseCable( page );
+			await chooseFinish( page, 'classic', 'black' );
+			await expect( page.locator( '[data-cwchoice-total]' ) ).toHaveText(
+				'$121.20'
+			);
+			await button( page ).click();
+			await expect(
+				page.locator( '[data-cwchoice-status]' )
+			).toContainText( 'Added to your cart.' );
+			expect( await rows( page ) ).toEqual( [
+				'7600',
+				'1800',
+				'600',
+				'500',
+				'1620',
+			] );
 
-		// The cart names the part, and nothing leads to a page that does not exist for the shopper.
-		await page.goto(
-			store.theme === 'classic' ? '/classic-cart/' : '/cart/'
-		);
-		await expect( page.getByText( 'Sleeve Blk' ).first() ).toBeVisible();
-		await expect(
-			page.getByRole( 'link', { name: /Sleeve Blk/ } )
-		).toHaveCount( 0 );
+			// The cart names the part, and nothing leads to a page that does not exist for the shopper.
+			await page.goto( cart === 'classic' ? '/classic-cart/' : '/cart/' );
+			await expect(
+				page.getByText( 'Sleeve Blk' ).first()
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'link', { name: /Sleeve Blk/ } )
+			).toHaveCount( 0 );
 
-		await placeOrder( page, store.theme );
-		await expect( page.getByText( 'Sleeve Blk' ).first() ).toBeVisible();
-		await expect(
-			page.getByRole( 'link', { name: /Sleeve Blk/ } )
-		).toHaveCount( 0 );
-		expect( await store.stock( 601 ) ).toBe( 3 );
-	}
-);
+			await placeOrder( page, cart );
+			await expect(
+				page.getByText( 'Sleeve Blk' ).first()
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'link', { name: /Sleeve Blk/ } )
+			).toHaveCount( 0 );
+			expect( await store.stock( 601 ) ).toBe( 3 );
+		}
+	);
+}
 
 for ( const form of FORMS ) {
 	test(

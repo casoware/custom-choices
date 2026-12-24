@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { CartPage, CARTS, type CartKind } from './carts';
 import {
 	button,
 	chooseCable,
@@ -24,7 +25,7 @@ const THREE_WITHOUT_ADAPTER = [ '12000', '2700', '900', '500' ];
 async function fillCart(
 	page: Page,
 	store: Store,
-	cart: 'classic' | 'block'
+	cart: CartKind
 ): Promise< string > {
 	await store.useCheckout( cart );
 	await openCable( page, store, 'classic' );
@@ -66,107 +67,52 @@ async function expectGroup(
 	] );
 }
 
-test( 'shortcode cart: quantity, remove and undo keep a group together', async ( {
-	page,
-	store,
-} ) => {
-	const id = await fillCart( page, store, 'classic' );
-	const cross = ( name: string ) =>
-		page.getByRole( 'button', { name: `Remove ${ name } from cart` } );
-	// The older pair gives every quantity the same name, so it is found through its row.
-	const quantity = ( name: string ) =>
-		page
-			.getByRole( 'row' )
-			.filter( { has: cross( name ) } )
-			.getByRole( 'spinbutton' );
-	const remove = ( name: string ) => cross( name ).click();
-	const update = () =>
-		page.getByRole( 'button', { name: 'Update cart' } ).click();
-	// Block themes show the messages of WooCommerce in their own markup.
-	const error = page.locator(
-		'.woocommerce-error, .wc-block-components-notice-banner.is-error'
-	);
-	const undo = () => page.getByRole( 'link', { name: 'Undo?' } ).click();
+const PARTS = [ 'Len Long', 'Sleeve Blk', 'Label Set', 'Adapter' ];
 
-	// The quantity of the main product is the quantity of the group.
-	await quantity( 'Cab - Black' ).fill( '3' );
-	await update();
-	await expectRows( page, [ ...THREE, MAT ] );
-	await expect( quantity( 'Sleeve Blk' ) ).toHaveValue( '3' );
-	await expectGroup( page, id, 17120 );
+for ( const kind of CARTS ) {
+	test( `${ kind } cart: quantity, remove and undo keep a group together`, async ( {
+		page,
+		store,
+	} ) => {
+		const id = await fillCart( page, store, kind );
+		const cart = new CartPage( page, kind );
 
-	// A part has no quantity of its own.
-	await quantity( 'Sleeve Blk' ).fill( '1' );
-	await update();
-	await expect( error ).toBeVisible();
-	await expect( quantity( 'Sleeve Blk' ) ).toHaveValue( '3' );
-	await expectRows( page, [ ...THREE, MAT ] );
+		// The quantity of the main product is the quantity of the group. A part has none of its own.
+		await cart.change( cart.row( 'Cab' ), 3 );
+		await expectRows( page, [ ...THREE, MAT ] );
+		await expect
+			.poll( () => cart.units( cart.row( 'Sleeve Blk' ) ) )
+			.toBe( 3 );
+		await expectGroup( page, id, 17120 );
 
-	// The adapter was the choice of the shopper: it can go, and come back.
-	await remove( 'Adapter' );
-	await expectRows( page, [ ...THREE_WITHOUT_ADAPTER, MAT ] );
-	await expectGroup( page, id, 16100 );
-	await undo();
-	await expect( quantity( 'Adapter' ) ).toHaveValue( '1' );
-	expect( sorted( await rows( page ) ) ).toEqual(
-		sorted( [ ...THREE, MAT ] )
-	);
-	await expectGroup( page, id, 17120 );
+		for ( const part of PARTS ) {
+			await expect(
+				cart.row( part ).locator( 'input:not([readonly])' )
+			).toHaveCount( 0 );
+		}
 
-	// The length is required.
-	await remove( 'Len Long' );
-	await expect( error ).toBeVisible();
-	await expect( quantity( 'Len Long' ) ).toHaveValue( '3' );
-	await expectGroup( page, id, 17120 );
+		// The adapter was the choice of the shopper: it can go, and come back. The length is required.
+		await expect( cart.remover( cart.row( 'Len Long' ) ) ).toHaveCount( 0 );
+		await cart.remover( cart.row( 'Adapter' ) ).click();
+		await expectRows( page, [ ...THREE_WITHOUT_ADAPTER, MAT ] );
+		await expectGroup( page, id, 16100 );
+		await cart.undo().click();
+		await expect( cart.row( 'Adapter' ) ).toBeVisible();
+		expect( sorted( await rows( page ) ) ).toEqual(
+			sorted( [ ...THREE, MAT ] )
+		);
+		await expectGroup( page, id, 17120 );
 
-	await remove( 'Cab - Black' );
-	await expectRows( page, [ MAT ] );
-	expect( await groups( page ) ).toEqual( [] );
-	await undo();
-	await expect( quantity( 'Cab - Black' ) ).toHaveValue( '3' );
-	expect( sorted( await rows( page ) ) ).toEqual(
-		sorted( [ ...THREE, MAT ] )
-	);
-	await expectGroup( page, id, 17120 );
-} );
-
-// The Cart block offers no undo.
-test( 'Cart block: quantity and remove keep a group together', async ( {
-	page,
-	store,
-} ) => {
-	const id = await fillCart( page, store, 'block' );
-	const quantity = ( name: string ) =>
-		page.getByRole( 'spinbutton', {
-			name: `Quantity of ${ name } in your cart.`,
-		} );
-	const remove = ( name: string ) =>
-		page
-			.getByRole( 'button', { name: `Remove ${ name } from cart` } )
-			.click();
-	const error = page.locator( '.wc-block-components-notice-banner.is-error' );
-
-	await quantity( 'Cab' ).fill( '3' );
-	await expectRows( page, [ ...THREE, MAT ] );
-	await expect( quantity( 'Sleeve Blk' ) ).toHaveValue( '3' );
-	await expectGroup( page, id, 17120 );
-
-	for ( const part of [ 'Len Long', 'Sleeve Blk', 'Label Set', 'Adapter' ] ) {
-		await expect( quantity( part ) ).not.toBeEditable();
-	}
-
-	await remove( 'Len Long' );
-	await expect( error ).toBeVisible();
-	await expectRows( page, [ ...THREE, MAT ] );
-	await expectGroup( page, id, 17120 );
-
-	await remove( 'Adapter' );
-	await expectRows( page, [ ...THREE_WITHOUT_ADAPTER, MAT ] );
-	await expectGroup( page, id, 16100 );
-
-	await remove( 'Cab' );
-	await expectRows( page, [ MAT ] );
-	expect( await groups( page ) ).toEqual( [] );
-	await expect( quantity( 'Demo Mat' ) ).toHaveValue( '1' );
-	await expect( quantity( 'Sleeve Blk' ) ).toHaveCount( 0 );
-} );
+		await cart.remover( cart.row( 'Cab' ) ).click();
+		await expectRows( page, [ MAT ] );
+		expect( await groups( page ) ).toEqual( [] );
+		await expect( cart.rows() ).toHaveCount( 1 );
+		await cart.undo().click();
+		await expect( cart.row( 'Cab' ) ).toBeVisible();
+		expect( await cart.units( cart.row( 'Cab' ) ) ).toBe( 3 );
+		expect( sorted( await rows( page ) ) ).toEqual(
+			sorted( [ ...THREE, MAT ] )
+		);
+		await expectGroup( page, id, 17120 );
+	} );
+}

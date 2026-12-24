@@ -3,8 +3,8 @@
   "finished": ["M1"],
   "vectors": {
     "C01": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts"]},
-    "C02": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts"]},
-    "C03": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
+    "C02": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts", "tests/e2e/groups.spec.ts"]},
+    "C03": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/e2e/groups.spec.ts"]},
     "C04": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "C05": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts"]},
     "C06": {"milestone": "M1", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/e2e/choices.spec.ts", "tests/e2e/flows.spec.ts"]},
@@ -59,7 +59,7 @@
     "V03": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store"]},
     "V04": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store"]},
     "V05": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store"]},
-    "V06": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
+    "V06": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/e2e/groups.spec.ts"]},
     "V07": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order"]},
     "V08": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "V09": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
@@ -85,7 +85,7 @@
     "V29": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "V30": {"milestone": "M3", "tests": []},
     "V31": {"milestone": "M3", "tests": []},
-    "V32": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
+    "V32": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/e2e/groups.spec.ts"]},
     "V33": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store", "tests/integration/OrderTest.php::test_a_vector_up_to_the_stored_order"]},
     "V34": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_mapped_dropdowns_charge_the_old_amounts"]},
     "V35": {"milestone": "M3", "tests": []}
