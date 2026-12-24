@@ -4,6 +4,9 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Import;
 
+use Casoware\CustomChoices\Catalog\FoundProduct;
+use Casoware\CustomChoices\Catalog\ProductQuery;
+use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Json;
@@ -179,6 +182,73 @@ final readonly class Importer {
 	}
 
 	/**
+	 * Decide the same for every option with this label and amount about which nobody has decided yet, on all products of
+	 * the source. Each of them still has to be approved by itself.
+	 *
+	 * @return list<int> Products that have changed.
+	 */
+	public function decide_alike( SourceOption $option, Decision $decision ): array {
+		NotAllowed::check();
+		$working = WorkingImport::load();
+		$ids     = $this->source_ids( $working );
+		$changed = array();
+
+		foreach ( array_chunk( $ids, self::BATCH ) as $some ) {
+			$source  = $this->source( $working, $some, count( $ids ) );
+			$records = $this->records->read( $some );
+
+			foreach ( $source->hosts as $id => $host ) {
+				$mapping = self::with_alike( $host, $records[ $id ]->mapping, $option, $decision );
+
+				if ( $mapping !== $records[ $id ]->mapping && ! in_array( $id, array( $decision->product_id, $decision->variation_id ), true ) && NotAllowed::may( $id ) ) {
+					$this->decide( $id, $mapping );
+					$changed[] = $id;
+				}
+			}
+		}
+
+		return $changed;
+	}
+
+	/**
+	 * @param array<array-key, array<int, Decision>> $mapping
+	 * @return array<array-key, array<int, Decision>>
+	 */
+	private static function with_alike( SourceHost $host, array $mapping, SourceOption $option, Decision $decision ): array {
+		foreach ( $host->groups as $group ) {
+			foreach ( $group->options as $other ) {
+				if ( $other->is_visible && array( $option->label, $option->price, $option->price_type ) === array( $other->label, $other->price, $other->price_type ) ) {
+					$mapping[ $group->field_id ][ $other->index ] ??= $decision;
+				}
+			}
+		}
+
+		return $mapping;
+	}
+
+	/**
+	 * The product or variation that somebody means.
+	 *
+	 * @param string $text Its SKU, or its ID as `#123`. A number without the sign is an ID when no product has it as SKU.
+	 * @throws ImportRefused When there is none, or more than one with the SKU.
+	 */
+	public function part( string $text ): FoundProduct {
+		$search = new ProductSearch( $this->database );
+		$is_id  = 1 === preg_match( '/^#[1-9][0-9]{0,17}$/D', $text );
+		$found  = $is_id ? array() : array_values( array_filter( $search->page( new ProductQuery( search: $text, per_page: self::BATCH ) )->products, static fn( FoundProduct $product ): bool => 0 === strcasecmp( (string) $product->product->own_sku, $text ) ) );
+
+		if ( array() === $found && 1 === preg_match( '/^#?([1-9][0-9]{0,17})$/D', $text, $id ) ) {
+			$found = array_values( array_filter( $search->page( new ProductQuery( array( (int) $id[1] ) ) )->products, static fn( FoundProduct $product ): bool => 'trash' !== $product->status ) );
+		}
+
+		if ( 1 !== count( $found ) ) {
+			ImportRefused::because( array() === $found ? IssueCode::UnmappedComponent : IssueCode::DuplicateKey, '', array() === $found ? 'part_missing' : 'repeated_sku' );
+		}
+
+		return $found[0];
+	}
+
+	/**
 	 * Approve the plans of products as they were seen.
 	 *
 	 * @param array<int, string> $digests            Of the plan that the user saw, by product.
@@ -211,6 +281,8 @@ final readonly class Importer {
 								'digest' => $host->digest,
 								'lock'   => $host->definition?->lock_version,
 							),
+							// A draft that somebody has edited since is stored anew.
+							'applied'  => null,
 						)
 					)
 				)

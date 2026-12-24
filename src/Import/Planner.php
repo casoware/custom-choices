@@ -171,8 +171,7 @@ final readonly class Planner {
 		foreach ( $host->groups as $group ) {
 			foreach ( $group->options as $option ) {
 				$decision = $mapping[ $group->field_id ][ $option->index ] ?? null;
-
-				$label = $decision?->label;
+				$label    = $decision?->label;
 
 				if ( null !== $decision && $label === $option->label ) {
 					$found[ $group->field_id ][ $option->index ] = $decision;

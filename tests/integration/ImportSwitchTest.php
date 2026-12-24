@@ -115,6 +115,18 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertSame( $shown, $this->page( wc_get_order( $order->get_id() ) ), 'The order reads as on its first day.' );
 	}
 
+	public function test_an_edited_draft_is_stored_again_after_a_new_approval(): void {
+		$stored = $this->stored();
+		DefinitionStore::open()->save_draft( $stored->key, $stored->lock_version, $stored->title, str_replace( 'Loose', 'Clip', $stored->draft ) );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'source_changed', 'draft_changed' );
+		$this->assertSame( array(), $this->importer->apply( array( 800 ) ), 'The edit is not lost without a word.' );
+
+		$this->importer->approve( array( 800 => $this->importer->plan( array( 800 ) )->host( 800 )->digest ) );
+		$this->assertSame( array( 800 ), $this->importer->apply( array( 800 ) ) );
+		$this->assertStringContainsString( 'Loose', $this->stored()->draft );
+		$this->assertTrue( $this->importer->activate( 800 ) );
+	}
+
 	/**
 	 * @return array<string, array{Closure(Importer): mixed, string, string}> What happens before the switch, code and reason.
 	 */

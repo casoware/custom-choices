@@ -50,6 +50,11 @@ final readonly class HostState {
 		return null !== $this->record->active || array() !== $this->backup;
 	}
 
+	/** Whether somebody has changed the draft since the import stored it. */
+	public function has_edited_draft(): bool {
+		return $this->record->is_applied() && null !== $this->definition && Switchover::content_hash( $this->definition->draft ) !== $this->record->applied['document'];
+	}
+
 	public function status(): string {
 		return match ( true ) {
 			null !== $this->record->pending                                                           => self::UNFINISHED,

@@ -83,7 +83,7 @@ final readonly class Switchover {
 			array( ! $state->record->is_applied() || null === $state->definition, IssueCode::StaleRevision, 'not_applied' ),
 			array( ( $state->record->approval['digest'] ?? null ) !== $planned?->digest, IssueCode::SourceChanged, 'changed_since_approval' ),
 			array( DefinitionStatus::Trashed === $state->definition?->status, IssueCode::StaleRevision, 'definition_trashed' ),
-			array( null !== $state->definition && self::content_hash( $state->definition->draft ) !== ( $state->record->applied['document'] ?? null ), IssueCode::SourceChanged, 'draft_changed' ),
+			array( $state->has_edited_draft(), IssueCode::SourceChanged, 'draft_changed' ),
 		);
 
 		foreach ( $refusals as list( $applies, $error, $reason ) ) {
@@ -165,19 +165,28 @@ final readonly class Switchover {
 	 * The old dropdowns win when both are there: they are what was charged before, and nobody has seen the switch end.
 	 */
 	public function settle( int $host_id ): void {
+		$this->finish( $host_id, true );
+	}
+
+	/**
+	 * @param bool $was_interrupted Whether nobody has heard why the switch ended. A refusal is not worth an entry in the history.
+	 */
+	private function finish( int $host_id, bool $was_interrupted ): void {
 		$state = $this->state( $host_id );
 
 		if ( null !== $state->record->pending ) {
 			$this->database->atomically(
-				function () use ( $host_id ): void {
+				function () use ( $host_id, $was_interrupted ): void {
 					$state     = $this->records->locked( $host_id );
 					$is_moving = array() !== $state->backup && ! $state->is_published();
-					$event     = self::ROLL_BACK === $state->record->pending ? 'roll_back_interrupted' : 'activation_interrupted';
+					$undone    = self::ROLL_BACK === $state->record->pending ? 'roll_back_interrupted' : 'activation_interrupted';
+					$event     = $was_interrupted ? $undone : null;
 					$active    = $state->record->active;
 
 					if ( array() !== $state->legacy && $state->is_published() && null !== $state->definition ) {
 						$this->retire( $state->definition );
 						$active = null;
+						$event  = $undone;
 					} elseif ( $is_moving && array() === $state->legacy ) {
 						// The definition is out of force already, so this is the second half of the way back.
 						$this->bring_back( $state );
@@ -249,7 +258,7 @@ final readonly class Switchover {
 		}
 
 		// After a failure the record still says that something is pending.
-		$this->settle( $host_id );
+		$this->finish( $host_id, null === $failure );
 
 		if ( null !== $failure ) {
 			throw self::refusal( $failure, $host_id ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
