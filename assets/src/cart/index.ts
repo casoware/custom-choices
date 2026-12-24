@@ -6,6 +6,8 @@ import {
 	registerCheckoutFilters,
 } from '@woocommerce/blocks-checkout';
 import { getSetting } from '@woocommerce/settings';
+// WordPress loads it; it is not bundled.
+// eslint-disable-next-line import/no-extraneous-dependencies
 import { speak } from '@wordpress/a11y';
 import { dispatch, select, subscribe } from '@wordpress/data';
 import { RequestId } from '../configurator/request';

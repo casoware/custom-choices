@@ -74,24 +74,6 @@ declare module '@wordpress/blocks' {
 	): void;
 }
 
-declare module '@wordpress/components' {
-	export const ComboboxControl: import( 'react' ).FunctionComponent< {
-		label: string;
-		help: string;
-		value: string;
-		options: { value: string; label: string }[];
-		onChange: ( value: string | null ) => void;
-		onFilterValueChange: ( text: string ) => void;
-		__next40pxDefaultSize: boolean;
-	} >;
-	export const Placeholder: import( 'react' ).FunctionComponent< {
-		icon: string;
-		label: string;
-		instructions: string;
-		children?: import( 'react' ).ReactNode;
-	} >;
-}
-
 declare module '@wordpress/a11y' {
 	export function speak( text: string, politeness?: string ): void;
 }

@@ -2,10 +2,7 @@ import { useBlockProps } from '@wordpress/block-editor';
 import { registerBlockType } from '@wordpress/blocks';
 import { ComboboxControl, Placeholder } from '@wordpress/components';
 import { useEntityRecords } from '@wordpress/core-data';
-// WordPress loads both; nothing of them is installed or bundled here.
-// eslint-disable-next-line import/no-extraneous-dependencies
 import { createElement, useState } from '@wordpress/element';
-// eslint-disable-next-line import/no-extraneous-dependencies
 import { __ } from '@wordpress/i18n';
 import metadata from './block.json';
 
@@ -83,7 +80,7 @@ function Edit( props: Props ) {
 					value: String( id ),
 					label: `${ name } (#${ id })`,
 				} ) ),
-				onChange: ( value: string | null ) =>
+				onChange: ( value?: string | null ) =>
 					props.setAttributes( { productId: Number( value ?? 0 ) } ),
 				onFilterValueChange: setSearch,
 				__next40pxDefaultSize: true,
