@@ -41,6 +41,15 @@ final readonly class Showcase {
 	}
 
 	/**
+	 * What one unit costs as an item of its own, or null when it cannot be bought like that.
+	 */
+	public function alone_amount( ProductRef $reference ): ?int {
+		$product = $this->catalog->product( $reference->concrete_id() );
+
+		return null !== $product && $this->catalog->is_enabled( $product ) && $this->catalog->sells_alone( $product ) ? $product->alone()->active_price : null;
+	}
+
+	/**
 	 * Attributes that the shopper has to choose, with the values that the product allows.
 	 *
 	 * @return array<string, list<string>>

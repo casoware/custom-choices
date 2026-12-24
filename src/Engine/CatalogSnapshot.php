@@ -23,13 +23,25 @@ final readonly class CatalogSnapshot {
 	 * @param array<int, int>       $cart_demand Units per stock owner that other cart rows need. The rows of the group
 	 *                                          that is being edited or evaluated again do not count.
 	 * @param array<int, int>       $cart_units Units per product or variation in those rows, tracked or not.
+	 * @param list<int>             $unfinished Products and variations that nobody can buy alone as they are, because they
+	 *                                          have required choices of their own.
 	 */
 	public function __construct(
 		public array $products,
 		public array $pools = array(),
 		public array $cart_demand = array(),
 		public array $cart_units = array(),
+		public array $unfinished = array(),
 	) {}
+
+	/**
+	 * The same catalog when more is known about some products.
+	 *
+	 * @param list<int> $unfinished See the constructor.
+	 */
+	public function with_unfinished( array $unfinished ): self {
+		return new self( $this->products, $this->pools, $this->cart_demand, $this->cart_units, $unfinished );
+	}
 
 	public function product( int $id ): ?Product {
 		return $this->products[ $id ] ?? null;
@@ -58,6 +70,13 @@ final readonly class CatalogSnapshot {
 	 */
 	public function sells_standalone( Product $product ): bool {
 		return SalesMode::sells_standalone( $product->sales_mode, $this->parent_of( $product )?->sales_mode );
+	}
+
+	/**
+	 * Whether the product can leave a group and become an ordinary row of the cart.
+	 */
+	public function sells_alone( Product $product ): bool {
+		return $this->sells_standalone( $product ) && ! in_array( $product->id, $this->unfinished, true );
 	}
 
 	/**

@@ -92,7 +92,8 @@ final readonly class SnapshotBuilder {
 			ShopNumber::grams( $record->get_weight(), (string) get_option( 'woocommerce_weight_unit' ) ),
 			(string) $record->get_tax_class(),
 			absint( $record->get_image_id() ) ?: null, // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
-			$is_sku_unique
+			$is_sku_unique,
+			null !== $active && isset( $prices->amounts[ $id ] ) ? $active : null
 		);
 	}
 

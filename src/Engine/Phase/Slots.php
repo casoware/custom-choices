@@ -12,6 +12,8 @@ use Casoware\CustomChoices\Engine\Validation\SelectionReader;
 
 /**
  * Phase 4: the chosen products are offered and allowed, in valid numbers. Afterwards all occurrences are known.
+ *
+ * A part that an answer brings never leaves the group, whatever the request says about it.
  */
 final class Slots implements Phase {
 	public function run( Evaluation $evaluation ): array {
@@ -21,6 +23,11 @@ final class Slots implements Phase {
 			if ( $control->is_active() && 'slot' === $control->node->rule_word() && $control->is_answered() ) {
 				array_push( $issues, ...$control->type->validate_answer( $control, $evaluation->prices ) );
 			}
+		}
+
+		foreach ( $evaluation->controls->detached() as $choice ) {
+			$product  = $evaluation->catalog->product( $choice->concrete_id() );
+			$issues[] = new Issue( null === $product || $evaluation->catalog->sells_alone( $product ) ? IssueCode::LinkedItem : IssueCode::ComponentOnlyDetach, $choice->path );
 		}
 
 		if ( array() !== $issues ) {

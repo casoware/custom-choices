@@ -95,7 +95,7 @@ abstract class ProductNodeType implements NodeType {
 		return new Description(
 			array(
 				'products'      => array_map(
-					static fn( ProductRef $product ): array => $showcase->product( $product, $node->price ) + array(
+					static fn( ProductRef $product ): array => self::offered( $showcase, $node, $product ) + array(
 						'attributes' => (object) $product->attributes,
 						'enabled'    => ! $control->is_product_refused( $product->concrete_id() ),
 						'reason'     => $control->product_reason( $product->concrete_id() ),
@@ -111,6 +111,22 @@ abstract class ProductNodeType implements NodeType {
 				),
 			)
 		);
+	}
+
+	/**
+	 * What a shopper may know about a product, with the price that it has with this link.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function offered( Showcase $showcase, ProductNode $node, ProductRef $reference ): array {
+		$product = $showcase->product( $reference, $node->price );
+		$alone   = $showcase->alone_amount( $reference );
+		$own     = LinkMode::Independent === $node->link ? array(
+			'unitAmount' => $alone,
+			'available'  => $product['available'] && null !== $alone,
+		) : array();
+
+		return $own + $product + array( 'aloneAmount' => $alone );
 	}
 
 	/**

@@ -11,6 +11,8 @@ use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
+use Casoware\CustomChoices\Engine\Definition\LinkMode;
+use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
@@ -127,13 +129,13 @@ final readonly class QuoteService implements HostRules {
 	 */
 	public function linked_part( Offer $offer, ?string $group_id = null ): Offer {
 		$plan        = $offer->plan;
-		$independent = array_column( array_filter( $plan->lines ?? array(), static fn( Line $line ): bool => $line->independent ), 'amount', 'path' );
+		$independent = array_column( array_filter( $plan->lines ?? array(), static fn( Line $line ): bool => $line->independent ), 'path' );
 
 		if ( null === $plan || array() === $independent ) {
 			return $offer;
 		}
 
-		$selection = self::without( $plan->selection, array_map( strval( ... ), array_keys( $independent ) ) );
+		$selection = self::without( $plan->selection, $independent );
 
 		try {
 			$linked = $this->plan( $selection, $this->definitions( $selection ), $group_id );
@@ -141,9 +143,7 @@ final readonly class QuoteService implements HostRules {
 			return self::refuse( $refusal );
 		}
 
-		$amounts = array_diff_key( $plan->record()['amounts'], $independent );
-
-		return $linked->is_valid() && $linked->record()['amounts'] === $amounts ? Offer::of( $linked ) : $offer;
+		return $linked->is_valid() && $linked->record()['amounts'] === $plan->record()['amounts'] ? Offer::of( $linked ) : $offer;
 	}
 
 	/**
@@ -267,8 +267,29 @@ final readonly class QuoteService implements HostRules {
 	 */
 	private function plan( Selection $selection, array $definitions, ?string $group_id ): Plan {
 		$contents = null === WC()->cart ? array() : WC()->cart->get_cart();
+		$view     = $this->catalog->build( ProductResolver::reachable( $definitions, $selection ), CartRows::units_beside( $contents, $group_id ) );
 
-		return $this->evaluate( $definitions, $selection, $this->catalog->build( ProductResolver::reachable( $definitions, $selection ), CartRows::units_beside( $contents, $group_id ) ) );
+		return $this->evaluate( $definitions, $selection, new ShopView( $view->catalog->with_unfinished( $this->unfinished( $definitions ) ), $view->prices ) );
+	}
+
+	/**
+	 * Products that the definitions offer as items of their own, although a shopper has to configure them first.
+	 *
+	 * @param list<Definition> $definitions
+	 * @return list<int>
+	 */
+	private function unfinished( array $definitions ): array {
+		$alone = array();
+
+		foreach ( $definitions as $definition ) {
+			foreach ( $definition->all_nodes() as $node ) {
+				foreach ( $node instanceof ProductNode && LinkMode::Linked !== $node->link ? $node->products : array() as $product ) {
+					$alone[ $product->concrete_id() ] = array( $product->product_id, $product->variation_id );
+				}
+			}
+		}
+
+		return array() === $alone ? array() : array_keys( array_filter( $this->need_configuration( $alone ), static fn( bool|Throwable $answer ): bool => false !== $answer ) );
 	}
 
 	/**

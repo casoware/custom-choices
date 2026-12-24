@@ -23,6 +23,8 @@ final readonly class Product {
 	 *                                                                 order in which the shop looks for a match. Empty when that order is not known.
 	 * @param int|null                                 $grams          Weight, null when it has none.
 	 * @param bool                                     $is_sku_unique  False when another product has the same own SKU, which then names neither.
+	 * @param int|null                                 $shop_price     Minor units: what the shop charges when the product is bought alone. Null when that is the
+	 *                                                                 active price, which only a named customer price can replace.
 	 */
 	public function __construct(
 		public int $id,
@@ -47,7 +49,13 @@ final readonly class Product {
 		public string $tax_class = '',
 		public ?int $image_id = null,
 		public bool $is_sku_unique = true,
+		public ?int $shop_price = null,
 	) {}
+
+	/** The product as an ordinary row of the cart has it. */
+	public function alone(): self {
+		return null === $this->shop_price ? $this : new self( ...array( 'active_price' => $this->shop_price ) + get_object_vars( $this ) );
+	}
 
 	public function quantity_mode(): QuantityMode {
 		return match ( $this->stock_owner_id ) {

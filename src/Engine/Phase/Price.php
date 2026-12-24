@@ -115,8 +115,8 @@ final class Price implements Phase {
 	 * @throws Overflow When a part cannot be exact.
 	 */
 	private function charges( Evaluation $evaluation, Occurrence $occurrence, ?HostIncentive $incentive ): ?array {
-		$host    = $this->product( $evaluation, Occurrence::HOST );
-		$product = $this->product( $evaluation, $occurrence->path );
+		$host    = $this->product( $evaluation, $evaluation->occurrences[0] );
+		$product = $this->product( $evaluation, $occurrence );
 		$units   = $evaluation->units[ $occurrence->path ];
 		$rule    = $occurrence->independent ? new PriceRule( PriceMode::Catalog, null, PriceBasis::Active, null, false ) : $occurrence->price;
 		$price   = UnitPrice::of( $rule, $product, $host, $occurrence->entered );
@@ -141,7 +141,7 @@ final class Price implements Phase {
 	 */
 	private function line( Evaluation $evaluation, Occurrence $occurrence, array $parts ): Line {
 		$charges = Allocation::round( $parts );
-		$product = $this->product( $evaluation, $occurrence->path );
+		$product = $this->product( $evaluation, $occurrence );
 		$units   = $evaluation->units[ $occurrence->path ];
 
 		return new Line(
@@ -178,7 +178,10 @@ final class Price implements Phase {
 		return array() !== array_filter( $evaluation->demand, static fn( StockDemand $demand ): bool => in_array( $path, $demand->paths, true ) && ! $demand->is_covered() && Backorders::Notify === $demand->backorders );
 	}
 
-	private function product( Evaluation $evaluation, string $path ): Product {
-		return $evaluation->catalog->products[ $evaluation->identities[ $path ]->concrete_id() ];
+	/** A row that does not depend on the host is sold by the shop itself, which knows no named customer price. */
+	private function product( Evaluation $evaluation, Occurrence $occurrence ): Product {
+		$product = $evaluation->catalog->products[ $evaluation->identities[ $occurrence->path ]->concrete_id() ];
+
+		return $occurrence->independent ? $product->alone() : $product;
 	}
 }

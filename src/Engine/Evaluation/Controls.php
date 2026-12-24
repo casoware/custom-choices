@@ -65,6 +65,35 @@ final class Controls {
 	 * @return list<string>
 	 */
 	public function unknown(): array {
+		$bindings  = $this->bindings();
+		$positions = array(
+			...self::positions( 'answers', $this->selection->answers ),
+			...self::positions( 'bindingAttributes', array_diff_key( $this->selection->binding_attributes, $bindings ) ),
+		);
+
+		foreach ( $this->selection->choices as $index => $choice ) {
+			$path = true === $choice->independent && isset( $bindings[ $choice->path ] ) ? array() : array( "choices/$index/path" );
+			array_push( $positions, ...$path, ...self::positions( "choices/$index/answers", $choice->answers ) );
+		}
+
+		return array_values( array_filter( $positions, fn( string $position ): bool => ! isset( $this->used[ $position ] ) ) );
+	}
+
+	/**
+	 * Choices that ask for a part of an answer as an item of its own. Only a product of a slot can be one.
+	 *
+	 * @return list<Choice>
+	 */
+	public function detached(): array {
+		$bindings = $this->bindings();
+
+		return array_values( array_filter( $this->selection->choices, static fn( Choice $choice ): bool => true === $choice->independent && isset( $bindings[ $choice->path ] ) ) );
+	}
+
+	/**
+	 * @return array<string, true> Path of every part that an answer can bring.
+	 */
+	private function bindings(): array {
 		$bindings = array();
 
 		foreach ( $this->all as $control ) {
@@ -73,16 +102,7 @@ final class Controls {
 			}
 		}
 
-		$positions = array(
-			...self::positions( 'answers', $this->selection->answers ),
-			...self::positions( 'bindingAttributes', array_diff_key( $this->selection->binding_attributes, $bindings ) ),
-		);
-
-		foreach ( $this->selection->choices as $index => $choice ) {
-			array_push( $positions, "choices/$index/path", ...self::positions( "choices/$index/answers", $choice->answers ) );
-		}
-
-		return array_values( array_filter( $positions, fn( string $position ): bool => ! isset( $this->used[ $position ] ) ) );
+		return $bindings;
 	}
 
 	/**

@@ -114,7 +114,8 @@ final readonly class Plan {
 	}
 
 	/**
-	 * What a cart has to keep of a valid plan so that change_since() can judge a later one.
+	 * What a cart has to keep of a valid plan so that change_since() can judge a later one. What is an ordinary row of
+	 * the cart is not in the amounts: its price is a matter of the shop.
 	 *
 	 * @return array{fingerprint: string|null, basis: string, amounts: array<string, int>}
 	 */
@@ -122,7 +123,7 @@ final readonly class Plan {
 		return array(
 			'fingerprint' => $this->fingerprint,
 			'basis'       => $this->basis(),
-			'amounts'     => array_column( $this->lines, 'amount', 'path' ),
+			'amounts'     => $this->linked_amounts(),
 		);
 	}
 
@@ -142,12 +143,12 @@ final readonly class Plan {
 		}
 
 		// Both have the same paths, because the fingerprint covers them.
-		$is_same = array() === array_diff_assoc( $record['amounts'], array_column( $this->lines, 'amount', 'path' ) );
+		$amounts = $this->linked_amounts();
 
 		return match ( true ) {
-			$is_same                                            => Change::None,
-			$this->subtotal <= array_sum( $record['amounts'] ) => Change::Cheaper,
-			default                                             => Change::Dearer,
+			array() === array_diff_assoc( $record['amounts'], $amounts ) => Change::None,
+			array_sum( $amounts ) <= array_sum( $record['amounts'] )     => Change::Cheaper,
+			default                                                      => Change::Dearer,
 		};
 	}
 
@@ -177,6 +178,13 @@ final readonly class Plan {
 	 */
 	public function canonical_json(): string {
 		return Json::canonical( $this->to_array() );
+	}
+
+	/**
+	 * @return array<string, int> Minor units by path, without the lines that are ordinary rows.
+	 */
+	private function linked_amounts(): array {
+		return array_column( array_filter( $this->lines, static fn( Line $line ): bool => ! $line->independent ), 'amount', 'path' );
 	}
 
 	private function basis(): string {
