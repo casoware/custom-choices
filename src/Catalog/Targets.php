@@ -68,20 +68,24 @@ final readonly class Targets {
 	 * The same for many hosts. It takes as many statements as for one.
 	 *
 	 * @template K of array-key
-	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @param array<K, array{int, int|null}> $hosts    Product and variation.
+	 * @param Definition|null                $upcoming Answer as if this one was in force, in place of the published
+	 *                                                 definition with the same ID.
 	 * @return array<K, list<Definition>|UnclearHost> By the same key. One host that is refused says nothing about the others.
 	 */
-	public function for_hosts( array $hosts ): array {
+	public function for_hosts( array $hosts, ?Definition $upcoming = null ): array {
 		if ( array() === $hosts ) {
 			return array();
 		}
 
 		$ids       = array_values( array_unique( array_column( $hosts, 0 ) ) );
 		$scopes    = $this->references->in_force( ...$ids );
+		$scopes    = null === $upcoming ? $scopes : array( ...array_values( array_filter( $scopes, static fn( Scope $scope ): bool => $scope->id !== $upcoming->id ) ), $upcoming->scope() );
 		$resolver  = new Resolver( $scopes );
 		$profiles  = self::need_only_ids( $scopes ) ? array() : $this->hosts->profiles( $ids );
 		$sets      = array_map( static fn( array $host ): ResolvedSet => $resolver->resolve( ( $profiles[ $host[0] ] ?? new HostProfile( $host[0] ) )->with_variation( $host[1] ) ), $hosts );
-		$documents = $this->revisions->documents( array_merge( ...array_column( $sets, 'revisions' ) ) );
+		$known     = null === $upcoming ? array() : array( $upcoming->id => $upcoming );
+		$documents = $known + $this->revisions->documents( array_diff_key( array_merge( ...array_column( $sets, 'revisions' ) ), $known ) );
 
 		$found = array();
 

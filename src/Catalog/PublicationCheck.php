@@ -13,9 +13,9 @@ use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
-use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Storage\Database;
 
 /**
  * What has to hold in the store before a definition is published: every host can be bought, and every product behind
@@ -29,29 +29,69 @@ final readonly class PublicationCheck {
 
 	private const HOST = 'host';
 
-	public function __construct( private SnapshotBuilder $catalog ) {}
+	/** Why a host cannot be bought even without the definition. */
+	private const NOT_SOLD_YET = array( IssueCode::ProductUnavailable, IssueCode::ComponentOnly, IssueCode::NotForSale, IssueCode::MissingPrice );
+
+	/** Hosts of a page. Each needs its products and variations in memory. */
+	private const PAGE = 100;
+
+	private Targets $targets;
+
+	public function __construct( private Database $database, private SnapshotBuilder $catalog ) {
+		$this->targets = new Targets( $database );
+	}
 
 	/**
-	 * The definition with the products and hosts that it names itself. The hosts of a target that names a category or
-	 * another group of products go to hosts().
+	 * The definition with its products and all its hosts, however a target names them. The hosts come in pages; the
+	 * products are in the first one.
 	 *
-	 * @return list<ProductProblem> Empty when nothing speaks against publishing.
+	 * A product that the merchant names has to be for sale. A category or the whole store can contain parts and
+	 * unfinished products, which nobody buys on their own anyway. Of such a host only that counts what keeps a product
+	 * from being sold that is sold now.
+	 *
+	 * @param int $after `next` of the page before, 0 for the first page.
 	 */
-	public function check( Definition $definition ): array {
-		$excluded = array_filter( array_map( self::named_host( ... ), $definition->exclude ) );
-		$hosts    = array_diff( array_filter( array_map( self::named_host( ... ), $definition->include ) ), $excluded );
+	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE ): ProblemsPage {
+		$change = new TargetsChange( $this->database, $definition->id, $definition );
+		$page   = $change->page( $after, $limit );
+		$hosts  = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) || array() !== $host->after->issues );
+		$named  = array_fill_keys( array_filter( array( ...array_column( $definition->include, 'product_id' ), ...array_column( $definition->include, 'variation_id' ) ) ), true );
+		$own    = array();
+		$ids    = array();
 
-		return array( ...$this->hosts( array_values( $hosts ) ), ...$this->parts( $definition ) );
+		foreach ( $hosts as $host ) {
+			$ids[] = $host->variation_id ?? $host->product_id;
+			$own  += array_fill_keys( array( end( $ids ), ...$host->variation_ids ), true );
+		}
+
+		$problems = array_filter(
+			$this->hosts( $ids, $definition ),
+			static fn( ProductProblem $problem ): bool => isset( $own[ $problem->product_id ] ) && ( isset( $named[ $problem->product_id ] ) || ! in_array( $problem->issue->error, self::NOT_SOLD_YET, true ) || $problem->is_unclear )
+		);
+
+		return new ProblemsPage(
+			self::once(
+				array(
+					...array_values( $problems ),
+					...( 0 === $after ? array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $change->missing() ) : array() ),
+					...( 0 === $after ? $this->parts( $definition ) : array() ),
+				)
+			),
+			$page->next
+		);
 	}
 
 	/**
 	 * Products and variations that are to get choices. A variable product fits when at least one variation can be
 	 * bought; variations that are not sold on their own do not count.
 	 *
-	 * @param list<int> $ids
-	 * @return list<ProductProblem> With the path `host`.
+	 * A product for which nobody can say which definitions apply cannot be bought either.
+	 *
+	 * @param list<int>       $ids
+	 * @param Definition|null $upcoming What is about to be published. Its own damaged revision then does not count.
+	 * @return list<ProductProblem> With the path `host`, or the definition that has to be corrected.
 	 */
-	public function hosts( array $ids ): array {
+	public function hosts( array $ids, ?Definition $upcoming = null ): array {
 		if ( array() === $ids ) {
 			return array();
 		}
@@ -70,6 +110,19 @@ final readonly class PublicationCheck {
 				$problems[] = self::problem( $catalog->sells_as_component( $product ) ? IssueCode::ComponentOnly : IssueCode::NotForSale, self::HOST, $id );
 			} else {
 				array_push( $problems, ...self::sellable( $catalog, $product ) );
+			}
+		}
+
+		$hosts = array();
+
+		foreach ( $ids as $id ) {
+			$parent       = $catalog->product( $id )?->parent_id;
+			$hosts[ $id ] = null === $parent ? array( $id, null ) : array( $parent, $id );
+		}
+
+		foreach ( $this->targets->for_hosts( $hosts, $upcoming ) as $id => $found ) {
+			foreach ( $found instanceof UnclearHost ? $found->issues : array() as $issue ) {
+				$problems[] = new ProductProblem( $issue, $id, true );
 			}
 		}
 
@@ -97,11 +150,20 @@ final readonly class PublicationCheck {
 			}
 		}
 
+		return self::once( $problems );
+	}
+
+	/**
+	 * Several options can add the same product, and a product can be a host together with its variation.
+	 *
+	 * @param list<ProductProblem|null> $problems
+	 * @return list<ProductProblem>
+	 */
+	private static function once( array $problems ): array {
 		$found = array();
 
 		foreach ( array_filter( $problems ) as $problem ) {
-			// Several options can add the same product.
-			$found[ "{$problem->issue->path} {$problem->issue->error->value} $problem->product_id" ] = $problem;
+			$found[ "{$problem->issue->path} {$problem->issue->error->value} $problem->product_id" ] ??= $problem;
 		}
 
 		return array_values( $found );
@@ -186,11 +248,6 @@ final readonly class PublicationCheck {
 		);
 
 		return array_values( array_map( static fn( Product $one ): ProductProblem => self::problem( IssueCode::MissingSku, self::HOST, $one->id ), $unnamed ) );
-	}
-
-	/** The product or variation of a target that names one. */
-	private static function named_host( Target $target ): ?int {
-		return $target->variation_id ?? $target->product_id;
 	}
 
 	private static function problem( IssueCode $error, string $path, int $product_id ): ProductProblem {

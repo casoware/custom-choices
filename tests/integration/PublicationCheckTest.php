@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Engine\Definition;
+use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\Vector;
 use Casoware\CustomChoices\Tests\Support\Vectors;
@@ -108,10 +109,97 @@ final class PublicationCheckTest extends StoreTestCase {
 		}
 	}
 
+	/** Everything of a kind is a host. What is not sold yet is no reason to wait, unless a target names it. */
+	public function test_hosts_that_a_target_describes(): void {
+		$parent = wp_insert_term( 'Parent', 'product_cat' )['term_id'];
+		$child  = wp_insert_term( 'Child', 'product_cat', array( 'parent' => $parent ) )['term_id'];
+		$tag    = wp_insert_term( 'Tagged', 'product_tag' )['term_id'];
+
+		foreach ( array( 300, 601, 810, 850 ) as $id ) {
+			wp_set_object_terms( $id, $child, 'product_cat' );
+			wp_set_object_terms( $id, $tag, 'product_tag' );
+		}
+
+		$this->patch_catalog( array( 810 => array( 'publication' => 'draft' ) ) );
+		$kinds = array( array( 'category' => $parent ), array( 'tag' => $tag ), array( 'productType' => 'simple' ), array( 'all' => true ) );
+
+		foreach ( $kinds as $target ) {
+			$this->assertSame( array(), self::problems( self::note( array( $target ) ) ) );
+		}
+
+		$this->assertSame(
+			array( array( 'host', 'component_only', 601 ), array( 'host', 'product_unavailable', 999999 ), array( 'host', 'product_unavailable', 810 ) ),
+			self::problems( self::note( array( array( 'category' => $parent ), array( 'productId' => 601 ), array( 'productId' => 810 ), array( 'productId' => 999999 ) ) ) )
+		);
+
+		// Another definition that applies to one of them is damaged.
+		DefinitionStore::publish( 'cable@7', array( 'targets' => self::targets( array( array( 'productId' => 850 ) ) ) ) );
+		$GLOBALS['wpdb']->query( 'UPDATE `' . Database::table( 'revisions' ) . '` SET document = LEFT( document, 40 )' ); // phpcs:ignore WordPress.DB.PreparedSQL
+
+		foreach ( $kinds as $target ) {
+			$this->assertSame( array( array( 'host', 'product_unavailable', 850 ) ), self::problems( self::note( array( $target ) ) ) );
+		}
+	}
+
+	/** Publishing again repairs a damaged definition, so its own damage does not stand in the way. */
+	public function test_a_damaged_definition_can_be_published_again(): void {
+		DefinitionStore::publish( 'cable@7' );
+		$GLOBALS['wpdb']->query( 'UPDATE `' . Database::table( 'revisions' ) . '` SET document = LEFT( document, 40 )' ); // phpcs:ignore WordPress.DB.PreparedSQL
+
+		$this->assertSame( array(), self::problems( Definition::from_json( DefinitionStore::fixture( 'cable@7' ) ) ) );
+		$this->assertSame( array( 'host' ), array_column( array_column( self::check()->hosts( array( 100 ) ), 'issue' ), 'path' ) );
+	}
+
 	/**
+	 * A definition whose choices use no products.
+	 *
+	 * @param list<array<string, mixed>> $targets
+	 */
+	private static function note( array $targets ): Definition {
+		$field = json_decode( '{"id":"note","kind":"field","type":"text","label":"Note"}' );
+
+		return Definition::from_json(
+			DefinitionStore::fixture(
+				'cable@7',
+				array(
+					'id'      => 'note',
+					'nodes'   => array( $field ),
+					'rules'   => array(),
+					'targets' => self::targets( $targets ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $included
+	 */
+	private static function targets( array $included ): object {
+		return (object) array(
+			'include' => array_map( static fn( array $target ): object => (object) $target, $included ),
+			'exclude' => array(),
+		);
+	}
+
+	private static function check(): PublicationCheck {
+		return new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ) );
+	}
+
+	/**
+	 * Of all pages. They are small, so that every test goes through several.
+	 *
 	 * @return list<array{string, string, int}>
 	 */
 	private static function problems( Definition $definition ): array {
-		return array_map( static fn( ProductProblem $problem ): array => array( $problem->issue->path, $problem->issue->error->value, $problem->product_id ), ( new PublicationCheck( new SnapshotBuilder( DefinitionStore::database() ) ) )->check( $definition ) );
+		$found = array();
+		$after = 0;
+
+		do {
+			$page  = self::check()->check( $definition, $after, 2 );
+			$after = $page->next;
+			array_push( $found, ...$page->problems );
+		} while ( null !== $after );
+
+		return array_map( static fn( ProductProblem $problem ): array => array( $problem->issue->path, $problem->issue->error->value, $problem->product_id ), $found );
 	}
 }
