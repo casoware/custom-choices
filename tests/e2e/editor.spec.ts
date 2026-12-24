@@ -119,6 +119,29 @@ test( 'a variation that is offered keeps its attributes, and can be published', 
 	await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
 } );
 
+test( 'a product that the shop refuses is named at its choice', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await store.patchCatalog( {
+		300: { salesMode: 'retail' },
+		601: { salesMode: 'retail' },
+	} );
+	await open( page, 'cable', 'Add an adapter' );
+	await label( page ).fill( 'Adapters' );
+	await saved( page );
+	const problem = ( name: RegExp ) =>
+		panel( page ).locator( '.cwchoice-errors' ).filter( { hasText: name } );
+	await expect( problem( /^Adapter: / ) ).toBeVisible();
+	await page.getByText( '2 problems keep this from being published' ).click();
+	await page
+		.locator( '.cwchoice-issues' )
+		.getByRole( 'button', { name: 'Sleeve' } )
+		.click();
+	await expect( problem( /^Sleeve Blk: / ) ).toBeVisible();
+} );
+
 test( 'parts that the screen does not know stay as they are', async ( {
 	page,
 	store,

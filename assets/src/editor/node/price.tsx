@@ -22,11 +22,13 @@ import { type PartProps, setters } from '../parts/part';
  *
  * @param props
  * @param props.allowsAnswer Whether the shopper can enter the amount.
+ * @param props.isAccessory  Whether it is for products that shoppers can choose.
  */
 export function PriceFields( {
 	allowsAnswer = false,
+	isAccessory = false,
 	...part
-}: PartProps & { allowsAnswer?: boolean } ) {
+}: PartProps & { allowsAnswer?: boolean; isAccessory?: boolean } ) {
 	const { value, onChange, path } = part;
 	const mode = textAt( value, 'mode' );
 	const { typed, chosen } = setters( part );
@@ -44,7 +46,9 @@ export function PriceFields( {
 						: labels
 				}
 				onChange={ ( next ) =>
-					onChange( withPriceMode( value, next as PriceMode ) )
+					onChange(
+						withPriceMode( value, next as PriceMode, isAccessory )
+					)
 				}
 			/>
 			{ usesAmount( mode ) && (

@@ -17,7 +17,10 @@ export interface Offered {
 	name: string;
 	/** Attributes that the shopper has to choose, with their values. */
 	ask: Record< string, string[] >;
+	/** Price of one with this choice. */
 	unitAmount: number | null;
+	/** Price of one alone, null when nobody can buy it alone. Only for products to choose. */
+	aloneAmount?: number | null;
 	available: boolean;
 	enabled?: boolean;
 	reason?: string;

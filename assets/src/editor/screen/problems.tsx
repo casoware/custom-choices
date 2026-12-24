@@ -1,6 +1,7 @@
 import { Button } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { isPresent, type Place, placeOf } from '../model/issues';
+import { isPresent, pathOfPart, type Place, placeOf } from '../model/issues';
+import { named } from '../labels';
 import { nodeLabel } from '../model/describe';
 import { type JsonObject, objectsAt } from '../model/json';
 import type { Issue, Problem } from '../session/api';
@@ -68,6 +69,11 @@ export const IssueList = ( {
 		) ) }
 		{ problems.map( ( problem, index ) => (
 			<li key={ `${ problem.productId }/${ index }` }>
+				<Source
+					problem={ problem }
+					document={ document }
+					onGo={ onGo }
+				/>
 				<a
 					href={
 						problem.editUrl ||
@@ -89,6 +95,41 @@ export const IssueList = ( {
 		) ) }
 	</ul>
 );
+
+function Source( {
+	problem: { path, productId },
+	document,
+	onGo,
+}: {
+	problem: Problem;
+	document: JsonObject;
+	onGo: ( path: string ) => void;
+} ) {
+	const place = pathOfPart( document, path, productId );
+
+	return place ? (
+		<Button variant="link" onClick={ () => onGo( place ) }>
+			{ sourceOf( place, document ) }
+		</Button>
+	) : null;
+}
+
+/**
+ * Problems of offered products as issues of the places that offer them.
+ *
+ * @param problems
+ * @param document That was checked.
+ */
+export const issuesOfParts = (
+	problems: Problem[],
+	document: JsonObject
+): Issue[] =>
+	problems.flatMap( ( { error, path, productId, name, message } ) => {
+		const place = pathOfPart( document, path, productId );
+		return place
+			? [ { error, path: place, message: named( name, message ) } ]
+			: [];
+	} );
 
 /**
  * The issues that are still about the document on the screen.

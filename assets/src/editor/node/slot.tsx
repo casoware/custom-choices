@@ -150,6 +150,7 @@ export function SlotSettings( {
 					{ __( 'Price and supply', 'casoware-custom-choices' ) }
 				</h3>
 				<PriceFields
+					isAccessory
 					value={ objectAt( value, 'price' ) }
 					path={ `${ path }/price` }
 					onChange={ ( price, typing ) =>

@@ -35,6 +35,25 @@ const priced = ( label: string, products: Offered[] ) =>
 			),
 	].join( ' ' );
 
+/**
+ * A product with its price, and with the one that it has alone when that is higher.
+ *
+ * @param product Of a slot.
+ */
+function offerText( product: Offered ): string {
+	const { aloneAmount, unitAmount, name } = product;
+	const text = priced( name, [ product ] );
+
+	return aloneAmount && unitAmount !== null && aloneAmount > unitAmount
+		? sprintf(
+				/* translators: 1: product with its price, 2: its price when it is bought alone. */
+				__( '%1$s instead of %2$s', 'casoware-custom-choices' ),
+				text,
+				money( aloneAmount, moneyFormat )
+			)
+		: text;
+}
+
 const keyOf = ( {
 	productId,
 	variationId,
@@ -299,7 +318,7 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 					path={ path }
 					items={ products.map( ( product ) => ( {
 						key: keyOf( product ),
-						text: priced( product.name, [ product ] ),
+						text: offerText( product ),
 						isDisabled: product.enabled === false,
 						reason: product.reason,
 					} ) ) }
@@ -335,7 +354,7 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 							( product ) =>
 								[
 									keyOf( product ),
-									priced( product.name, [ product ] ),
+									offerText( product ),
 								] as const
 						) }
 					onChange={ ( key ) => {
@@ -368,18 +387,20 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 								}
 							/>
 						) }
-						{ control.link === 'shopper' && (
-							<CheckField
-								label={ __(
-									'As an item of its own',
-									'casoware-custom-choices'
-								) }
-								value={ choice.independent ?? false }
-								onChange={ ( independent ) =>
-									change( choice, { independent } )
-								}
-							/>
-						) }
+						{ control.link === 'shopper' &&
+							product &&
+							product.aloneAmount !== null && (
+								<CheckField
+									label={ __(
+										'Add as an item of its own',
+										'casoware-custom-choices'
+									) }
+									value={ choice.independent ?? false }
+									onChange={ ( independent ) =>
+										change( choice, { independent } )
+									}
+								/>
+							) }
 						{ product && (
 							<Axes
 								product={ product }

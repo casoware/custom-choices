@@ -227,7 +227,10 @@ export async function writeCable( page: Page, hands: Hands ): Promise< void > {
 		'Percent of its price'
 	);
 	await hands.type( main.getByLabel( 'Percent', { exact: true } ), '90' );
-	await hands.press( main.getByLabel( 'Never above its current price' ) );
+	// An accessory follows a sale from the start.
+	await expect(
+		main.getByLabel( 'Never above its current price' )
+	).toBeChecked();
 	await hands.choose(
 		main.getByLabel( 'Discount on the main product' ),
 		'Percent off'

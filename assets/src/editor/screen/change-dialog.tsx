@@ -111,7 +111,17 @@ export function ChangeDialog( props: ChangeProps ) {
 		}
 
 		if ( reason instanceof ApiError && reason.issues.length > 0 ) {
-			setFound( reason );
+			const { issues, problems } = reason;
+			// The refusal names what is wrong with a product in both lists.
+			setFound( {
+				issues: issues.filter(
+					( { error: code, path } ) =>
+						! problems.some(
+							( one ) => one.error === code && one.path === path
+						)
+				),
+				problems,
+			} );
 		}
 
 		setError( reason instanceof Error ? reason.message : '' );

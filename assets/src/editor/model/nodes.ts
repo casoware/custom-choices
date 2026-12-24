@@ -219,19 +219,24 @@ export const canExceedSale = ( mode: string ) =>
 /**
  * The same price rule with another mode. An amount or percentage means something else then, so it is asked again.
  *
- * @param price Of the document.
- * @param mode  New one.
+ * @param price       Of the document.
+ * @param mode        New one.
+ * @param isAccessory Whether shoppers can buy the product alone as well, so that a sale has to win.
  */
 export function withPriceMode(
 	price: JsonObject,
-	mode: PriceMode
+	mode: PriceMode,
+	isAccessory = false
 ): JsonObject {
+	const isNew = ! canExceedSale( textAt( price, 'mode' ) );
+	const saleCap = isNew && isAccessory ? true : price.saleCap;
+
 	return withMembers( price, {
 		mode,
 		amount: undefined,
 		bps: undefined,
 		basis: usesBasis( mode ) ? ( price.basis ?? 'active' ) : undefined,
-		saleCap: canExceedSale( mode ) ? price.saleCap : undefined,
+		saleCap: canExceedSale( mode ) ? saleCap : undefined,
 	} );
 }
 

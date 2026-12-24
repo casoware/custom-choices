@@ -50,7 +50,7 @@ import { Conflict } from './conflict';
 import { copyTitle } from './copy-title';
 import { exportFile } from './export-file';
 import { Outline } from './outline';
-import { countText, IssueList, present } from './problems';
+import { countText, IssueList, issuesOfParts, present } from './problems';
 import { Revisions } from './revisions';
 
 const NOTHING: never[] = [];
@@ -95,10 +95,28 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 		[ checked, document ]
 	);
 	const problems = checked?.result.problems ?? NOTHING;
+	// Beside their source there is no difference between a wrong text and a product that cannot be sold.
+	const placed = useMemo(
+		() =>
+			checked
+				? [
+						...issues,
+						...present(
+							issuesOfParts(
+								checked.result.problems,
+								checked.document
+							),
+							checked.document,
+							document
+						),
+					]
+				: NOTHING,
+		[ checked, document, issues ]
+	);
 	const focus = useRef< string | null >( null );
 	const centre = useRef< HTMLDivElement >( null );
 
-	useEffect( () => anchors.show( issues ), [ anchors, issues ] );
+	useEffect( () => anchors.show( placed ), [ anchors, placed ] );
 	useLeaveWarning( session );
 	useShortcuts( session );
 	useAddress( stored );
@@ -142,7 +160,7 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 		words,
 	};
 	const wrong = ( at: Place ) =>
-		issues.filter( ( { path } ) => {
+		placed.filter( ( { path } ) => {
 			const own = placeOf( path );
 			return (
 				own.kind === at.kind &&

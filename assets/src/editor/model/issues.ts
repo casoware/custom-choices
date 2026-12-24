@@ -1,4 +1,5 @@
-import { type Json, type JsonObject, objectsAt } from './json';
+import { type Json, type JsonObject, objectAt, objectsAt } from './json';
+import { concreteId } from './nodes';
 
 /** What is shown beside the outline when a place is chosen. */
 export type Place =
@@ -33,6 +34,59 @@ export function placeOf( path: string ): Place {
 	return section === 'translations'
 		? { kind: 'translations' }
 		: { kind: 'settings' };
+}
+
+/**
+ * Where a product stands that the shop refuses. The server names the node or the role that offers it.
+ *
+ * @param document  That was checked.
+ * @param name      ID of a node, or role of a binding.
+ * @param productId Of the product or variation.
+ * @return Null for a product that has the choices itself.
+ */
+export function pathOfPart(
+	document: JsonObject,
+	name: string,
+	productId: number
+): string | null {
+	for ( const [ index, node ] of objectsAt( document, 'nodes' ).entries() ) {
+		const at = `nodes/${ index }`;
+		const offered = objectsAt(
+			objectAt( node, 'source' ),
+			'products'
+		).findIndex( ( product ) => concreteId( product ) === productId );
+
+		if ( node.id === name ) {
+			return offered < 0 ? at : `${ at }/source/products/${ offered }`;
+		}
+
+		const holders: [ string, JsonObject ][] = [
+			[ at, node ],
+			...objectsAt( node, 'options' ).map(
+				( option, place ): [ string, JsonObject ] => [
+					`${ at }/options/${ place }`,
+					option,
+				]
+			),
+		];
+
+		for ( const [ path, holder ] of holders ) {
+			const binding = objectsAt( holder, 'bindings' ).findIndex(
+				( { role } ) => role === name
+			);
+
+			if ( binding >= 0 ) {
+				return `${ path }/bindings/${ binding }`;
+			}
+		}
+
+		// A question inside a choice is not on the screen; its choice is.
+		if ( pathOfPart( { nodes: node.children ?? [] }, name, productId ) ) {
+			return at;
+		}
+	}
+
+	return null;
 }
 
 /**

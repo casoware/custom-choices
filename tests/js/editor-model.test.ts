@@ -25,6 +25,7 @@ import {
 	historyOf,
 	reduceHistory,
 } from '../../assets/src/editor/model/history';
+import { pathOfPart } from '../../assets/src/editor/model/issues';
 import {
 	type JsonObject,
 	objectAt,
@@ -33,6 +34,7 @@ import {
 	printJson,
 	textAt,
 } from '../../assets/src/editor/model/json';
+import { withPriceMode } from '../../assets/src/editor/model/nodes';
 import fixtures from '../fixtures/definitions.json';
 
 const DOLLARS: MoneyFormat = {
@@ -401,5 +403,59 @@ describe( 'Unknown parts', () => {
 		expect( objectAt( copy, 'source' ) ).toEqual(
 			objectAt( lead, 'source' )
 		);
+	} );
+} );
+
+describe( 'products that the shop refuses', () => {
+	const document: JsonObject = {
+		nodes: [
+			{
+				id: 'a',
+				options: [
+					{ id: 'x' },
+					{ id: 'y', bindings: [ { role: 'r', productId: 7 } ] },
+				],
+			},
+			{ id: 'b', bindings: [ { role: 's', productId: 8 } ] },
+			{
+				id: 'c',
+				source: {
+					products: [
+						{ productId: 1 },
+						{ productId: 2, variationId: 3 },
+					],
+				},
+				children: [ { id: 'd', bindings: [ { role: 't' } ] } ],
+			},
+		],
+	};
+
+	it( 'finds the place that offers them', () => {
+		expect( pathOfPart( document, 'r', 7 ) ).toBe(
+			'nodes/0/options/1/bindings/0'
+		);
+		expect( pathOfPart( document, 's', 8 ) ).toBe( 'nodes/1/bindings/0' );
+		expect( pathOfPart( document, 'c', 3 ) ).toBe(
+			'nodes/2/source/products/1'
+		);
+		expect( pathOfPart( document, 'c', 9 ) ).toBe( 'nodes/2' );
+		expect( pathOfPart( document, 't', 4 ) ).toBe( 'nodes/2' );
+		expect( pathOfPart( document, 'host', 1 ) ).toBeNull();
+	} );
+} );
+
+describe( 'price of an accessory', () => {
+	it( 'follows a sale from the start and as long as the merchant wants it', () => {
+		const start = withPriceMode( { mode: 'catalog' }, 'percentOff', true );
+		expect( start.saleCap ).toBe( true );
+		expect( withPriceMode( start, 'fixed', true ).saleCap ).toBe( true );
+		const { saleCap, ...without } = start;
+		expect( saleCap ).toBe( true );
+		expect(
+			withPriceMode( without, 'fixed', true ).saleCap
+		).toBeUndefined();
+		expect(
+			withPriceMode( { mode: 'catalog' }, 'percentOff' ).saleCap
+		).toBeUndefined();
 	} );
 } );
