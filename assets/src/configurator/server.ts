@@ -1,5 +1,6 @@
 import type { Selection } from './fields';
 import type { NumberFormat } from './fields/numbers';
+import type { Operation } from './request';
 
 export interface Issue {
 	error: string;
@@ -50,6 +51,10 @@ export interface Texts {
 	viewCart: string;
 	retry: string;
 	network: string;
+	/** The same after a change of the cart, which may have arrived. */
+	unsure: string;
+	again: string;
+	earlier: string;
 	limit: string;
 	login: string;
 }
@@ -69,18 +74,58 @@ export interface Config {
 	numbers: NumberFormat;
 }
 
+/** A configured product in the cart. */
+export interface Group {
+	id: string;
+	version: number;
+	/** ID of the request that wrote this version. */
+	requestId: string;
+}
+
 /** What the cart said to an operation. */
-export type Answer = { done: true } | { done: false; issues: Issue[] };
+export type Answer =
+	| { done: true }
+	| {
+			done: false;
+			issues: Issue[];
+			/** What is in the cart now, when the refusal says it. */
+			groups: Group[];
+	  };
 
 /** An answer that says nothing about the choices: no connection, a page that is too old, too many requests. */
 export class Unavailable extends Error {
 	/**
-	 * @param reason What stood in the way.
+	 * @param reason   What stood in the way.
+	 * @param isSilent Whether the shop did not answer at all. Then asking again can help, and nothing was refused.
 	 */
-	constructor( readonly reason: 'network' | 'limit' | 'login' ) {
+	constructor(
+		readonly reason: 'network' | 'limit' | 'login',
+		readonly isSilent = false
+	) {
 		super( reason );
 	}
 }
+
+/** These refusals do not say what became of the request. Another attempt has to repeat it with its ID. */
+const UNDECIDED = new Set( [ 'lease_busy', 'commit_failed' ] );
+
+/** The cart is held by another request, which can be the first attempt of this one. */
+const BUSY = 'lease_busy';
+
+/** Waiting time before each further attempt. */
+const PAUSES_MS = [ 1000, 3000 ];
+
+/** A shop that takes longer has probably lost the request. The answer is lost then, not the operation. */
+const PATIENCE_MS = 30_000;
+
+/**
+ * Whether an answer settles the operation.
+ *
+ * @param answer Of the cart.
+ */
+export const isFinal = ( answer: Answer ): boolean =>
+	answer.done ||
+	! answer.issues.some( ( { error } ) => UNDECIDED.has( error ) );
 
 /** The requests of one configurator. */
 export class Server {
@@ -159,21 +204,60 @@ export class Server {
 	}
 
 	/**
-	 * Change the cart. The same input with the same request ID is carried out once, however often it is sent.
+	 * Change the cart. The operation is carried out once, however often it is sent, so it is sent again when no answer
+	 * came. What the shop refused is not repeated.
 	 *
-	 * @param data Operation and its fields.
+	 * @param operation With the ID that all its attempts share.
+	 * @param onRetry   Called before each further attempt waits for its turn.
 	 */
-	async operate( data: Record< string, unknown > ): Promise< Answer > {
-		let response = await this.extend( data );
+	async operate(
+		operation: Operation,
+		onRetry: () => void = () => {}
+	): Promise< Answer > {
+		for ( const pause of PAUSES_MS ) {
+			try {
+				const answer = await this.attempt( operation );
+
+				if ( answer.done || answer.issues[ 0 ]?.error !== BUSY ) {
+					return answer;
+				}
+			} catch ( error ) {
+				if ( ! ( error instanceof Unavailable && error.isSilent ) ) {
+					throw error;
+				}
+			}
+
+			onRetry();
+			await new Promise( ( resolve ) =>
+				window.setTimeout( resolve, pause )
+			);
+		}
+
+		return this.attempt( operation );
+	}
+
+	/** The configured products in the cart now. */
+	async groups(): Promise< Group[] > {
+		const response = await this.cart();
+
+		if ( ! response.ok ) {
+			throw new Unavailable( 'network' );
+		}
+
+		return groupsOf( await json< StoreCart >( response ) );
+	}
+
+	private async attempt( operation: Operation ): Promise< Answer > {
+		let response = await this.extend( operation );
 
 		// The page can be older than its nonce. The cart gives out a new one with every answer.
-		if ( response.status === 401 || response.status === 403 ) {
-			const refusal = await json< StoreError >( response.clone() );
+		if ( await isForeign( response ) ) {
+			this.nonce =
+				( await this.cart() ).headers.get( 'Nonce' ) ?? this.nonce;
+			response = await this.extend( operation );
 
-			if ( ! refusal.code?.startsWith( 'cwchoice_' ) ) {
-				const cart = await send( this.config.storeUrl, {} );
-				this.nonce = cart.headers.get( 'Nonce' ) ?? this.nonce;
-				response = await this.extend( data );
+			if ( await isForeign( response ) ) {
+				throw new Unavailable( 'login' );
 			}
 		}
 
@@ -181,18 +265,29 @@ export class Server {
 			return { done: true };
 		}
 
-		const error = await json< StoreError >( response );
+		const { data } = await json< StoreError >( response );
 
-		if ( ! error.data?.issues ) {
-			throw new Unavailable( 'network' );
+		if ( ! data?.issues ) {
+			throw new Unavailable( 'network', response.status >= 500 );
 		}
 
-		return { done: false, issues: error.data.issues };
+		return {
+			done: false,
+			issues: data.issues,
+			groups: groupsOf( data.cart ),
+		};
 	}
 
-	private extend( data: Record< string, unknown > ): Promise< Response > {
+	private cart(): Promise< Response > {
+		return send( this.config.storeUrl, {
+			signal: AbortSignal.timeout( PATIENCE_MS ),
+		} );
+	}
+
+	private extend( data: Operation ): Promise< Response > {
 		return send( `${ this.config.storeUrl }/extensions`, {
 			method: 'POST',
+			signal: AbortSignal.timeout( PATIENCE_MS ),
 			headers: { 'Content-Type': 'application/json', Nonce: this.nonce },
 			body: JSON.stringify( {
 				namespace: 'casoware-custom-choices',
@@ -202,9 +297,30 @@ export class Server {
 	}
 }
 
+interface StoreCart {
+	extensions?: { 'casoware-custom-choices'?: { groups?: Group[] } };
+}
+
 interface StoreError {
 	code?: string;
-	data?: { issues?: Issue[] };
+	data?: { issues?: Issue[]; cart?: StoreCart };
+}
+
+const groupsOf = ( cart: StoreCart | undefined ): Group[] =>
+	cart?.extensions?.[ 'casoware-custom-choices' ]?.groups ?? [];
+
+/**
+ * Whether WooCommerce or WordPress refused the page before the plugin saw the request.
+ *
+ * @param response Of the Store API.
+ */
+async function isForeign( response: Response ): Promise< boolean > {
+	return (
+		[ 401, 403 ].includes( response.status ) &&
+		! ( await json< StoreError >( response.clone() ) ).code?.startsWith(
+			'cwchoice_'
+		)
+	);
 }
 
 async function send( url: string, options: RequestInit ): Promise< Response > {
@@ -219,7 +335,7 @@ async function send( url: string, options: RequestInit ): Promise< Response > {
 	} catch ( error ) {
 		throw error instanceof DOMException && error.name === 'AbortError'
 			? error
-			: new Unavailable( 'network' );
+			: new Unavailable( 'network', true );
 	}
 
 	if ( response.status === 429 ) {
@@ -231,7 +347,7 @@ async function send( url: string, options: RequestInit ): Promise< Response > {
 		const type = response.headers.get( 'Content-Type' ) ?? '';
 
 		if ( ! type.includes( 'json' ) ) {
-			throw new Unavailable( 'network' );
+			throw new Unavailable( 'network', true );
 		}
 	}
 
@@ -242,6 +358,6 @@ async function json< T >( response: Response ): Promise< T > {
 	try {
 		return ( await response.json() ) as T;
 	} catch {
-		throw new Unavailable( 'network' );
+		throw new Unavailable( 'network', response.status >= 500 );
 	}
 }

@@ -158,6 +158,8 @@ final readonly class CartExtension {
 		return array(
 			'id'         => $group->id,
 			'version'    => $group->version,
+			// By this a client finds out what became of a request without an answer.
+			'requestId'  => $group->request,
 			'title'      => null === $host ? '' : $host['data']->get_name(),
 			'hostKey'    => $group->host_key,
 			'keys'       => array_map( strval( ... ), array_keys( $group->paths ) ),

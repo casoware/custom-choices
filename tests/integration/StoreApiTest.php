@@ -31,6 +31,7 @@ final class StoreApiTest extends StoreTestCase {
 			array(
 				'id'         => $group->id,
 				'version'    => 1,
+				'requestId'  => $group->request,
 				'hostKey'    => $cart['items'][1]['key'],
 				'keys'       => array_column( array_slice( $cart['items'], 1 ), 'key' ),
 				'state'      => 'ok',

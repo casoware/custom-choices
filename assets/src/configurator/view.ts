@@ -348,13 +348,13 @@ export class View {
 	/**
 	 * A line below the price.
 	 *
-	 * @param text   Empty for nothing.
-	 * @param action What the shopper can do about it.
+	 * @param text    Empty for nothing.
+	 * @param actions What the shopper can do about it.
 	 */
-	showStatus( text: string, action?: HTMLElement ): void {
+	showStatus( text: string, ...actions: HTMLElement[] ): void {
 		this.status.replaceChildren(
 			...( text === '' ? [] : [ element( 'span', '', text ) ] ),
-			...( action ? [ ' ', action ] : [] )
+			...actions.flatMap( ( action ) => [ ' ', action ] )
 		);
 	}
 

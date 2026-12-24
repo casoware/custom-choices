@@ -1,8 +1,14 @@
 import { announceAdd } from './cart-events';
 import { EVENT_VERSION } from './ready';
 import { toSelection, type Selection } from './fields';
-import { RequestId } from './request';
-import { Server, Unavailable, type Config, type Quote } from './server';
+import { OpenRequest, type Operation } from './request';
+import {
+	isFinal,
+	Server,
+	Unavailable,
+	type Config,
+	type Quote,
+} from './server';
 import { View } from './view';
 
 /** Time without a further change before a price is asked for. */
@@ -18,7 +24,7 @@ const OPEN = new Set( [ 'required', 'missing_attribute', 'selection_count' ] );
 export class Configurator {
 	private readonly server: Server;
 	private readonly view: View;
-	private readonly requests = new RequestId();
+	private readonly request = new OpenRequest();
 	private sequence = 0;
 	private timer = 0;
 	private abort = new AbortController();
@@ -70,6 +76,13 @@ export class Configurator {
 		new MutationObserver( () => this.changed() ).observe( form, {
 			attributeFilter: [ 'value' ],
 			subtree: true,
+		} );
+
+		// The back button can bring the page back as it was left.
+		window.addEventListener( 'pageshow', ( { persisted } ) => {
+			if ( persisted ) {
+				this.view.showStatus( '' );
+			}
 		} );
 
 		if ( config.quotesAtStart ) {
@@ -276,7 +289,7 @@ export class Configurator {
 
 	private async commit( quote: Quote ): Promise< void > {
 		const group = this.group;
-		const data = {
+		const wish: Omit< Operation, 'requestId' > = {
 			op: group ? 'replace' : 'add',
 			// As text, because the Store API would turn empty objects into lists.
 			selection: this.body(),
@@ -290,25 +303,41 @@ export class Configurator {
 					}
 				: {} ),
 		};
-		const answer = await this.server.operate( {
-			...data,
-			requestId: this.requests.for( JSON.stringify( data ) ),
-		} );
-		this.requests.settle();
+
+		if ( await this.hasArrived( wish ) ) {
+			return;
+		}
+
+		const answer = await this.server.operate(
+			this.request.for( wish ),
+			() => this.tell( this.config.texts.again )
+		);
+
+		if ( isFinal( answer ) ) {
+			this.request.settle();
+		}
 
 		if ( ! answer.done ) {
+			// Another tab changed the group. The shopper reads that, and the next attempt is about what is there now.
+			const now = answer.groups.find( ( { id } ) => id === group );
+			const version = this.form.elements.namedItem( 'cwchoice_version' );
+
+			if ( now && version instanceof HTMLInputElement ) {
+				version.value = String( now.version );
+			}
+
 			// The offer is another one now. The shopper sees it before anything is bought.
 			this.quote = null;
 			this.cancel();
 			await this.refresh();
-			this.view.showStatus( '' );
+			this.view.showStatus( '', ...( group ? [ this.cartLink() ] : [] ) );
 			this.view.showIssues( answer.issues, true );
 			this.view.focusMessages();
 			return;
 		}
 
 		this.wantsToBuy = false;
-		this.emit( 'committed', { selection: JSON.parse( data.selection ) } );
+		this.emit( 'committed', { selection: JSON.parse( wish.selection ) } );
 
 		if ( group || this.config.opensCart ) {
 			window.location.assign( this.config.cartUrl );
@@ -317,11 +346,50 @@ export class Configurator {
 
 		await announceAdd( this.config );
 		this.view.showIssues( [], false );
-		const text = this.config.texts.added;
+		this.tell( this.config.texts.added, this.cartLink() );
+	}
+
+	/**
+	 * The shopper has changed the choices after an attempt to buy the ones before, of which nobody knows whether it
+	 * arrived. If it did, they hear that first, and do not buy a second product by mistake.
+	 *
+	 * @param wish What the shopper wants now.
+	 */
+	private async hasArrived(
+		wish: Omit< Operation, 'requestId' >
+	): Promise< boolean > {
+		const earlier = this.request.otherThan( wish );
+
+		if ( ! earlier ) {
+			return false;
+		}
+
+		const groups = await this.server.groups();
+		this.request.settle();
+
+		if (
+			! groups.some(
+				( { requestId } ) => requestId === earlier.requestId
+			)
+		) {
+			return false;
+		}
+
+		this.wantsToBuy = false;
+		await announceAdd( this.config );
+		this.tell( this.config.texts.earlier, this.cartLink() );
+		return true;
+	}
+
+	private cartLink(): HTMLElement {
 		const link = document.createElement( 'a' );
 		link.href = this.config.cartUrl;
 		link.textContent = this.config.texts.viewCart;
-		this.view.showStatus( text, link );
+		return link;
+	}
+
+	private tell( text: string, ...actions: HTMLElement[] ): void {
+		this.view.showStatus( text, ...actions );
 		this.view.announce( text );
 	}
 
@@ -334,6 +402,7 @@ export class Configurator {
 	private fail( error: unknown, again?: () => void ): void {
 		const reason = error instanceof Unavailable ? error.reason : 'network';
 		const { texts } = this.config;
+		const mayHaveArrived = again && this.request.isOpen;
 		const retry = document.createElement( 'button' );
 		retry.type = 'button';
 		retry.className = 'cwchoice-retry';
@@ -348,11 +417,13 @@ export class Configurator {
 		} );
 
 		this.view.setBusy( false );
-		this.view.showStatus(
-			texts[ reason ],
-			reason === 'login' ? undefined : retry
+		this.tell(
+			reason === 'network' && mayHaveArrived
+				? texts.unsure
+				: texts[ reason ],
+			...( reason === 'login' ? [] : [ retry ] ),
+			...( mayHaveArrived ? [ this.cartLink() ] : [] )
 		);
-		this.view.announce( texts[ reason ] );
 	}
 
 	private emit( name: string, detail: object = {} ): void {

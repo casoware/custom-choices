@@ -75,6 +75,7 @@ final readonly class FormHandler {
 		$group       = '' === $group ? null : $group;
 		$version     = $review['version'] ?? (int) self::text( $fields, 'cwchoice_version' );
 		$messages    = array();
+		$request     = null;
 
 		if ( ! wc_get_product( $submission->host_id() ) ) {
 			wc_add_notice( esc_html( implode( ' ', Rejection::because( 'malformed_input' )->messages() ) ), 'error' );
@@ -99,7 +100,17 @@ final readonly class FormHandler {
 			}
 
 			$messages = $outcome->rejection->messages();
+			$request  = $outcome->is_undecided() ? $review['request'] : null;
+
+			// The shopper reads what has happened. The next confirmation is about the cart as it is now.
+			if ( null !== $group && 'cart_conflict' === $outcome->rejection->code() ) {
+				$version = $this->operations->version_of( $group ) ?? $version;
+			}
 		} else {
+			if ( null === $review && '' !== $fingerprint ) {
+				$messages = array( __( 'This page was open for too long. Please check the price and confirm it again.', 'casoware-custom-choices' ) );
+			}
+
 			try {
 				$this->limit->take( 'quote' );
 			} catch ( Rejection $refusal ) {
@@ -107,7 +118,7 @@ final readonly class FormHandler {
 			}
 		}
 
-		$token = $this->reviews->keep( $submission, $group, $version, $messages );
+		$token = $this->reviews->keep( $submission, $group, $version, $messages, $request );
 
 		return add_query_arg( self::REVIEW, $token, self::page( $submission, $fields ) ) . '#' . FormView::id( $submission->host_id(), 'messages' );
 	}

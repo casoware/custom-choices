@@ -24,9 +24,10 @@ final class Reviews {
 	 * @param string|null  $group    ID of the group in the cart that the selection replaces.
 	 * @param int          $version  Of that group.
 	 * @param list<string> $messages Why an earlier confirmation was refused.
+	 * @param string|null  $request  ID of an earlier confirmation that this one repeats.
 	 * @return string The token.
 	 */
-	public function keep( Submission $submission, ?string $group, int $version, array $messages = array() ): string {
+	public function keep( Submission $submission, ?string $group, int $version, array $messages = array(), ?string $request = null ): string {
 		$token  = bin2hex( random_bytes( 16 ) );
 		$review = array(
 			'product'   => $submission->host_id(),
@@ -34,7 +35,7 @@ final class Reviews {
 			'group'     => $group,
 			'version'   => $version,
 			// The confirmation is one operation, however often the browser sends it.
-			'request'   => wp_generate_uuid4(),
+			'request'   => $request ?? wp_generate_uuid4(),
 			'messages'  => $messages,
 			'expires'   => Clock::now()->getTimestamp() + self::LIFETIME,
 		);
