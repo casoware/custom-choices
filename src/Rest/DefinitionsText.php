@@ -53,6 +53,7 @@ final class DefinitionsText {
 			'invalid_reference'       => __( 'This refers to something that does not exist.', 'casoware-custom-choices' ),
 			'ambiguous_replacement'   => __( 'Two definitions replace the same one for a product, so nobody can say which one counts.', 'casoware-custom-choices' ),
 			'duplicate_key'           => __( 'There is already a definition with this ID. It may be in the trash.', 'casoware-custom-choices' ),
+			'lease_busy'              => __( 'Another save is still running. Please try again in a moment.', 'casoware-custom-choices' ),
 			'commit_failed'           => __( 'The change could not be stored. Nothing was changed. Please try again.', 'casoware-custom-choices' ),
 			default                   => __( 'This is not possible.', 'casoware-custom-choices' ),
 		};

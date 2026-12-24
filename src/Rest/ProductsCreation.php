@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Rest;
 
 use Casoware\CustomChoices\Catalog\SalesModes;
+use Casoware\CustomChoices\Storage\Leases;
+use Casoware\CustomChoices\Storage\Refused;
 use Throwable;
 use WC_Product_Simple;
 use WC_Tax;
@@ -22,6 +24,15 @@ final readonly class ProductsCreation {
 
 	/** Whole digits of a price. */
 	private const MAX_DIGITS = 9;
+
+	/** Name of the lease that every creation holds. */
+	public const LEASE = 'product:create';
+
+	/** Life of the lease, far longer than WooCommerce takes to save a product. */
+	private const LEASE_SECONDS = 30;
+
+	/** Seconds to wait for another request that creates a product. */
+	private const WAIT_SECONDS = 5;
 
 	/** Whether the user may create products at all. */
 	public static function is_allowed(): bool {
@@ -75,13 +86,30 @@ final readonly class ProductsCreation {
 	}
 
 	/**
-	 * A simple product that is sold only as a part of others, and that no list of the shop shows.
+	 * Create the product unless one has its SKU. Creations run one after the other, because saves at the same
+	 * moment deadlock in the SKU lock of WooCommerce, also when their SKUs differ.
 	 *
 	 * @param WP_REST_Request $request Without problems.
-	 * @return int|null Its ID. Null when another request took the SKU at the same moment; nothing is left behind then.
+	 * @return int|null Its ID. Null when another product has the SKU; nothing is left behind then.
+	 * @throws Refused With lease_busy when other creations keep the lease too long.
 	 * @throws Throwable When WooCommerce cannot store it.
 	 */
-	public static function create( WP_REST_Request $request ): ?int {
+	public static function create( WP_REST_Request $request, Leases $leases ): ?int {
+		return $leases->hold(
+			self::LEASE,
+			self::LEASE_SECONDS,
+			self::WAIT_SECONDS,
+			static fn(): ?int => null === self::owner_of_sku( $request ) ? self::save( $request ) : null
+		);
+	}
+
+	/**
+	 * A simple product that is sold only as a part of others, and that no list of the shop shows.
+	 *
+	 * @return int|null Null when the SKU was taken on a way that knows no lease, such as the product screen.
+	 * @throws Throwable When WooCommerce cannot store it.
+	 */
+	private static function save( WP_REST_Request $request ): ?int {
 		$product = new WC_Product_Simple();
 
 		try {

@@ -83,29 +83,81 @@ final class LibraryPageTest extends HttpTestCase {
 	}
 
 	public function test_of_two_new_parts_with_one_sku_only_one_is_created(): void {
+		foreach ( range( 1, 5 ) as $round ) {
+			$this->assert_one_part_of( array_fill( 0, 3, "WOVEN-$round" ) );
+		}
+	}
+
+	/** The store takes these for one SKU: it ignores case and accents. */
+	public function test_of_two_spellings_of_one_sku_only_one_is_created(): void {
+		foreach ( range( 1, 5 ) as $round ) {
+			$this->assert_one_part_of( array( "Fl\u{e9}x-$round", "FLEX-$round", "fl\u{c9}x-$round" ) );
+		}
+	}
+
+	/** SKUs that are neighbors in the index, as in a series: the database locks the gap that they share. */
+	public function test_new_parts_with_different_skus_are_all_created(): void {
+		foreach ( range( 1, 5 ) as $round ) {
+			$skus     = array( "PLUG-$round-A", "PLUG-$round-B", "PLUG-$round-C" );
+			$answers  = $this->create_parts_at_once( $skus );
+			$statuses = array_map( static fn( Response $answer ): int => $answer->status, $answers );
+			$this->assertSame( array( 201, 201, 201 ), $statuses, implode( "\n", array_column( $answers, 'body' ) ) );
+
+			foreach ( $skus as $sku ) {
+				$this->assertCount( 1, $this->products_with_sku( $sku ), $sku );
+			}
+		}
+	}
+
+	/**
+	 * @param list<string> $skus Spellings of one SKU, each asked for at the same moment.
+	 */
+	private function assert_one_part_of( array $skus ): void {
+		$answers  = $this->create_parts_at_once( $skus );
+		$statuses = array_map( static fn( Response $answer ): int => $answer->status, $answers );
+		sort( $statuses );
+		$this->assertSame( array( 201, 409, 409 ), $statuses, implode( "\n", array_column( $answers, 'body' ) ) );
+
+		$refused = array_filter( $answers, static fn( Response $answer ): bool => 409 === $answer->status );
+		$this->assertSame( 'sku', Json::decode( reset( $refused )->body, null, 8 )->issues[0]->path );
+		$this->assertCount( 1, $this->products_with_sku( $skus[0] ) );
+	}
+
+	/**
+	 * Ask for a part under each of these SKUs at the same moment.
+	 *
+	 * @param list<string> $skus
+	 * @return list<Response>
+	 */
+	private function create_parts_at_once( array $skus ): array {
 		$browser = $this->shopper();
 		$headers = array(
 			'X-WP-Nonce'   => $this->nonce( $browser, 'manager' ),
 			'Content-Type' => 'application/json',
 		);
 
-		foreach ( range( 1, 5 ) as $round ) {
-			$body     = array(
-				'kind'  => 'part',
-				'name'  => 'Woven sleeve',
-				'sku'   => "WOVEN-$round",
-				'price' => '4.50',
-			);
-			$body     = (string) wp_json_encode( $body );
-			$answers  = Shopper::parallel( array_map( static fn(): array => $browser->request( 'POST', '/wp-json/casoware-custom-choices/v1/products', $body, $headers ), range( 1, 3 ) ) );
-			$statuses = array_map( static fn( Response $answer ): int => $answer->status, $answers );
-			sort( $statuses );
-			$this->assertSame( array( 201, 409, 409 ), $statuses, implode( "\n", array_column( $answers, 'body' ) ) );
+		return Shopper::parallel(
+			array_map(
+				static function ( string $sku ) use ( $browser, $headers ): array {
+					$body = array(
+						'kind'  => 'part',
+						'name'  => 'Woven sleeve',
+						'sku'   => $sku,
+						'price' => '4.50',
+					);
 
-			$refused = array_filter( $answers, static fn( Response $answer ): bool => 409 === $answer->status );
-			$this->assertSame( 'sku', Json::decode( reset( $refused )->body, null, 8 )->issues[0]->path );
-			$this->assertCount( 1, $GLOBALS['wpdb']->get_col( $GLOBALS['wpdb']->prepare( "SELECT p.ID FROM {$GLOBALS['wpdb']->posts} p JOIN {$GLOBALS['wpdb']->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = '_sku' AND m.meta_value = %s", "WOVEN-$round" ) ) );
-		}
+					return $browser->request( 'POST', '/wp-json/casoware-custom-choices/v1/products', (string) wp_json_encode( $body ), $headers );
+				},
+				$skus
+			)
+		);
+	}
+
+	/**
+	 * @return list<string> Their IDs.
+	 */
+	private function products_with_sku( string $sku ): array {
+		return $GLOBALS['wpdb']->get_col( $GLOBALS['wpdb']->prepare( "SELECT p.ID FROM {$GLOBALS['wpdb']->posts} p JOIN {$GLOBALS['wpdb']->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = '_sku' AND m.meta_value = %s", $sku ) );
 	}
 
 	/** Log in and take the nonce from the screen, as the script does. */

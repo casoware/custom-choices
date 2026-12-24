@@ -149,7 +149,7 @@ final class Plugin {
 		( new OrderLinks() )->register();
 		( new Integration() )->register();
 
-		self::start_library( $database, $quotes );
+		self::start_library( $database, $leases, $quotes );
 
 		$snapshots = new SnapshotRepository();
 
@@ -159,7 +159,7 @@ final class Plugin {
 	}
 
 	/** What staff need to write and publish definitions. */
-	private static function start_library( Database $database, QuoteService $quotes ): void {
+	private static function start_library( Database $database, Leases $leases, QuoteService $quotes ): void {
 		$catalog     = new SnapshotBuilder( $database );
 		$revisions   = new Revisions( $database );
 		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
@@ -170,7 +170,7 @@ final class Plugin {
 		$watch       = new ProductWatch( new BrokenDefinitions( $database, $definitions, $check ) );
 
 		( new DefinitionsRoutes( $definitions, $revisions, $search, $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
-		( new ProductsRoutes( new ProductSearch( $database ), $usage ) )->register();
+		( new ProductsRoutes( new ProductSearch( $database ), $usage, $leases ) )->register();
 		( new LibraryPage() )->register();
 		( new ProductTab( new ProductUses( $usage ) ) )->register();
 		( new ProductModes() )->register();

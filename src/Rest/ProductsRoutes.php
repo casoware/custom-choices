@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Catalog\ProductQuery;
 use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\ProductUsage;
 use Casoware\CustomChoices\Quote\Rejection;
+use Casoware\CustomChoices\Storage\Leases;
 use Closure;
 use Throwable;
 use WP_REST_Request;
@@ -29,6 +30,7 @@ final readonly class ProductsRoutes {
 	public function __construct(
 		private ProductSearch $search,
 		private ProductUsage $usage,
+		private Leases $leases,
 	) {}
 
 	public function register(): void {
@@ -156,7 +158,7 @@ final readonly class ProductsRoutes {
 			return DefinitionsAnswer::fields( $problems, 422 );
 		}
 
-		$id = null === ProductsCreation::owner_of_sku( $request ) ? ProductsCreation::create( $request ) : null;
+		$id = ProductsCreation::create( $request, $this->leases );
 
 		if ( null === $id ) {
 			/* translators: %s: name of a product. */

@@ -8,6 +8,8 @@ use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Rest\ProductsCreation;
+use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -285,6 +287,22 @@ final class ProductRoutesTest extends StoreTestCase {
 		$this->assertSame( array( 'simple', 'hidden', 'component_only' ), array( $product->get_type(), $product->get_catalog_visibility(), $product->get_meta( '_cwchoice_sales_mode' ) ) );
 		$this->act_as( null );
 		$this->assertFalse( WC()->cart->add_to_cart( $service['id'] ) );
+	}
+
+	public function test_a_part_is_not_created_while_another_creation_takes_too_long(): void {
+		$this->act_as( 'manager' );
+		$leases = new Leases();
+		$other  = $leases->acquire( ProductsCreation::LEASE, 60 );
+		$this->assertNotNull( $other );
+
+		try {
+			$busy = $this->rest( 'POST', self::BASE, self::PART );
+			$this->assertSame( array( 409, 'cwchoice_lease_busy' ), array( $busy->get_status(), $busy->get_data()['code'] ) );
+			$this->assertStringContainsString( 'try again', $busy->get_data()['message'] );
+			$this->assertSame( 0, wc_get_product_id_by_sku( self::PART['sku'] ) );
+		} finally {
+			$leases->release( $other );
+		}
 	}
 
 	/**
