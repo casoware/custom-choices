@@ -12,10 +12,9 @@ import {
 	type ListAnswer,
 	listDefinitions,
 	type ListItem,
-	publishDefinition,
 	readDefinition,
-	rollbackDefinition,
 } from '../session/api';
+import { carryOut } from '../session/carry-out';
 import { ApiError } from '../session/error';
 import { readContent } from '../session/session';
 import { pageUrl, settings } from '../settings';
@@ -177,7 +176,14 @@ export function Library() {
 						? {}
 						: { revision: asked.revision } ) }
 					ask={ now }
-					onConfirm={ () => carryOut( asked ) }
+					onConfirm={ ( waiting ) =>
+						carryOut(
+							asked.definition,
+							asked.change,
+							asked.revision ?? 0,
+							waiting
+						)
+					}
 					onDone={ ( { title, key, status } ) =>
 						say(
 							`${ title || key }: ${ statusLabels()[ status ] }`
@@ -207,28 +213,6 @@ export function Library() {
 			{ announcer }
 		</>
 	);
-}
-
-function carryOut( { definition, change, revision = 0 }: Asked ) {
-	const { key, lockVersion, publishedRevision } = definition;
-
-	switch ( change ) {
-		case 'publish':
-			return publishDefinition( key, lockVersion, publishedRevision );
-		case 'rollback':
-			return rollbackDefinition(
-				key,
-				lockVersion,
-				publishedRevision,
-				revision
-			);
-		case 'pause':
-			return changeStatus( key, 'paused', lockVersion );
-		case 'resume':
-			return changeStatus( key, 'published', lockVersion );
-		default:
-			return changeStatus( key, 'trashed', lockVersion );
-	}
 }
 
 /** What a shop without definitions sees. */

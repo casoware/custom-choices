@@ -36,6 +36,8 @@ function open( server: Partial< SessionServer > ) {
 			problems: [],
 			warnings: [],
 			next: null,
+			checked: 0,
+			total: 0,
 		} ) ),
 		...server,
 	};

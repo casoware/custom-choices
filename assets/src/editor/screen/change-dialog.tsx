@@ -1,5 +1,5 @@
 import { Button, Modal, Spinner } from '@wordpress/components';
-import { useRef, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { named } from '../labels';
 import type { JsonObject } from '../model/json';
@@ -15,9 +15,12 @@ import {
 	readImpact,
 	validateDefinition,
 } from '../session/api';
+import type { Waiting } from '../session/carry-out';
 import { ApiError } from '../session/error';
+import { insist } from '../session/insist';
 import { productUrl } from '../settings';
 import { useOnChange } from '../parts/context';
+import { numberText } from './dates';
 import { countText, IssueList, WarningList, warningText } from './problems';
 
 interface ChangeProps {
@@ -29,8 +32,8 @@ interface ChangeProps {
 	draft?: { document: JsonObject; text: string };
 	/** Asks the server in turn with other requests. */
 	ask: < T >( task: () => Promise< T > ) => Promise< T >;
-	/** Carries the change out. */
-	onConfirm: () => Promise< Definition | null >;
+	/** Carries the change out. Null when nothing has changed. */
+	onConfirm: ( waiting: Waiting ) => Promise< Definition | null >;
 	onDone: ( definition: Definition ) => void;
 	onClose: () => void;
 	/** Opens the place of an issue. */
@@ -56,6 +59,28 @@ const NOTHING: ImpactPage[ 'counts' ] = {
 
 /** So many products are listed. The numbers count all of them. */
 const MOST_ROWS = 200;
+
+/** Milliseconds between two numbers that a screen reader is told. */
+const TOLD_EVERY = 20000;
+
+const checkedText = ( {
+	checked,
+	total,
+}: {
+	checked: number;
+	total: number;
+} ) =>
+	sprintf(
+		/* translators: 1: number of products, 2: number of all products. */
+		_n(
+			'%1$s of %2$s product checked',
+			'%1$s of %2$s products checked',
+			total,
+			'casoware-custom-choices'
+		),
+		numberText( checked ),
+		numberText( total )
+	);
 
 function wordsOf( change: Change ): { title: string; action: string } {
 	switch ( change ) {
@@ -104,8 +129,16 @@ export function ChangeDialog( props: ChangeProps ) {
 	const [ rows, setRows ] = useState< ImpactRow[] >( [] );
 	const [ error, setError ] = useState( '' );
 	const [ round, setRound ] = useState( 0 );
+	/** How far the present step is, for the eyes. */
+	const [ progress, setProgress ] = useState( '' );
+	const [ isRetrying, setRetrying ] = useState( false );
+	const [ isStopping, setStopping ] = useState( false );
 	const isOpen = useRef( true );
+	/** Ends the wait for a change that is being carried out. */
+	const stop = useRef< AbortController | null >( null );
 	const words = wordsOf( change );
+	/** Every product is checked before these, which can take a while. */
+	const canStop = change !== 'pause' && change !== 'trash';
 
 	const refuse = ( reason: unknown ) => {
 		if ( ! isOpen.current ) {
@@ -132,9 +165,26 @@ export function ChangeDialog( props: ChangeProps ) {
 
 	useOnChange( round, () => {
 		isOpen.current = true;
+		const closing = new AbortController();
+
+		/**
+		 * One question, in turn with other requests.
+		 *
+		 * @param task Asks it.
+		 */
+		const ask = async < T, >( task: () => Promise< T > ): Promise< T > => {
+			const answer = await insist( () => props.ask( task ), {
+				signal: closing.signal,
+				onRetry: () => setRetrying( true ),
+			} );
+			setRetrying( false );
+			return answer;
+		};
 
 		const look = async () => {
 			setStep( 'checking' );
+			setProgress( '' );
+			setRetrying( false );
 			setError( '' );
 			setFound( { issues: [], problems: [] } );
 			setWarnings( [] );
@@ -143,12 +193,11 @@ export function ChangeDialog( props: ChangeProps ) {
 
 			if ( draft ) {
 				const all: Found = { issues: [], problems: [] };
-				const known: Warning[] = [];
 				let cursor: number | null | undefined;
 
 				do {
 					const at = cursor;
-					const part = await props.ask( () =>
+					const part = await ask( () =>
 						validateDefinition(
 							definition.key,
 							draft.text,
@@ -157,8 +206,13 @@ export function ChangeDialog( props: ChangeProps ) {
 					);
 					all.issues.push( ...part.issues );
 					all.problems.push( ...part.problems );
-					known.push( ...part.warnings );
 					cursor = part.next;
+
+					if ( isOpen.current ) {
+						setFound( { ...all } );
+						setWarnings( ( now ) => [ ...now, ...part.warnings ] );
+						setProgress( checkedText( part ) );
+					}
 				} while (
 					cursor !== null &&
 					isOpen.current &&
@@ -170,9 +224,6 @@ export function ChangeDialog( props: ChangeProps ) {
 					return;
 				}
 
-				setFound( all );
-				setWarnings( known );
-
 				if ( all.issues.length + all.problems.length > 0 ) {
 					setStep( 'ready' );
 					return;
@@ -180,12 +231,14 @@ export function ChangeDialog( props: ChangeProps ) {
 			}
 
 			setStep( 'counting' );
+			setProgress( '' );
+			let hosts = 0;
 			let next: number | null = 0;
 			let basis: string | undefined;
 
 			while ( next !== null && isOpen.current ) {
 				const cursor: number = next;
-				const page: ImpactPage = await props.ask( () =>
+				const page: ImpactPage = await ask( () =>
 					readImpact( definition.key, change, {
 						...( revision === undefined ? {} : { revision } ),
 						...( cursor > 0 ? { cursor } : {} ),
@@ -194,8 +247,21 @@ export function ChangeDialog( props: ChangeProps ) {
 				);
 				basis = page.basis;
 				next = page.next;
+				hosts += page.counts.hosts;
 
 				if ( isOpen.current ) {
+					setProgress(
+						sprintf(
+							/* translators: %s: number of products and variations. */
+							_n(
+								'%s so far',
+								'%s so far',
+								hosts,
+								'casoware-custom-choices'
+							),
+							numberText( hosts )
+						)
+					);
 					setCounts(
 						( now ) =>
 							Object.fromEntries(
@@ -227,6 +293,8 @@ export function ChangeDialog( props: ChangeProps ) {
 		look().catch( refuse );
 		return () => {
 			isOpen.current = false;
+			closing.abort();
+			stop.current?.abort();
 		};
 	} );
 
@@ -234,11 +302,24 @@ export function ChangeDialog( props: ChangeProps ) {
 	const isRefused = problems > 0 || error !== '';
 
 	const confirm = async () => {
+		const waiting = new AbortController();
+		stop.current = waiting;
 		setStep( 'working' );
+		setProgress( '' );
+		setRetrying( false );
+		setStopping( false );
 		setError( '' );
 
 		try {
-			const next = await props.onConfirm();
+			const next = await props.onConfirm( {
+				signal: waiting.signal,
+				onRetry: () => setRetrying( true ),
+				onProgress: ( now ) => {
+					setRetrying( false );
+					setProgress( checkedText( now ) );
+					setFound( now );
+				},
+			} );
 			onClose();
 
 			if ( next ) {
@@ -249,46 +330,57 @@ export function ChangeDialog( props: ChangeProps ) {
 		}
 	};
 
+	/** The last request can still carry the change out, so the dialog stays until its answer is there. */
+	const cancel = () => {
+		if ( step !== 'working' ) {
+			onClose();
+		} else if ( canStop ) {
+			setStopping( true );
+			stop.current?.abort();
+		}
+	};
+
+	const isLocked = step === 'working' && ( ! canStop || isStopping );
+
 	return (
 		<Modal
 			title={ named( words.title, definition.title || definition.key ) }
-			onRequestClose={ onClose }
+			onRequestClose={ cancel }
 			size="large"
 			className="cwchoice-dialog"
-			isDismissible={ step !== 'working' }
-			shouldCloseOnEsc={ step !== 'working' }
+			isDismissible={ ! isLocked }
+			shouldCloseOnEsc={ ! isLocked }
 			shouldCloseOnClickOutside={ false }
 		>
-			<div role="status" className="cwchoice-dialog__state">
-				{ step === 'checking' && (
-					<>
-						<Spinner />
-						{ __(
-							'Checking the definition and its products…',
-							'casoware-custom-choices'
-						) }
-					</>
+			<div className="cwchoice-dialog__state">
+				{ step !== 'ready' && ( step !== 'working' || canStop ) && (
+					<Spinner />
 				) }
-				{ step === 'counting' && (
-					<>
-						<Spinner />
-						{ sprintf(
-							/* translators: %d: number of products. */
-							__(
-								'Looking at the products of the shop: %d so far…',
-								'casoware-custom-choices'
-							),
-							counts.hosts
-						) }
-					</>
-				) }
-				{ step === 'ready' && problems > 0 && (
-					<strong className="cwchoice-errors">
-						{ countText( problems ) }
-					</strong>
-				) }
-				{ step === 'ready' && ! isRefused && (
-					<Counts counts={ counts } />
+				<div role="status">
+					{ step !== 'ready' && (
+						<NowAndThen
+							key={ step }
+							title={ busyText( step, {
+								canStop,
+								isRetrying,
+								isStopping,
+							} ) }
+							progress={ progress }
+						/>
+					) }
+					{ step === 'ready' && problems > 0 && (
+						<strong className="cwchoice-errors">
+							{ countText( problems ) }
+						</strong>
+					) }
+					{ step === 'ready' && ! isRefused && (
+						<Counts counts={ counts } />
+					) }
+				</div>
+				{ step !== 'ready' && progress && (
+					<span className="cwchoice-dialog__progress">
+						{ progress }
+					</span>
 				) }
 			</div>
 			{ error && problems === 0 && (
@@ -318,8 +410,9 @@ export function ChangeDialog( props: ChangeProps ) {
 				<Button
 					variant="tertiary"
 					size="compact"
-					disabled={ step === 'working' }
-					onClick={ onClose }
+					disabled={ isLocked }
+					accessibleWhenDisabled
+					onClick={ cancel }
 				>
 					{ __( 'Cancel', 'casoware-custom-choices' ) }
 				</Button>
@@ -345,6 +438,83 @@ export function ChangeDialog( props: ChangeProps ) {
 				</Button>
 			</div>
 		</Modal>
+	);
+}
+
+function busyText(
+	step: Step,
+	{
+		canStop,
+		isRetrying,
+		isStopping,
+	}: Record< 'canStop' | 'isRetrying' | 'isStopping', boolean >
+): string {
+	if ( isStopping ) {
+		return __( 'Stopping…', 'casoware-custom-choices' );
+	}
+
+	if ( isRetrying ) {
+		return __(
+			'The server did not answer. Trying again…',
+			'casoware-custom-choices'
+		);
+	}
+
+	switch ( step ) {
+		case 'checking':
+			return __(
+				'Checking the definition and its products…',
+				'casoware-custom-choices'
+			);
+		case 'counting':
+			return __(
+				'Looking at the products of the shop…',
+				'casoware-custom-choices'
+			);
+		default:
+			return canStop
+				? __(
+						'Checking every product before the shop changes…',
+						'casoware-custom-choices'
+					)
+				: '';
+	}
+}
+
+/**
+ * What a screen reader is told of a step that takes long: its name at once, and how far it is now and then.
+ *
+ * @param props
+ * @param props.title
+ * @param props.progress
+ */
+function NowAndThen( {
+	title,
+	progress,
+}: {
+	title: string;
+	progress: string;
+} ) {
+	const [ told, setTold ] = useState( '' );
+	const latest = useRef( progress );
+
+	useEffect( () => {
+		latest.current = progress;
+	}, [ progress ] );
+
+	useEffect( () => {
+		const timer = setInterval(
+			() => setTold( latest.current ),
+			TOLD_EVERY
+		);
+		return () => clearInterval( timer );
+	}, [] );
+
+	return (
+		<>
+			{ title }
+			{ told && <span className="screen-reader-text"> { told }</span> }
+		</>
 	);
 }
 

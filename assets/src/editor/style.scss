@@ -742,9 +742,20 @@ $narrow: 782px;
 
 	&__state {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		gap: 0 8px;
 		min-height: 32px;
 		margin-block-end: 8px;
+
+		.components-spinner {
+			margin: 0;
+		}
+	}
+
+	&__progress {
+		font-variant-numeric: tabular-nums;
+		font-weight: 600;
 	}
 
 	&__buttons {

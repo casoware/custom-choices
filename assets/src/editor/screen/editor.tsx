@@ -33,14 +33,8 @@ import { AnchorContext, Anchors, useAnchors } from '../parts/anchors';
 import { useCatalog, type Editor, EditorContext } from '../parts/context';
 import { Preview } from '../preview/preview';
 import { RulePanel } from '../rule/rule-panel';
-import {
-	type Change,
-	changeStatus,
-	cloneDefinition,
-	type Definition,
-	publishDefinition,
-	rollbackDefinition,
-} from '../session/api';
+import { type Change, cloneDefinition, type Definition } from '../session/api';
+import { carryOut } from '../session/carry-out';
 import type { EditorSession, Snapshot } from '../session/session';
 import { pageUrl } from '../settings';
 import { useAnnouncer } from './announcer';
@@ -269,9 +263,14 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 								}
 							: {} ) }
 						ask={ session.ask }
-						onConfirm={ () =>
+						onConfirm={ ( waiting ) =>
 							session.operate( ( now ) =>
-								carryOut( now, asked.change, asked.revision )
+								carryOut(
+									now,
+									asked.change,
+									asked.revision ?? 0,
+									waiting
+								)
 							)
 						}
 						onDone={ ( next ) => {
@@ -318,30 +317,6 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 			</AnchorContext.Provider>
 		</EditorContext.Provider>
 	);
-}
-
-function carryOut( now: Definition, change: Change, revision = 0 ) {
-	switch ( change ) {
-		case 'publish':
-			return publishDefinition(
-				now.key,
-				now.lockVersion,
-				now.publishedRevision
-			);
-		case 'rollback':
-			return rollbackDefinition(
-				now.key,
-				now.lockVersion,
-				now.publishedRevision,
-				revision
-			);
-		case 'pause':
-			return changeStatus( now.key, 'paused', now.lockVersion );
-		case 'resume':
-			return changeStatus( now.key, 'published', now.lockVersion );
-		default:
-			return changeStatus( now.key, 'trashed', now.lockVersion );
-	}
 }
 
 function doneText( change: Change, next: Definition ): string {

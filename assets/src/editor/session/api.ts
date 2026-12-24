@@ -78,6 +78,17 @@ export interface Validation {
 	problems: Problem[];
 	warnings: Warning[];
 	next: number | null;
+	/** Products that have been looked at, with the parts before. */
+	checked: number;
+	total: number;
+}
+
+/** A change is neither carried out nor refused yet. The same request goes on with it. */
+export interface Unfinished {
+	checked: number;
+	total: number;
+	issues: Issue[];
+	problems: Problem[];
 }
 
 export type Change = 'publish' | 'pause' | 'trash' | 'rollback' | 'resume';
@@ -219,9 +230,15 @@ export const cloneDefinition = ( key: string, title: string ) =>
 
 export const changeStatus = (
 	key: string,
-	to: 'paused' | 'published' | 'trashed' | 'restored',
+	to: 'paused' | 'trashed' | 'restored',
 	lockVersion: number
 ) => request< Definition >( at( key, '/status' ), { to, lockVersion } );
+
+export const resumeDefinition = ( key: string, lockVersion: number ) =>
+	request< Definition | Unfinished >( at( key, '/status' ), {
+		to: 'published',
+		lockVersion,
+	} );
 
 export const validateDefinition = (
 	key: string,
@@ -244,7 +261,7 @@ export const publishDefinition = (
 	lockVersion: number,
 	expectedRevision: number | null
 ) =>
-	request< Definition >( at( key, '/publish' ), {
+	request< Definition | Unfinished >( at( key, '/publish' ), {
 		lockVersion,
 		expectedRevision,
 	} );
@@ -255,7 +272,7 @@ export const rollbackDefinition = (
 	expectedRevision: number | null,
 	toRevision: number
 ) =>
-	request< Definition >( at( key, '/rollback' ), {
+	request< Definition | Unfinished >( at( key, '/rollback' ), {
 		lockVersion,
 		expectedRevision,
 		toRevision,

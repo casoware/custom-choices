@@ -135,11 +135,11 @@ export class EditorSession {
 	/**
 	 * Another write, such as publishing, after everything is saved.
 	 *
-	 * @param  write Gets the definition as the server knows it.
+	 * @param  write Gets the definition as the server knows it. Its answer is null when nothing has changed.
 	 * @throws {ApiError} When it is refused. A stale one is a conflict, too.
 	 */
 	async operate(
-		write: ( stored: Definition ) => Promise< Definition >
+		write: ( stored: Definition ) => Promise< Definition | null >
 	): Promise< Definition | null > {
 		return this.run( async () => {
 			const { stored } = this.snapshot;
@@ -150,7 +150,11 @@ export class EditorSession {
 
 			try {
 				const next = await write( this.snapshot.stored ?? stored );
-				this.set( { stored: next } );
+
+				if ( next ) {
+					this.set( { stored: next } );
+				}
+
 				return next;
 			} catch ( error ) {
 				if ( error instanceof ApiError && error.isStale ) {

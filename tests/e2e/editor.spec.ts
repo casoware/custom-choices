@@ -548,6 +548,100 @@ test( 'an old revision is compared in words and published again', async ( {
 	).toBeVisible();
 } );
 
+test( 'a publication for many products shows how far it is, survives a lost answer and can be stopped', async ( {
+	page,
+	store,
+} ) => {
+	const answers: ( number | 'lost' | 'held' )[] = [
+		1200,
+		'lost',
+		2400,
+		'held',
+	];
+	let release = () => {};
+	await page.clock.install();
+	await page.route( /definitions\/cable\/publish/, async ( route ) => {
+		let answer = answers.shift();
+
+		if ( answer === undefined ) {
+			await route.continue();
+			return;
+		}
+
+		if ( answer === 'lost' ) {
+			await route.abort();
+			return;
+		}
+
+		if ( answer === 'held' ) {
+			await new Promise< void >( ( resolve ) => {
+				release = resolve;
+			} );
+			answer = 3600;
+		}
+
+		await route.fulfill( {
+			status: 202,
+			json: {
+				message: '',
+				checked: answer,
+				total: 5000,
+				issues: [],
+				problems: [],
+			},
+		} );
+	} );
+
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Sleeve' );
+	await label( page ).fill( 'Cover' );
+	await saved( page );
+	const opener = page.getByRole( 'button', { name: 'Publish…' } );
+	const dialog = page.getByRole( 'dialog' );
+	const confirm = dialog.getByRole( 'button', {
+		name: 'Publish',
+		exact: true,
+	} );
+	const cancel = dialog.getByRole( 'button', { name: 'Cancel' } );
+	const status = dialog.getByRole( 'status' );
+	await opener.click();
+	await confirm.click();
+
+	// The first answer, the lost one and its repetition, and the one that does not come yet.
+	await expect( dialog ).toContainText( '1,200 of 5,000 products checked' );
+	await expect( status ).toContainText( 'Trying again' );
+	await page.clock.fastForward( 1000 );
+	await expect( dialog ).toContainText( '2,400 of 5,000 products checked' );
+	await expect( status ).toHaveText( /^Checking every product/ );
+	await expect( status ).not.toContainText( '2,400' );
+	await expect( confirm ).toBeFocused();
+
+	// A screen reader is told now and then.
+	await page.clock.fastForward( 20_000 );
+	await expect( status ).toContainText( '2,400 of 5,000' );
+	const { violations } = await new AxeBuilder( { page } )
+		.include( '.cwchoice-dialog' )
+		.analyze();
+	expect( violations.map( ( { id } ) => id ) ).toEqual( [] );
+
+	await cancel.click();
+	await expect( status ).toContainText( 'Stopping' );
+	await expect( cancel ).toBeFocused();
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toBeVisible();
+	release();
+	await expect( dialog ).toBeHidden();
+	await expect( opener ).toBeFocused();
+	await expect( page.getByText( 'Published · 7' ) ).toBeVisible();
+
+	// The same again, and this time it comes to the end.
+	answers.push( 4800 );
+	await opener.click();
+	await confirm.click();
+	await expect( dialog ).toBeHidden();
+	await expect( page.getByText( 'Published · 8' ) ).toBeVisible();
+} );
+
 test( 'no serious accessibility finding on any part of the screen', async ( {
 	page,
 	store,
