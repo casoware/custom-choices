@@ -357,9 +357,9 @@ test( 'changes are saved after a pause, and nobody leaves without a warning befo
 		await dialog.dismiss();
 	} );
 
-	// Whatever the server is doing: the change is not stored yet.
+	// Whatever the server is doing: the change is not stored yet. A slow typist gets a preview in between.
 	const held: ( () => void )[] = [];
-	await page.route( /definitions\/cable\b/, async ( route ) => {
+	await page.route( /definitions\/cable\?/, async ( route ) => {
 		await new Promise< void >( ( go ) => held.push( go ) );
 		await route.continue();
 	} );
