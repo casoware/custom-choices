@@ -113,40 +113,68 @@ final readonly class TargetsHosts {
 	 *
 	 * @param list<Target> $targets
 	 * @param int          $after   Last product of the page before.
+	 * @param int|null     $until   Last product to look at, null for no limit.
 	 * @return list<int> By ID. A page that is not full is the last one.
 	 */
-	public function page( array $targets, int $after, int $limit ): array {
+	public function page( array $targets, int $after, int $limit, ?int $until = null ): array {
+		list( $sql, $values ) = $this->named_by( $targets );
+
+		$rows = $this->database->rows( "SELECT p.ID AS id FROM %i p WHERE p.ID > %d AND p.ID <= %d AND $sql ORDER BY p.ID LIMIT %d", Database::store_table( 'posts' ), $after, $until ?? PHP_INT_MAX, ...$values, ...array( $limit ) );
+
+		return array_map( intval( ... ), array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * How many products page() has up to one of them, and in all.
+	 *
+	 * @param list<Target> $targets
+	 * @param int|null     $until   Null for all of them.
+	 * @return array{int, int}
+	 */
+	public function progress( array $targets, ?int $until ): array {
+		list( $sql, $values ) = $this->named_by( $targets );
+
+		$row = $this->database->rows( "SELECT COALESCE( SUM( p.ID <= %d ), 0 ) AS done, COUNT(*) AS total FROM %i p WHERE $sql", $until ?? PHP_INT_MAX, Database::store_table( 'posts' ), ...$values )[0];
+
+		return array( (int) $row['done'], (int) $row['total'] );
+	}
+
+	/**
+	 * A condition for the product `p`: that page() has it.
+	 *
+	 * @param list<Target> $targets
+	 * @return array{literal-string, list<int|string>}
+	 */
+	private function named_by( array $targets ): array {
 		$others     = array_filter( $targets, static fn( Target $target ): bool => null === $target->product_id && null === $target->variation_id );
 		$categories = array_filter( array_column( $others, 'category' ) );
 		$is_wide    = array() !== array_filter( $others, static fn( Target $target ): bool => null === $target->category && null === $target->tag );
-		$posts      = Database::store_table( 'posts' );
 
 		// No object has the ID 0, so a list is never empty.
 		$ids        = array( 0, ...array_filter( array_column( $targets, 'product_id' ) ) );
 		$variations = array( 0, ...array_filter( array_column( $targets, 'variation_id' ) ) );
 		$terms      = array( 0, ...array_filter( array_column( $others, 'tag' ) ), ...( array() === $categories ? array() : self::with_children( $categories, $this->category_parents() ) ) );
 
-		$rows = $this->database->rows(
-			"SELECT p.ID AS id FROM %i p WHERE p.post_type = 'product' AND p.ID > %d AND (
+		$sql = "p.post_type = 'product' AND (
 				( p.post_status = 'publish' AND ( %d = 1 OR p.ID IN ( SELECT r.object_id FROM %i r JOIN %i x ON x.term_taxonomy_id = r.term_taxonomy_id
 				WHERE x.taxonomy IN (%s, %s) AND x.term_id " . self::one_of( $terms ) . ' ) ) )
 				OR p.ID ' . self::one_of( $ids ) . ' OR p.ID IN ( SELECT v.post_parent FROM %i v WHERE v.ID ' . self::one_of( $variations ) . ' )
-			) ORDER BY p.ID LIMIT %d',
-			$posts,
-			$after,
-			$is_wide ? 1 : 0,
-			Database::store_table( 'term_relationships' ),
-			Database::store_table( 'term_taxonomy' ),
-			self::CATEGORY,
-			self::TAG,
-			...$terms,
-			...$ids,
-			...array( $posts ),
-			...$variations,
-			...array( $limit )
-		);
+			)';
 
-		return array_map( intval( ... ), array_column( $rows, 'id' ) );
+		return array(
+			$sql,
+			array(
+				$is_wide ? 1 : 0,
+				Database::store_table( 'term_relationships' ),
+				Database::store_table( 'term_taxonomy' ),
+				self::CATEGORY,
+				self::TAG,
+				...$terms,
+				...$ids,
+				Database::store_table( 'posts' ),
+				...$variations,
+			),
+		);
 	}
 
 	/**
