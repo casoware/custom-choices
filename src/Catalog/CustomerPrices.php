@@ -30,8 +30,10 @@ final readonly class CustomerPrices {
 		/** @var WC_Customer|null $customer Null on the command line and in the administration. */
 		$customer = WC()->customer;
 		$user_id  = null === $customer ? get_current_user_id() : $customer->get_id();
-		$user     = $user_id > 0 ? get_userdata( $user_id ) : false;
-		$roles    = false === $user ? array() : array_values( array_map( strval( ... ), $user->roles ) );
+		// A preview gives a visitor who is not logged in the role of a price list. Everybody else without an account has none.
+		$visitor = wp_get_current_user();
+		$user    = $user_id > 0 ? get_userdata( $user_id ) : ( $visitor->exists() ? false : $visitor );
+		$roles   = false === $user ? array() : array_values( array_map( strval( ... ), $user->roles ) );
 		sort( $roles, SORT_STRING );
 
 		$currency = get_woocommerce_currency();

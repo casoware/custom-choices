@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Quote;
 
 use Casoware\CustomChoices\Catalog\ProductResolver;
+use Casoware\CustomChoices\Catalog\Shopper;
 use Casoware\CustomChoices\Catalog\ShopView;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
@@ -17,10 +18,14 @@ use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
+use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
+use Casoware\CustomChoices\Engine\Validation\Publication;
+use Casoware\CustomChoices\Engine\Validation\SelectionReader;
 use Casoware\CustomChoices\Policy\HostRules;
 use stdClass;
 use Throwable;
@@ -179,6 +184,125 @@ final readonly class QuoteService implements HostRules {
 		}
 
 		return $answers;
+	}
+
+	/**
+	 * What a draft would do on a product together with the other definitions there, as a visitor sees it who has nothing
+	 * in the cart. For staff only.
+	 *
+	 * A product that the draft is not meant for shows it all the same; `staff.reaches` then says so.
+	 *
+	 * @param Definition            $draft      From Definitions::upcoming().
+	 * @param array<string, string> $attributes Of the host, by axis.
+	 * @param string|null           $chosen     JSON with `answers`, `choices` and `bindingAttributes` of a selection.
+	 *                                          Null for what the draft preselects.
+	 * @param string                $role       Whose prices count; empty for a guest.
+	 * @return array<string, mixed>
+	 * @throws InvalidInput When the parts of the draft cannot be told apart or refer to something that is not there.
+	 */
+	public function preview( Definition $draft, int $product_id, ?int $variation_id, array $attributes, int $quantity, ?string $chosen, string $role ): array {
+		self::refuse_broken( ( new Publication() )->check( $draft ) );
+
+		return Shopper::with_role(
+			$role,
+			function () use ( $draft, $product_id, $variation_id, $attributes, $quantity, $chosen ): array {
+				$host    = array( $product_id, $variation_id );
+				$found   = $this->targets->for_hosts( array( $host ), $draft )[0];
+				$reaches = is_array( $found ) && in_array( $draft, $found, true );
+
+				if ( is_array( $found ) && ! $reaches ) {
+					$found = $this->targets->for_hosts( array( $host ), self::aimed_at( $draft, $product_id ) )[0];
+				}
+
+				if ( $found instanceof UnclearHost ) {
+					return ( new PreviewView( Offer::refused( $found ), array(), null, $reaches ) )->to_array();
+				}
+
+				self::refuse_broken( Publication::collisions( ...$found ) );
+
+				// As the pages of the shop, whatever language the author works in.
+				$definitions = self::translated( $found, get_locale() );
+
+				try {
+					$selection = null === $chosen ? null : Selection::from_data( self::submitted( $chosen, $host, $definitions, $attributes, $quantity ) );
+				} catch ( InvalidInput $error ) {
+					return ( new PreviewView( Offer::unreadable( $error ), $definitions, null, $reaches ) )->to_array();
+				}
+
+				$empty = self::unanswered( $host, $definitions, $attributes )->with_quantity( $quantity );
+				$view  = $this->catalog->build( ProductResolver::reachable( $definitions, $selection ?? $empty ) );
+				$plan  = null === $selection ? $this->preselected( $definitions, $empty, $view ) : $this->evaluate( $definitions, $selection, $view );
+
+				return ( new PreviewView( Offer::of( $plan ), $definitions, $view, $reaches ) )->to_array();
+			}
+		);
+	}
+
+	/**
+	 * Only what makes an evaluation impossible. Whatever else is unfinished can be looked at.
+	 *
+	 * @param list<Issue> $issues
+	 */
+	private static function refuse_broken( array $issues ): void {
+		InvalidInput::throw_if( array_values( array_filter( $issues, static fn( Issue $issue ): bool => in_array( $issue->error, array( IssueCode::IdCollision, IssueCode::InvalidReference, IssueCode::Cycle ), true ) && ! str_starts_with( $issue->path, 'example' ) ) ) );
+	}
+
+	/** The same definition, meant for this product only. */
+	private static function aimed_at( Definition $draft, int $product_id ): Definition {
+		$document          = Json::decode( $draft->canonical_json(), null, DefinitionReader::MAX_DEPTH );
+		$document->targets = (object) array(
+			'include' => array( (object) array( 'productId' => $product_id ) ),
+			'exclude' => array(),
+		);
+
+		return Definition::from_data( $document );
+	}
+
+	/**
+	 * The choices of a client, for a host that the request names.
+	 *
+	 * @param array{int, int|null}  $host
+	 * @param list<Definition>      $definitions
+	 * @param array<string, string> $attributes
+	 */
+	private static function submitted( string $json, array $host, array $definitions, array $attributes, int $quantity ): stdClass {
+		$chosen    = Json::decode( $json, SelectionReader::MAX_BYTES, SelectionReader::MAX_DEPTH );
+		$selection = Json::decode( self::unanswered( $host, $definitions, $attributes )->with_quantity( $quantity )->canonical_json(), null, SelectionReader::MAX_DEPTH );
+
+		if ( ! $chosen instanceof stdClass ) {
+			InvalidInput::refuse( IssueCode::MalformedInput );
+		}
+
+		foreach ( array( 'answers', 'choices', 'bindingAttributes' ) as $part ) {
+			if ( isset( $chosen->{$part} ) ) {
+				$selection->{$part} = $chosen->{$part};
+			}
+		}
+
+		return $selection;
+	}
+
+	/**
+	 * What the merchant preselected. An answer that a rule does not allow is left out, as the form does it.
+	 *
+	 * @param list<Definition> $definitions
+	 */
+	private function preselected( array $definitions, Selection $empty, ShopView $view ): Plan {
+		$plan    = $this->evaluate( $definitions, $empty, $view );
+		$answers = array_filter( array_column( $plan->form(), 'default', 'path' ), static fn( mixed $answer ): bool => ! in_array( $answer, array( null, '', array() ), true ) );
+
+		while ( array() !== $answers ) {
+			$answered = $this->evaluate( $definitions, Selection::of( $empty->host_id, $empty->variation_id, $empty->attributes, $empty->quantity, $empty->revisions, $answers, array(), array() ), $view );
+			$denied   = array_filter( $answered->issues, static fn( Issue $issue ): bool => isset( $answers[ $issue->path ] ) && in_array( $issue->error, array( IssueCode::InactiveAnswer, IssueCode::HiddenOption ), true ) );
+
+			if ( array() === $denied ) {
+				return $answered;
+			}
+
+			$answers = array_diff_key( $answers, array_column( $denied, 'error', 'path' ) );
+		}
+
+		return $plan;
 	}
 
 	/**
