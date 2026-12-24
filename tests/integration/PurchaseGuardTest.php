@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
@@ -12,6 +13,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use WC_Cart_Session;
+use WP_REST_Response;
 
 /** What may be put into the cart on its own, on every way into it. */
 final class PurchaseGuardTest extends StoreTestCase {
@@ -143,6 +145,84 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertSame( array( 'cwchoice_component_only' ), array_map( static fn( mixed $error ): string => ( (array) $error )['code'], $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] ) );
 	}
 
+	/** The product got a required choice while it was in the cart without one. */
+	public function test_a_row_whose_product_now_asks_for_a_choice_blocks_both_checkouts(): void {
+		WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) );
+		WC()->cart->add_to_cart( 300 );
+		$lamp = DefinitionStore::publish( 'lamp@1' );
+		$this->next_request();
+
+		$answer = $this->submit_classic_checkout( 'cod' );
+		$this->assertSame( 'failure', $answer['result'] );
+		$this->assertStringContainsString( 'This product now comes with options. Please choose them on its page, or remove it from your cart.', $answer['messages'] );
+
+		wc_clear_notices();
+		$this->next_request();
+		$this->assertSame( array( 'cwchoice_required' ), array_map( static fn( mixed $error ): string => ( (array) $error )['code'], $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] ) );
+		$refused = $this->place_block_order();
+		$this->assertSame( array( 409, 'cwchoice_required' ), array( $refused->get_status(), $refused->get_data()['code'] ) );
+
+		$this->assertSame( array( 801, 300 ), array_keys( LiveCart::retail() ), 'Nothing left the cart' );
+		$this->assertSame( array(), $this->placed_orders() );
+
+		// Without the definition it sells as before.
+		DefinitionStore::open()->pause( $lamp->key, $lamp->lock_version );
+		$this->next_request();
+		$this->assertSame( array(), $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] );
+		$this->assertSame( 'success', $this->submit_classic_checkout( 'cod' )['result'] );
+	}
+
+	public function test_a_row_whose_product_now_has_optional_choices_is_sold(): void {
+		WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) );
+		$nodes              = json_decode( DefinitionStore::fixture( 'lamp@1' ) )->nodes;
+		$nodes[0]->required = false;
+		DefinitionStore::publish( 'lamp@1', array( 'nodes' => $nodes ) );
+		$this->next_request();
+
+		$this->assertSame( 200, $this->place_block_order()->get_status() );
+	}
+
+	/** Every page with a cart asks. */
+	public function test_checking_the_rows_costs_one_statement_without_a_configurable_product(): void {
+		foreach ( array( 300, 810, 500 ) as $id ) {
+			WC()->cart->add_to_cart( $id );
+		}
+
+		$this->next_request();
+		$statements = array();
+		$count      = static function ( string $sql ) use ( &$statements ): string {
+			if ( str_contains( $sql, 'cwchoice_' ) ) {
+				$statements[] = $sql;
+			}
+
+			return $sql;
+		};
+		add_filter( 'query', $count );
+		do_action( 'woocommerce_check_cart_items' );
+		remove_filter( 'query', $count );
+
+		$this->assertCount( 1, $statements, implode( "\n", $statements ) );
+		$this->assertSame( array(), wc_get_notices() );
+	}
+
+	/** Only the row that could not be checked is refused, and it stays. */
+	public function test_a_row_that_cannot_be_checked_blocks_the_checkout(): void {
+		WC()->cart->add_to_cart( 300 );
+		WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) );
+		DefinitionStore::publish( 'lamp@1' );
+		$this->next_request();
+		$break = static function ( mixed $value, mixed $id, string $key ): mixed {
+			return 801 === (int) $id && SalesModes::META === $key ? throw new RuntimeException( 'broken' ) : $value;
+		};
+		add_filter( 'get_post_metadata', $break, 10, 3 );
+		do_action( 'woocommerce_check_cart_items' );
+		remove_filter( 'get_post_metadata', $break, 10 );
+
+		$this->assertCount( 1, wc_get_notices( 'error' ) );
+		$this->assertStringContainsString( 'not for sale', wc_get_notices( 'error' )[0]['notice'] );
+		$this->assertSame( array( 300, 801 ), array_keys( LiveCart::retail() ) );
+	}
+
 	/** Without the tables nothing can be said about a host, so it is not sold. */
 	public function test_a_check_that_fails_refuses(): void {
 		$break = static fn( string $query ): string => str_contains( $query, 'cwchoice_definitions' ) ? 'SELECT broken FROM nowhere' : $query;
@@ -195,6 +275,30 @@ final class PurchaseGuardTest extends StoreTestCase {
 
 		$this->expectException( LogicException::class );
 		$context->during( 'g', 'sleeve', 601, 0, 2, static fn(): bool => $context->during( 'g', 'length', 600, 0, 2, static fn(): bool => true ) );
+	}
+
+	/** Through the Checkout block. */
+	private function place_block_order(): WP_REST_Response {
+		$address = array(
+			'first_name' => 'Alex',
+			'last_name'  => 'Example',
+			'address_1'  => '100 Example Street',
+			'city'       => 'Springfield',
+			'state'      => 'IL',
+			'postcode'   => '62701',
+			'country'    => 'US',
+			'phone'      => '2175550100',
+		);
+
+		return $this->rest(
+			'POST',
+			'/wc/store/v1/checkout',
+			array(
+				'billing_address'  => $address + array( 'email' => 'alex@shop.test' ),
+				'shipping_address' => $address,
+				'payment_method'   => 'cod',
+			)
+		);
 	}
 
 	private static function stop(): bool {

@@ -21,6 +21,7 @@ use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
 use Casoware\CustomChoices\Policy\HostRules;
 use stdClass;
+use Throwable;
 
 /**
  * The one way from a selection to a plan, for the customer and the cart of this request.
@@ -72,9 +73,7 @@ final readonly class QuoteService implements HostRules {
 			return self::refuse( $refusal );
 		}
 
-		$selection = Selection::of( $product_id, $variation_id, $attributes, 1, self::revisions( $definitions ), array(), array(), array() );
-
-		return Offer::of( $this->plan( $selection, $definitions, null ) );
+		return Offer::of( $this->plan( self::unanswered( array( $product_id, $variation_id ), $definitions, $attributes ), $definitions, null ) );
 	}
 
 	/**
@@ -150,27 +149,53 @@ final readonly class QuoteService implements HostRules {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * It evaluates the host without any answer. With attributes that the shopper has yet to choose, one combination
-	 * that asks for something is enough.
-	 *
-	 * @throws UnclearHost When it cannot be said what the shopper has to choose. The product may not be bought then.
+	 * It evaluates each host without any answer.
 	 */
-	public function needs_configuration( int $product_id, ?int $variation_id ): bool {
-		$definitions = $this->targets->for_host( $product_id, $variation_id );
+	public function need_configuration( array $hosts ): array {
+		try {
+			$definitions = $this->targets->for_hosts( $hosts );
+			$reachable   = array();
 
-		if ( array() === $definitions ) {
-			return false;
+			foreach ( $definitions as $key => $found ) {
+				if ( is_array( $found ) && array() !== $found ) {
+					array_push( $reachable, ...ProductResolver::reachable( $found, self::unanswered( $hosts[ $key ], $found ) ) );
+				}
+			}
+
+			$view = array() === $reachable ? null : $this->catalog->build( array_values( array_unique( $reachable ) ) );
+		} catch ( Throwable $error ) {
+			// One product that cannot be read is no reason to refuse the others.
+			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ) )[0], $hosts );
 		}
 
-		$empty      = Selection::of( $product_id, $variation_id, array(), 1, self::revisions( $definitions ), array(), array(), array() );
-		$view       = $this->catalog->build( ProductResolver::reachable( $definitions, $empty ) );
-		$known      = array_filter( $view->catalog->product( $variation_id ?? $product_id )->attributes ?? array(), is_string( ... ) );
+		$answers = array();
+
+		foreach ( $definitions as $key => $found ) {
+			try {
+				$answers[ $key ] = $found instanceof UnclearHost ? $found : null !== $view && array() !== $found && $this->needs_answers( $hosts[ $key ], $found, $view );
+			} catch ( Throwable $error ) {
+				$answers[ $key ] = $error;
+			}
+		}
+
+		return $answers;
+	}
+
+	/**
+	 * With attributes that the shopper has yet to choose, one combination that asks for something is enough.
+	 *
+	 * @param array{int, int|null}       $host        Product and variation.
+	 * @param non-empty-list<Definition> $definitions
+	 */
+	private function needs_answers( array $host, array $definitions, ShopView $view ): bool {
+		$empty      = self::unanswered( $host, $definitions );
+		$known      = array_filter( $view->catalog->product( $empty->concrete_host_id() )->attributes ?? array(), is_string( ... ) );
 		$candidates = array( $known );
 		$has_rules  = array() !== array_merge( ...array_map( static fn( Definition $definition ): array => $definition->rules, $definitions ) );
 
 		for ( $attempt = 0; array() !== $candidates; $attempt++ ) {
 			$attributes = array_pop( $candidates );
-			$plan       = $this->evaluate( $definitions, Selection::of( $product_id, $variation_id, $attributes, 1, $empty->revisions, array(), array(), array() ), $view );
+			$plan       = $this->evaluate( $definitions, self::unanswered( $host, $definitions, $attributes ), $view );
 
 			if ( $attempt >= self::MAX_ATTEMPTS || self::asks_for_something( $plan ) ) {
 				return true;
@@ -189,6 +214,17 @@ final readonly class QuoteService implements HostRules {
 		}
 
 		return false;
+	}
+
+	/**
+	 * One piece of a host for which nothing was chosen.
+	 *
+	 * @param array{int, int|null}  $host        Product and variation.
+	 * @param list<Definition>      $definitions
+	 * @param array<string, string> $attributes  By axis.
+	 */
+	private static function unanswered( array $host, array $definitions, array $attributes = array() ): Selection {
+		return Selection::of( $host[0], $host[1], $attributes, 1, self::revisions( $definitions ), array(), array(), array() );
 	}
 
 	private static function asks_for_something( Plan $plan ): bool {

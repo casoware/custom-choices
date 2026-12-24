@@ -210,12 +210,10 @@ final class Assessor {
 			}
 		}
 
-		foreach ( $cart->cart_contents as $row ) {
-			$refusal = null === CartRows::group_of( $row ) ? $this->guard->refuse_row( (int) $row['product_id'], (int) $row['variation_id'] ) : null;
+		$alone = array_filter( $cart->cart_contents, static fn( array $row ): bool => null === CartRows::group_of( $row ) );
 
-			if ( null !== $refusal ) {
-				$refusals[] = Denial::because( substr( $refusal->getErrorCode(), strlen( Denial::PREFIX ) ), self::name( $row, $refusal->getMessage() ), $refusal->getCode() );
-			}
+		foreach ( $this->guard->refuse_rows( $alone ) as $key => $refusal ) {
+			$refusals[] = Denial::because( substr( $refusal->getErrorCode(), strlen( Denial::PREFIX ) ), self::name( $alone[ $key ], $refusal->getMessage() ), $refusal->getCode() );
 		}
 
 		return $refusals;

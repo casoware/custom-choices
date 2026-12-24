@@ -56,14 +56,14 @@ final readonly class References {
 	 * what the document still says and what the index said about an earlier revision. When nothing is known, the
 	 * definition may concern any product, and gets a scope for all of them.
 	 *
-	 * @param int|null $product_id Leave out definitions that surely do not concern this product.
+	 * @param int ...$product_ids Leave out definitions that surely concern none of these products. None for every definition.
 	 * @return list<Scope>
 	 */
-	public function in_force( ?int $product_id = null ): array {
+	public function in_force( int ...$product_ids ): array {
 		$scopes  = array();
 		$unknown = array();
 
-		foreach ( $this->entries( $product_id ) as $row ) {
+		foreach ( $this->entries( array_values( $product_ids ) ) as $row ) {
 			$key      = (string) $row['definition_key'];
 			$revision = (int) $row['published_revision'];
 			$scope    = '1' === $row['is_intact'] ? self::scope_in( (string) $row['scope'], $key, $revision ) : null;
@@ -214,16 +214,17 @@ final readonly class References {
 	}
 
 	/**
-	 * Every published definition, except those whose entry says that they are for another product.
+	 * Every published definition, except those whose entry says that they are for one other product.
 	 *
+	 * @param list<int> $product_ids None for every definition.
 	 * @return list<array<string, string|null>>
 	 */
-	private function entries( ?int $product_id ): array {
+	private function entries( array $product_ids ): array {
 		$definitions = Database::table( 'definitions' );
 		$published   = DefinitionStatus::Published->value;
 		$is_current  = 's.revision = d.published_revision AND s.content_hash = r.content_hash';
 		// Without a product nothing is left out: the condition is then the number 0.
-		$is_other = null === $product_id ? '%d' : 's.product_id NOT IN (0, %d)';
+		$is_other = array() === $product_ids ? '%d' : 's.product_id NOT IN (%d' . str_repeat( ', %d', count( $product_ids ) ) . ')';
 
 		try {
 			return $this->database->rows(
@@ -234,7 +235,8 @@ final readonly class References {
 				Database::table( 'scopes' ),
 				Database::table( 'revisions' ),
 				$published,
-				$product_id ?? 0
+				0,
+				...$product_ids
 			);
 		} catch ( StorageFailure $error ) {
 			// Without its table, such as in the middle of an update, there is no index. That is slow, and nothing else.

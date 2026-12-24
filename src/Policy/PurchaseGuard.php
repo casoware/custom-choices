@@ -75,31 +75,71 @@ final readonly class PurchaseGuard {
 	}
 
 	/**
-	 * Why a row without a group may not be paid for. The policy can have changed since it was added.
+	 * Which rows without a group may not be paid for, and why. The policy and the choices of a product can have
+	 * changed since it was added. A cart without configurable products costs one statement, however long it is.
+	 *
+	 * @param array<string, array<string, mixed>> $rows Of the cart, by key.
+	 * @return array<string, Denial> By key.
 	 */
-	public function refuse_row( int $product_id, int $variation_id ): ?Denial {
-		$refusal = $this->sales_refusal( $product_id, $variation_id );
+	public function refuse_rows( array $rows ): array {
+		if ( array() === $rows ) {
+			return array();
+		}
 
-		return null === $refusal ? null : self::denial( $refusal );
+		$refusals = $this->refusals( array_map( static fn( array $row ): array => array( (int) $row['product_id'], (int) $row['variation_id'] ), $rows ) );
+
+		return array_map(
+			static fn( string $code ): Denial => self::REQUIRED === $code
+				? Denial::because( $code, __( 'This product now comes with options. Please choose them on its page, or remove it from your cart.', 'casoware-custom-choices' ), self::status( $code ) )
+				: self::denial( $code ),
+			array_filter( $refusals, is_string( ... ) )
+		);
+	}
+
+	private function refusal( int $product_id, int $variation_id ): ?string {
+		return $this->refusals( array( array( $product_id, $variation_id ) ) )[0];
 	}
 
 	/**
-	 * When it cannot be found out, the answer is no.
+	 * When it cannot be found out for a product, the answer is no for this one.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int}> $hosts Product, and variation or 0.
+	 * @return array<K, string|null> By the same key.
 	 */
-	private function refusal( int $product_id, int $variation_id ): ?string {
-		// The cart accepts the ID of a variation in place of its product.
-		if ( 0 === $variation_id && 'product_variation' === get_post_type( $product_id ) ) {
-			$variation_id = $product_id;
-			$product_id   = (int) wp_get_post_parent_id( $variation_id );
+	private function refusals( array $hosts ): array {
+		$refusals = array();
+		$open     = array();
+
+		foreach ( $hosts as $key => list( $product_id, $variation_id ) ) {
+			// The cart accepts the ID of a variation in place of its product.
+			if ( 0 === $variation_id && 'product_variation' === get_post_type( $product_id ) ) {
+				$variation_id = $product_id;
+				$product_id   = (int) wp_get_post_parent_id( $variation_id );
+			}
+
+			try {
+				$refusals[ $key ] = $this->sales_refusal( $product_id, $variation_id );
+			} catch ( Throwable $error ) {
+				$refusals[ $key ] = self::refuse_unknown( $product_id, $error );
+			}
+
+			if ( null === $refusals[ $key ] ) {
+				$open[ $key ] = array( $product_id, 0 === $variation_id ? null : $variation_id );
+			}
 		}
 
-		try {
-			return $this->sales_refusal( $product_id, $variation_id )
-				?? ( $this->hosts->needs_configuration( $product_id, 0 === $variation_id ? null : $variation_id ) ? self::REQUIRED : null );
-		} catch ( Throwable $error ) {
-			wc_get_logger()->critical( "Product $product_id could not be checked before an add: " . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
-			return self::NOT_FOR_SALE;
+		foreach ( $this->hosts->need_configuration( $open ) as $key => $answer ) {
+			$refusals[ $key ] = $answer instanceof Throwable ? self::refuse_unknown( $open[ $key ][0], $answer ) : ( $answer ? self::REQUIRED : null );
 		}
+
+		return $refusals;
+	}
+
+	private static function refuse_unknown( int $product_id, Throwable $error ): string {
+		wc_get_logger()->critical( "Product $product_id could not be checked before a purchase: " . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+
+		return self::NOT_FOR_SALE;
 	}
 
 	private function sales_refusal( int $product_id, int $variation_id ): ?string {
@@ -122,13 +162,15 @@ final readonly class PurchaseGuard {
 	}
 
 	private static function denial( string $code ): Denial {
-		$status = match ( $code ) {
+		return Denial::because( $code, self::message( $code ), self::status( $code ) );
+	}
+
+	private static function status( string $code ): int {
+		return match ( $code ) {
 			self::REQUIRED    => 422,
 			self::LINKED_ITEM => 409,
 			default           => 403,
 		};
-
-		return Denial::because( $code, self::message( $code ), $status );
 	}
 
 	private static function message( string $code ): string {

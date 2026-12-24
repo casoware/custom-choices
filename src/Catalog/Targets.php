@@ -41,7 +41,7 @@ final readonly class Targets {
 	 * @throws UnclearHost When it cannot be said what applies. The host may not be sold then.
 	 */
 	public function for_host( int $product_id, ?int $variation_id = null ): array {
-		$found = $this->resolve( $product_id, array( $variation_id ) )[0];
+		$found = $this->for_hosts( array( array( $product_id, $variation_id ) ) )[0];
 
 		return $found instanceof UnclearHost ? throw $found : $found;
 	}
@@ -55,7 +55,7 @@ final readonly class Targets {
 	public function around( int $product_id, array $variation_ids ): array {
 		$found = array();
 
-		foreach ( $this->resolve( $product_id, array( null, ...$variation_ids ) ) as $definitions ) {
+		foreach ( $this->for_hosts( array_map( static fn( ?int $variation_id ): array => array( $product_id, $variation_id ), array( null, ...$variation_ids ) ) ) as $definitions ) {
 			foreach ( $definitions instanceof UnclearHost ? array() : $definitions as $definition ) {
 				$found[ $definition->id ] = $definition;
 			}
@@ -65,17 +65,31 @@ final readonly class Targets {
 	}
 
 	/**
-	 * @param non-empty-list<int|null> $variation_ids
-	 * @return non-empty-list<list<Definition>|UnclearHost> For each variation.
+	 * The same for many hosts. It takes as many statements as for one.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @return array<K, list<Definition>|UnclearHost> By the same key. One host that is refused says nothing about the others.
 	 */
-	private function resolve( int $product_id, array $variation_ids ): array {
-		$scopes    = $this->references->in_force( $product_id );
-		$profile   = self::need_only_ids( $scopes ) ? new HostProfile( $product_id ) : $this->hosts->profiles( array( $product_id ) )[ $product_id ];
+	public function for_hosts( array $hosts ): array {
+		if ( array() === $hosts ) {
+			return array();
+		}
+
+		$ids       = array_values( array_unique( array_column( $hosts, 0 ) ) );
+		$scopes    = $this->references->in_force( ...$ids );
 		$resolver  = new Resolver( $scopes );
-		$sets      = array_map( static fn( ?int $variation_id ): ResolvedSet => $resolver->resolve( $profile->with_variation( $variation_id ) ), $variation_ids );
+		$profiles  = self::need_only_ids( $scopes ) ? array() : $this->hosts->profiles( $ids );
+		$sets      = array_map( static fn( array $host ): ResolvedSet => $resolver->resolve( ( $profiles[ $host[0] ] ?? new HostProfile( $host[0] ) )->with_variation( $host[1] ) ), $hosts );
 		$documents = $this->revisions->documents( array_merge( ...array_column( $sets, 'revisions' ) ) );
 
-		return array_map( static fn( ResolvedSet $set ): array|UnclearHost => self::read( $product_id, $set, $documents ), $sets );
+		$found = array();
+
+		foreach ( $sets as $key => $set ) {
+			$found[ $key ] = self::read( $hosts[ $key ][0], $set, $documents );
+		}
+
+		return $found;
 	}
 
 	/**
