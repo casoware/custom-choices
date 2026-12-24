@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Rest;
 
+use Casoware\CustomChoices\Catalog\CheckProgress;
 use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\UnfitProducts;
 use Casoware\CustomChoices\Quote\Rejection;
@@ -68,6 +69,25 @@ final class DefinitionsAnswer {
 		$issues = array_values( $issues );
 
 		return self::error( self::PREFIX . $issues[0]['error'], self::message( array_column( $issues, 'message' ) ), 422, $issues, array( 'problems' => self::problems( $refusal->problems ) ) );
+	}
+
+	/** Neither done nor refused: the same request goes on with it. */
+	public static function unfinished( CheckProgress $progress ): WP_REST_Response {
+		return QuoteRoute::respond(
+			array(
+				'message'  => sprintf(
+					/* translators: 1: number of products, 2: number of all products. */
+					__( '%1$s of %2$s products are checked, and nothing has changed in the shop yet. Send the same request again to go on.', 'casoware-custom-choices' ),
+					number_format_i18n( $progress->checked ),
+					number_format_i18n( $progress->total )
+				),
+				'checked'  => $progress->checked,
+				'total'    => $progress->total,
+				'issues'   => self::issues( $progress->issues ),
+				'problems' => self::problems( $progress->problems ),
+			),
+			202
+		);
 	}
 
 	/** An error of WordPress, for example about an argument. */

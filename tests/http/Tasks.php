@@ -5,6 +5,14 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Http;
 
 use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Catalog\CheckProgress;
+use Casoware\CustomChoices\Catalog\Operation;
+use Casoware\CustomChoices\Catalog\PublicationCheck;
+use Casoware\CustomChoices\Catalog\Publisher;
+use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Catalog\UnfitProducts;
+use Casoware\CustomChoices\Engine\InvalidInput;
+use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\ImportRefused;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Leases;
@@ -30,6 +38,50 @@ final class Tasks {
 		} catch ( Refused $refused ) {
 			return $refused->error->value;
 		}
+	}
+
+	/**
+	 * Go on with an operation as a tab does, with a request that is one step long at a time.
+	 *
+	 * @param string    $kind      `publish`, `rollback` or `resume`.
+	 * @param list<mixed> $arguments Of that method of Operation.
+	 * @param int       $steps     Answers after which the tab is closed.
+	 * @return list<int|string> How many products were checked, for each answer, and in the end the state of the definition or
+	 *                          the reason of the refusal.
+	 */
+	public static function publish_in_steps( string $kind, array $arguments, int $steps = 100 ): array {
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		$database  = DefinitionStore::database();
+		$publisher = new Publisher( $database, DefinitionStore::open(), new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes(), new ActiveOwner( $database ) ), 0.0 );
+		$seen      = array();
+
+		try {
+			for ( $step = 0; $step < $steps; $step++ ) {
+				wp_cache_flush();
+				$result = $publisher->step( Operation::{$kind}( ...$arguments ) );
+				$seen[] = $result instanceof CheckProgress ? $result->checked : "{$result->status->value} {$result->published_revision}";
+
+				if ( ! $result instanceof CheckProgress ) {
+					break;
+				}
+			}
+		} catch ( Refused $refused ) {
+			$seen[] = $refused->error->value;
+		} catch ( InvalidInput | UnfitProducts $refused ) {
+			$seen[] = $refused->issues[0]->error->value ?? 'unfit';
+		}
+
+		return $seen;
+	}
+
+	/**
+	 * Do the same and die at a statement that writes and contains this text. See die_before().
+	 *
+	 * @param list<mixed> $arguments
+	 */
+	public static function publish_in_steps_and_die( string $kind, array $arguments, string $text, bool $after ): void {
+		self::die_before( $text, $after );
+		self::publish_in_steps( $kind, $arguments );
 	}
 
 	/** Read a number from a file, wait, and write the next one. Only a lease keeps two processes from reading the same. */

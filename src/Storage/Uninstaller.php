@@ -56,6 +56,7 @@ final class Uninstaller {
 
 		array_map( delete_post_meta_by_key( ... ), $indexes );
 		array_map( delete_option( ... ), $options );
+		( new CheckRecords( $database ) )->delete_all();
 
 		// The settings go last, so that an interrupted removal can be repeated.
 		delete_option( Migrator::OPTION );

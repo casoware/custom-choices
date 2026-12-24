@@ -7,9 +7,12 @@ namespace Casoware\CustomChoices\Catalog;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
+use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Validation\Publication;
+use Casoware\CustomChoices\Storage\CheckRecords;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\StorageFailure;
@@ -20,48 +23,98 @@ use Closure;
  * Puts a definition in force after it has been compared with the other definitions of all its hosts and with the
  * products in the store.
  *
- * When two people publish at the same moment, neither sees the other one. A host with a conflict is then refused at
- * the purchase.
+ * A definition can be for every product of a large store. step() works for a while and says how far it is, so that no
+ * request takes longer than a proxy waits; see PublicationRun.
  */
 final readonly class Publisher {
-	private const PAGE = 500;
+	private const PAGE = 100;
 
-	/** Problems after which a refusal looks no further. */
-	private const MAX_PROBLEMS = 100;
+	/** Seconds that a step works, before the part that it is at. Its last steps can take half as long again. */
+	private const SECONDS = 10.0;
 
-	public function __construct( private Database $database, private Definitions $definitions, private PublicationCheck $products ) {}
+	/** Seconds for the answer to somebody who only wants to know. */
+	private const LOOK_SECONDS = 2.0;
+
+	private HostConflicts $conflicts;
+
+	private CheckRecords $records;
 
 	/**
-	 * What would keep a document from being published, without publishing it. One part of the hosts at a time, so the
-	 * size of the store does not matter.
+	 * @param float $patience For tests: what a step may take, as a part of what it may take otherwise. With 0, every
+	 *                        step is one part.
+	 */
+	public function __construct(
+		private Database $database,
+		private Definitions $definitions,
+		private PublicationCheck $products,
+		private float $patience = 1.0,
+	) {
+		$this->conflicts = new HostConflicts( $database );
+		$this->records   = new CheckRecords( $database );
+	}
+
+	/**
+	 * What would keep a document from being published, without publishing it. Some of the hosts at a time, so the size of
+	 * the store does not matter.
 	 *
 	 * @param string $document Draft of the definition, stored or not.
 	 * @param int    $after    `next` of the part before, 0 for the first one.
 	 */
 	public function findings( StoredDefinition $stored, string $document, int $after = 0 ): Findings {
+		$start = hrtime( true );
+
 		try {
 			$definition = $this->definitions->upcoming( $stored, $document );
 		} catch ( InvalidInput $error ) {
 			return new Findings( $error->issues );
 		}
 
-		$found = $this->look( $definition, $after );
+		$is_first = 0 === $after;
+		$change   = new TargetsChange( $this->database, $definition->id, $definition );
+		$issues   = $is_first ? ( new Publication() )->check( $definition ) : array();
+		$problems = array();
 
-		return 0 === $after && array() === $found->issues ? new Findings( $found->issues, $found->problems, $found->next, ( new PriceWarnings( $this->database ) )->of( $definition ) ) : $found;
+		while ( true ) {
+			$page     = $change->page( $after, self::PAGE );
+			$after    = $page->next;
+			$issues   = HostConflicts::once( array( ...$issues, ...$this->conflicts->on( $page, $definition ) ) );
+			$problems = array( ...$problems, ...$this->products->on( $page, $definition ) );
+
+			if ( null === $after || count( $problems ) >= PublicationRun::MAX_PROBLEMS || hrtime( true ) - $start >= $this->patience * self::LOOK_SECONDS * 1e9 ) {
+				break;
+			}
+
+			PublicationRun::forget_products();
+		}
+
+		$problems                = $is_first ? array( ...$problems, ...$this->products->of( $definition ) ) : $problems;
+		list( $checked, $total ) = $change->progress( $after );
+
+		return new Findings( $issues, $problems, $after, $is_first && array() === $issues ? ( new PriceWarnings( $this->database ) )->of( $definition ) : array(), $checked, $total );
+	}
+
+	/**
+	 * Go on with an operation until it is done or a few seconds are over. Whoever gets a CheckProgress asks again with the
+	 * same operation.
+	 *
+	 * @throws InvalidInput   Also with ambiguous_replacement, cycle or id_collision; the path starts with the ID of the definition.
+	 * @throws UnfitProducts  With the issues as well, when products of the store do not fit.
+	 * @throws Refused        With stale_revision, or invalid_reference when there is no such revision.
+	 * @throws StorageFailure When a revision is damaged.
+	 */
+	public function step( Operation $operation ): StoredDefinition|CheckProgress {
+		return $this->work( $operation, $this->patience * self::SECONDS );
 	}
 
 	/**
 	 * See Definitions::publish().
 	 *
-	 * @throws InvalidInput  Also with ambiguous_replacement, cycle or id_collision; the path starts with the ID of the definition.
-	 * @throws UnfitProducts With the issues as well, when products of the store do not fit.
-	 * @throws Refused       With stale_revision.
+	 * @throws InvalidInput  As step(), and so are the others.
+	 * @throws UnfitProducts
+	 * @throws Refused
 	 */
 	public function publish( string $key, int $lock_version, ?int $expected_revision ): StoredDefinition {
-		$stored = $this->seen( $key, $lock_version );
-		$this->check( null === $stored || $stored->published_revision !== $expected_revision ? null : $this->definitions->upcoming( $stored ) );
-
-		return $this->definitions->publish( $key, $lock_version, $expected_revision );
+		return $this->finish( Operation::publish( $key, $lock_version, $expected_revision ) );
 	}
 
 	/**
@@ -80,7 +133,9 @@ final readonly class Publisher {
 		$stored     = $this->seen( $key, $lock_version );
 		$definition = null === $stored || $stored->published_revision !== $expected_revision ? null : $this->definitions->upcoming( $stored );
 
-		$this->check( $definition, true );
+		if ( null !== $definition ) {
+			$this->check( $definition );
+		}
 
 		return $this->database->atomically(
 			function () use ( $key, $lock_version, $expected_revision, $definition, $let_go ): StoredDefinition {
@@ -105,31 +160,25 @@ final readonly class Publisher {
 	/**
 	 * See Definitions::rollback().
 	 *
-	 * @throws InvalidInput   As publish().
-	 * @throws UnfitProducts  As publish().
-	 * @throws Refused        With stale_revision, or invalid_reference when there is no such revision.
-	 * @throws StorageFailure When the revision is damaged.
+	 * @throws InvalidInput   As step(), and so are the others.
+	 * @throws UnfitProducts
+	 * @throws Refused
+	 * @throws StorageFailure
 	 */
 	public function rollback( string $key, int $lock_version, int $expected_revision, int $to_revision ): StoredDefinition {
-		$stored = $this->seen( $key, $lock_version );
-		$this->check( $stored?->published_revision === $expected_revision ? $this->revision( $stored, $to_revision ) : null );
-
-		return $this->definitions->rollback( $key, $lock_version, $expected_revision, $to_revision );
+		return $this->finish( Operation::rollback( $key, $lock_version, $expected_revision, $to_revision ) );
 	}
 
 	/**
 	 * See Definitions::resume(). Others may have been published and products changed while it was paused.
 	 *
-	 * @throws InvalidInput   As publish().
-	 * @throws UnfitProducts  As publish().
-	 * @throws Refused        With stale_revision.
-	 * @throws StorageFailure When the revision is damaged.
+	 * @throws InvalidInput   As step(), and so are the others.
+	 * @throws UnfitProducts
+	 * @throws Refused
+	 * @throws StorageFailure
 	 */
 	public function resume( string $key, int $lock_version ): StoredDefinition {
-		$stored = $this->seen( $key, $lock_version );
-		$this->check( $this->revision( $stored, $stored?->published_revision ) );
-
-		return $this->definitions->resume( $key, $lock_version );
+		return $this->finish( Operation::resume( $key, $lock_version ) );
 	}
 
 	/**
@@ -138,98 +187,88 @@ final readonly class Publisher {
 	 * @return list<Issue> Each once, however many hosts have it.
 	 */
 	public function conflicts( Definition $definition ): array {
-		$change  = new TargetsChange( $this->database, $definition->id, $definition );
-		$found   = array();
-		$checked = array();
-		$after   = 0;
+		$change = new TargetsChange( $this->database, $definition->id, $definition );
+		$found  = array();
+		$after  = 0;
 
 		do {
-			$page = $change->page( $after, self::PAGE );
-			$sets = array();
-
-			foreach ( $page->hosts as $host ) {
-				$found = array( ...$found, ...$host->conflicts( $definition->id ) );
-				$key   = $host->after->key();
-
-				if ( ! isset( $checked[ $key ] ) && isset( $host->after->revisions[ $definition->id ] ) && count( $host->after->revisions ) > 1 ) {
-					$checked[ $key ] = true;
-					$sets[]          = $host->after->revisions;
-				}
-			}
-
-			$found = self::once( array( ...$found, ...$this->collisions( $definition, $sets ) ) );
+			$page  = $change->page( $after, self::PAGE );
 			$after = $page->next;
+			$found = HostConflicts::once( array( ...$found, ...$this->conflicts->on( $page, $definition ) ) );
 		} while ( null !== $after );
 
 		return $found;
 	}
 
-	/**
-	 * @param Definition|null $definition      Null when the operation itself will refuse.
-	 * @param bool            $has_other_owner See PublicationCheck::check().
-	 */
-	private function check( ?Definition $definition, bool $has_other_owner = false ): void {
+	/** However long it takes. For whoever nobody waits for. */
+	private function finish( Operation $operation ): StoredDefinition {
+		do {
+			$result = $this->work( $operation, INF );
+		} while ( $result instanceof CheckProgress );
+
+		return $result;
+	}
+
+	private function work( Operation $operation, float $seconds ): StoredDefinition|CheckProgress {
+		$stored     = $this->seen( $operation->key, $operation->lock_version );
+		$definition = null === $stored ? null : $this->definition( $stored, $operation );
+		$carry_out  = fn(): StoredDefinition => $this->carry_out( $operation );
+
 		if ( null === $definition ) {
-			return;
+			return $carry_out(); // It says why not.
 		}
 
-		// A definition for the whole store takes a while.
 		wc_set_time_limit( 0 );
 
-		$issues   = array();
+		$key = Json::hash( array( CWCHOICE_VERSION, $definition->id, $operation->kind, $operation->lock_version, $operation->expected_revision, $operation->to_revision, $definition->content_hash(), get_current_user_id() ) );
+		$run = new PublicationRun( $this->database, $this->records, $this->products, $this->conflicts, $definition, $key );
+
+		return $run->work( $seconds, fn(): bool => null === $this->seen( $operation->key, $operation->lock_version ), $carry_out );
+	}
+
+	private function carry_out( Operation $operation ): StoredDefinition {
+		return match ( $operation->kind ) {
+			'publish'  => $this->definitions->publish( $operation->key, $operation->lock_version, $operation->expected_revision ),
+			'rollback' => $this->definitions->rollback( $operation->key, $operation->lock_version, (int) $operation->expected_revision, (int) $operation->to_revision ),
+			default    => $this->definitions->resume( $operation->key, $operation->lock_version ),
+		};
+	}
+
+	/** What the operation would put in force. Null when it is not possible, whatever a check says. */
+	private function definition( StoredDefinition $stored, Operation $operation ): ?Definition {
+		$is_seen = $stored->published_revision === $operation->expected_revision && DefinitionStatus::Trashed !== $stored->status;
+
+		return match ( $operation->kind ) {
+			'publish'  => $is_seen ? $this->definitions->upcoming( $stored ) : null,
+			'rollback' => $is_seen ? $this->revision( $stored, $operation->to_revision ) : null,
+			default    => DefinitionStatus::Paused === $stored->status ? $this->revision( $stored, $stored->published_revision ) : null,
+		};
+	}
+
+	/** Every host at once, for take_over(). */
+	private function check( Definition $definition ): void {
+		wc_set_time_limit( 0 );
+
+		$issues   = HostConflicts::once( array( ...( new Publication() )->check( $definition ), ...$this->conflicts( $definition ) ) );
 		$problems = array();
 		$after    = 0;
 
 		do {
-			$found    = $this->look( $definition, $after, $has_other_owner );
-			$issues   = array( ...$issues, ...$found->issues );
+			$found    = $this->products->check( $definition, $after, has_other_owner: true );
 			$problems = array( ...$problems, ...$found->problems );
-			$after    = $found->next;
+			$after    = count( $problems ) < PublicationRun::MAX_PROBLEMS ? $found->next : null;
 
-			// The products of one part are not needed for the next one.
-			if ( null !== $after && wp_cache_supports( 'flush_runtime' ) ) {
-				wp_cache_flush_runtime();
+			if ( null !== $after ) {
+				PublicationRun::forget_products();
 			}
-
-			$is_enough = count( $problems ) >= self::MAX_PROBLEMS;
-		} while ( null !== $after && ! $is_enough );
+		} while ( null !== $after );
 
 		if ( array() !== $problems ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
-			throw new UnfitProducts( array_slice( $problems, 0, self::MAX_PROBLEMS ), $issues );
+			throw new UnfitProducts( array_slice( $problems, 0, PublicationRun::MAX_PROBLEMS ), $issues );
 		}
 
 		InvalidInput::throw_if( $issues );
-	}
-
-	private function look( Definition $definition, int $after, bool $has_other_owner = false ): Findings {
-		$products = $this->products->check( $definition, $after, has_other_owner: $has_other_owner );
-
-		return new Findings( 0 === $after ? self::once( array( ...( new Publication() )->check( $definition ), ...$this->conflicts( $definition ) ) ) : array(), $products->problems, $products->next );
-	}
-
-	/**
-	 * @param list<Issue> $issues
-	 * @return list<Issue>
-	 */
-	private static function once( array $issues ): array {
-		return array_values( array_column( array_map( static fn( Issue $issue ): array => array( "{$issue->error->value} {$issue->path}", $issue ), $issues ), 1, 0 ) );
-	}
-
-	/**
-	 * @param list<array<string, int>> $sets Revision by definition.
-	 * @return list<Issue>
-	 */
-	private function collisions( Definition $definition, array $sets ): array {
-		$documents = array( $definition->id => $definition ) + ( new Revisions( $this->database ) )->documents( array_diff_key( array_merge( ...$sets ), array( $definition->id => true ) ) );
-		$issues    = array();
-
-		foreach ( $sets as $revisions ) {
-			// A damaged document is no reason to refuse this one.
-			$issues = array( ...$issues, ...Publication::collisions( ...array_values( array_filter( array_intersect_key( $documents, $revisions ) ) ) ) );
-		}
-
-		return $issues;
 	}
 
 	/** The definition as the author has seen it. Null when the operation itself will refuse. */

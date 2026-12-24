@@ -6,7 +6,9 @@ namespace Casoware\CustomChoices\Tests\Http;
 
 use Casoware\CustomChoices\Import\Records;
 use Casoware\CustomChoices\Import\WorkingImport;
+use Casoware\CustomChoices\Storage\CheckRecords;
 use Casoware\CustomChoices\Storage\Schema;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\Group;
@@ -49,6 +51,7 @@ final class UninstallTest extends HttpTestCase {
 		add_post_meta( 300, '_cwchoice_form_of', 100 );
 		update_option( 'cwchoice_broken_definitions', array( 'cable' ), false );
 		update_option( 'cwchoice_owned_products', array( 100 ), false );
+		( new CheckRecords( DefinitionStore::database() ) )->save( 'interrupted', array() );
 		get_role( 'editor' )?->add_cap( 'cwchoice_fulfill' );
 		Worker::run( 'create_definition', array( 'cable@7' ) );
 		Worker::run( 'set_settings', array( array( 'delete_on_uninstall' => true ) ) );
@@ -69,6 +72,7 @@ final class UninstallTest extends HttpTestCase {
 		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_items() );
 		$this->assertSame( 'both', get_post_meta( 300, '_cwchoice_sales_mode', true ) );
 		$this->assertSame( '', get_post_meta( 300, '_cwchoice_form_of', true ) );
+		$this->assertNull( ( new CheckRecords( DefinitionStore::database() ) )->load( 'interrupted' ) );
 	}
 
 	#[Group( 'Q13' )]

@@ -53,11 +53,12 @@ final readonly class References {
 	 * The definitions in force that offer one of these products in a slot or a box, whatever the link.
 	 *
 	 * @param non-empty-list<int> $product_ids Of variations the parent.
-	 * @return array<string, int> Revision by key.
+	 * @return array<int, array<string, int>> Revision by key, by product.
 	 */
 	public function offering( array $product_ids ): array {
-		$rows = $this->database->rows(
-			'SELECT DISTINCT d.definition_key, d.published_revision FROM %i r JOIN %i d ON d.id = r.definition_id AND d.published_revision = r.revision
+		$found = array();
+		$rows  = $this->database->rows(
+			'SELECT DISTINCT r.object_id, d.definition_key, d.published_revision FROM %i r JOIN %i d ON d.id = r.definition_id AND d.published_revision = r.revision
 			WHERE d.status = %s AND r.kind = %s AND r.occurrence LIKE %s AND r.object_id IN (%d' . str_repeat( ', %d', count( $product_ids ) - 1 ) . ') ORDER BY d.definition_key',
 			Database::table( 'refs' ),
 			Database::table( 'definitions' ),
@@ -67,7 +68,11 @@ final readonly class References {
 			...$product_ids
 		);
 
-		return array_map( intval( ... ), array_column( $rows, 'published_revision', 'definition_key' ) );
+		foreach ( $rows as $row ) {
+			$found[ (int) $row['object_id'] ][ (string) $row['definition_key'] ] = (int) $row['published_revision'];
+		}
+
+		return $found;
 	}
 
 	/**

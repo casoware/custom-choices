@@ -5,20 +5,44 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\PublicationCheck;
+use Casoware\CustomChoices\Catalog\Publisher;
+use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Import\ActiveOwner;
+use Casoware\CustomChoices\Quote\ImpactReport;
+use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
+use Casoware\CustomChoices\Tests\Support\ManyHosts;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Product_Simple;
 use WC_Session_Handler;
 use WP_Error;
 use WP_REST_Response;
+use WP_REST_Server;
 
 /** The routes with which staff write and publish definitions. */
 final class DefinitionRoutesTest extends StoreTestCase {
 	private const BASE = '/casoware-custom-choices/v1/definitions';
+
+	/** Of the store, for the tests that need another one. */
+	private WP_REST_Server $server;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->server = rest_get_server();
+	}
+
+	protected function tearDown(): void {
+		$GLOBALS['wp_rest_server'] = $this->server;
+		parent::tearDown();
+	}
 
 	/** Every route here has to be in this list, with a request that succeeds. */
 	private const REQUESTS = array(
@@ -537,7 +561,7 @@ final class DefinitionRoutesTest extends StoreTestCase {
 		$this->assertSame( 'paused', $this->definition( 'cable' )['status'] );
 	}
 
-	/** A category is looked at in parts, and the problem can be in the last one. */
+	/** The problem can be in the last one. */
 	public function test_every_product_of_a_large_category_is_checked_before_publishing(): void {
 		$this->act_as( 'manager' );
 		$category = wp_insert_term( 'Many', 'product_cat' )['term_id'];
@@ -564,16 +588,8 @@ final class DefinitionRoutesTest extends StoreTestCase {
 			),
 			201
 		);
-		$first   = $this->post( '/cable/validate', array( 'document' => $draft['document'] ) );
-		$this->assertSame( array( true, true ), array( $first['valid'], null !== $first['next'] ) );
-		$second = $this->post(
-			'/cable/validate',
-			array(
-				'document' => $draft['document'],
-				'cursor'   => $first['next'],
-			)
-		);
-		$this->assertSame( array( array( end( $ids ) ), null ), array( array_column( $second['problems'], 'productId' ), $second['next'] ) );
+		$found   = $this->post( '/cable/validate', array( 'document' => $draft['document'] ) );
+		$this->assertSame( array( array( end( $ids ) ), null, 101, 101 ), array( array_column( $found['problems'], 'productId' ), $found['next'], $found['checked'], $found['total'] ) );
 
 		$refused = $this->post(
 			'/cable/publish',
@@ -591,6 +607,113 @@ final class DefinitionRoutesTest extends StoreTestCase {
 			),
 			$this->rest( 'GET', self::BASE )->get_data()['items'][0]['attachments']
 		);
+	}
+
+	/** A large store answers in time, with 202 until the definition is in force. */
+	public function test_a_check_of_many_products_takes_several_requests(): void {
+		ManyHosts::add( 150, 0 );
+		$this->act_as( 'manager' );
+		$this->serve_in_steps();
+		$document = DefinitionStore::fixture( 'cable@7', array( 'targets' => (object) array( 'include' => array( (object) array( 'category' => ManyHosts::category() ) ), 'exclude' => array() ) ) ); // phpcs:ignore -- Short.
+		$this->post(
+			'',
+			array(
+				'title'    => 'Many',
+				'document' => $document,
+			),
+			201
+		);
+
+		$first  = $this->post( '/cable/validate', array( 'document' => $document ) );
+		$second = $this->post(
+			'/cable/validate',
+			array(
+				'document' => $document,
+				'cursor'   => $first['next'],
+			)
+		);
+		$this->assertSame( array( true, 100, 150, ManyHosts::FIRST + 99 ), array( $first['valid'], $first['checked'], $first['total'], $first['next'] ) );
+		$this->assertSame( array( true, 150, 150, null ), array( $second['valid'], $second['checked'], $second['total'], $second['next'] ) );
+
+		$progress = static fn( int $checked ): array => array(
+			'message'  => "$checked of 150 products are checked, and nothing has changed in the shop yet. Send the same request again to go on.",
+			'checked'  => $checked,
+			'total'    => 150,
+			'issues'   => array(),
+			'problems' => array(),
+		);
+		$publish  = array(
+			'lockVersion'      => 1,
+			'expectedRevision' => null,
+		);
+		$this->assertSame( $progress( 100 ), $this->post( '/cable/publish', $publish, 202 ) );
+
+		// Whatever somebody claims, the server counts what it has seen itself.
+		$claim = array(
+			'checked' => 150,
+			'total'   => 150,
+			'next'    => null,
+			'cursor'  => ManyHosts::FIRST + 149,
+		);
+		$this->assertSame( $progress( 150 ), $this->post( '/cable/publish', $publish + $claim, 202 ) );
+		$this->assertSame( 'draft', $this->definition( 'cable' )['status'] );
+
+		foreach ( array( array( null, 401 ), array( 'customer', 403 ) ) as list( $login, $status ) ) {
+			$this->act_as( $login );
+			$this->post( '/cable/publish', $publish, $status );
+		}
+
+		$this->act_as( 'admin' );
+		$this->assertSame( 100, $this->post( '/cable/publish', $publish, 202 )['checked'], 'Another author has a check of their own.' );
+		$this->act_as( 'manager' );
+		$this->assertSame( array( 'published', 7 ), array_values( array_intersect_key( $this->until_done( '/cable/publish', $publish ), array_flip( array( 'status', 'publishedRevision' ) ) ) ) );
+		$this->post( '/cable/publish', $publish, 409 );
+
+		$rollback = array(
+			'lockVersion'      => 2,
+			'expectedRevision' => 7,
+			'toRevision'       => 7,
+		);
+		$this->assertSame( 8, $this->until_done( '/cable/rollback', $rollback )['publishedRevision'] );
+		$this->move( $this->definition( 'cable' ), 'paused' );
+		$resume = array(
+			'lockVersion' => 4,
+			'to'          => 'published',
+		);
+		update_post_meta( ManyHosts::FIRST + 149, '_sku', '' );
+		$this->assertSame( array( ManyHosts::FIRST + 149 ), array_column( $this->until_done( '/cable/status', $resume, 422 )['problems'], 'productId' ) );
+		$this->assertSame( 'paused', $this->definition( 'cable' )['status'] );
+	}
+
+	/** The same routes, but every request ends after the first thing that it has done. */
+	private function serve_in_steps(): void {
+		$database    = DefinitionStore::database();
+		$catalog     = new SnapshotBuilder( $database );
+		$definitions = DefinitionStore::open();
+		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog, LiveCart::quotes(), new ActiveOwner( $database ) ), 0.0 );
+
+		$GLOBALS['wp_rest_server'] = new WP_REST_Server();
+		( new DefinitionsRoutes( $definitions, new Revisions( $database ), new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), LiveCart::quotes() ) )->add();
+	}
+
+	/**
+	 * Send the same request until the answer is not 202, at least twice.
+	 *
+	 * @param array<string, mixed> $body
+	 * @return array<string, mixed>
+	 */
+	private function until_done( string $path, array $body, int $status = 200 ): array {
+		$this->post( $path, $body, 202 );
+
+		for ( $count = 0; $count < 10; $count++ ) {
+			$response = $this->rest( 'POST', self::BASE . $path, $body );
+
+			if ( 202 !== $response->get_status() ) {
+				break;
+			}
+		}
+
+		return $this->answer( $response, $status );
 	}
 
 	/** An author can store half a definition, but nothing that belongs to another one or that nobody can read. */

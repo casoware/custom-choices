@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Rest;
 
+use Casoware\CustomChoices\Catalog\CheckProgress;
 use Casoware\CustomChoices\Catalog\LibraryFilters;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\Operation;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\UnfitProducts;
 use Casoware\CustomChoices\Quote\ImpactReport;
@@ -220,7 +222,7 @@ final readonly class DefinitionsRoutes {
 		return $this->show(
 			match ( $request['to'] ) {
 				'paused'    => $this->definitions->pause( $key, $lock ),
-				'published' => $this->publisher->resume( $key, $lock ),
+				'published' => $this->publisher->step( Operation::resume( $key, $lock ) ),
 				'trashed'   => $this->definitions->trash( $key, $lock ),
 				default     => $this->definitions->restore( $key, $lock ),
 			}
@@ -237,6 +239,8 @@ final readonly class DefinitionsRoutes {
 				'problems' => DefinitionsAnswer::problems( $found->problems ),
 				'warnings' => DefinitionsWarnings::of( $found->warnings ),
 				'next'     => $found->next,
+				'checked'  => $found->checked,
+				'total'    => $found->total,
 			)
 		);
 	}
@@ -254,14 +258,14 @@ final readonly class DefinitionsRoutes {
 	}
 
 	private function publish( WP_REST_Request $request ): WP_REST_Response {
-		return $this->show( $this->publisher->publish( $this->stored( $request )->key, (int) $request['lockVersion'], self::expected( $request ) ) );
+		return $this->show( $this->publisher->step( Operation::publish( $this->stored( $request )->key, (int) $request['lockVersion'], self::expected( $request ) ) ) );
 	}
 
 	private function roll_back( WP_REST_Request $request ): WP_REST_Response {
 		$stored = $this->stored( $request );
 
 		// Only a definition without any revision has no published one, and it has nothing to go back to either.
-		return $this->show( $this->publisher->rollback( $stored->key, (int) $request['lockVersion'], self::expected( $request ) ?? 0, (int) $request['toRevision'] ) );
+		return $this->show( $this->publisher->step( Operation::rollback( $stored->key, (int) $request['lockVersion'], self::expected( $request ) ?? 0, (int) $request['toRevision'] ) ) );
 	}
 
 	private function history( WP_REST_Request $request ): WP_REST_Response {
@@ -309,8 +313,8 @@ final readonly class DefinitionsRoutes {
 		);
 	}
 
-	private function show( StoredDefinition $stored, int $status = 200 ): WP_REST_Response {
-		return QuoteRoute::respond( DefinitionsView::definition( DefinitionState::of( $this->revisions, $stored )[0] ), $status );
+	private function show( StoredDefinition|CheckProgress $stored, int $status = 200 ): WP_REST_Response {
+		return $stored instanceof CheckProgress ? DefinitionsAnswer::unfinished( $stored ) : QuoteRoute::respond( DefinitionsView::definition( DefinitionState::of( $this->revisions, $stored )[0] ), $status );
 	}
 
 	/**

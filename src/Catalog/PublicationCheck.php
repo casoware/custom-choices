@@ -40,8 +40,11 @@ final readonly class PublicationCheck {
 
 	private Targets $targets;
 
+	private HostFacts $facts;
+
 	public function __construct( private Database $database, private SnapshotBuilder $catalog, private RequiredChoices $choices, private OtherOwners $owners ) {
 		$this->targets = new Targets( $database );
+		$this->facts   = new HostFacts( $database, $owners );
 	}
 
 	/**
@@ -56,12 +59,33 @@ final readonly class PublicationCheck {
 	 * @param bool $has_other_owner Whether to leave that out. Only for Publisher::take_over(), which asks owned() later.
 	 */
 	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE, bool $has_other_owner = false ): ProblemsPage {
-		$change = new TargetsChange( $this->database, $definition->id, $definition );
-		$page   = $change->page( $after, $limit );
-		$hosts  = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) || array() !== $host->after->issues );
-		$named  = array_fill_keys( array_filter( array( ...array_column( $definition->include, 'product_id' ), ...array_column( $definition->include, 'variation_id' ) ) ), true );
-		$own    = array();
-		$ids    = array();
+		$page = ( new TargetsChange( $this->database, $definition->id, $definition ) )->page( $after, $limit );
+
+		return new ProblemsPage( self::once( array( ...$this->on( $page, $definition, $has_other_owner ), ...( 0 === $after ? $this->of( $definition ) : array() ) ) ), $page->next );
+	}
+
+	/**
+	 * The definition and its products, without its hosts.
+	 *
+	 * @return list<ProductProblem>
+	 */
+	public function of( Definition $definition ): array {
+		$missing = ( new TargetsHosts( $this->database ) )->missing( $definition->include );
+
+		return self::once( array( ...array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $missing ), ...$this->parts( $definition ), ...$this->own_items( $definition ) ) );
+	}
+
+	/**
+	 * The hosts of a page. See check().
+	 *
+	 * @param TargetsPage $page Of the change that puts the definition in force.
+	 * @return list<ProductProblem>
+	 */
+	public function on( TargetsPage $page, Definition $definition, bool $has_other_owner = false ): array {
+		$hosts = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) || array() !== $host->after->issues );
+		$named = array_fill_keys( array_filter( array( ...array_column( $definition->include, 'product_id' ), ...array_column( $definition->include, 'variation_id' ) ) ), true );
+		$own   = array();
+		$ids   = array();
 
 		foreach ( $hosts as $host ) {
 			$ids[] = $host->variation_id ?? $host->product_id;
@@ -75,19 +99,16 @@ final readonly class PublicationCheck {
 			static fn( ProductProblem $problem ): bool => isset( $own[ $problem->product_id ] ) && ( isset( $named[ $problem->product_id ] ) || ! in_array( $problem->issue->error, self::NOT_SOLD_YET, true ) || $problem->is_unclear )
 		);
 
-		return new ProblemsPage(
-			self::once(
-				array(
-					...array_values( $problems ),
-					...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ),
-					...( 0 === $after ? array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $change->missing() ) : array() ),
-					...( 0 === $after ? $this->parts( $definition ) : array() ),
-					...( 0 === $after ? $this->own_items( $definition ) : array() ),
-					...$this->offered_elsewhere( $product_ids, $definition ),
-				)
-			),
-			$page->next
-		);
+		return self::once( array( ...array_values( $problems ), ...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ), ...$this->offered_elsewhere( $product_ids, $definition ) ) );
+	}
+
+	/**
+	 * A text for each product of a page that changes with everything that on() judges.
+	 *
+	 * @return array<int, string>
+	 */
+	public function facts( TargetsPage $page ): array {
+		return $this->facts->of( $page );
 	}
 
 	/**
@@ -232,7 +253,7 @@ final readonly class PublicationCheck {
 	 * @return list<ProductProblem> With the other definition and its node as path.
 	 */
 	private function offered_elsewhere( array $product_ids, Definition $definition ): array {
-		$keys      = array() === $product_ids ? array() : ( new References( $this->database ) )->offering( $product_ids );
+		$keys      = array() === $product_ids ? array() : array_merge( ...( new References( $this->database ) )->offering( $product_ids ) );
 		$documents = array_filter( ( new Revisions( $this->database ) )->documents( array_diff_key( $keys, array( $definition->id => true ) ) ) );
 		$offered   = array();
 

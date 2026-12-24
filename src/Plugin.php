@@ -58,6 +58,7 @@ use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
 use Casoware\CustomChoices\Rest\ProductsRoutes;
 use Casoware\CustomChoices\Rest\QuoteRoute;
+use Casoware\CustomChoices\Storage\CheckRecords;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\Leases;
@@ -202,6 +203,7 @@ final class Plugin {
 		( new ProductTab( new ProductUses( $usage ) ) )->register();
 		( new ProductModes() )->register();
 		$watch->register();
+		add_action( Maintenance::CLEANUP, array( new CheckRecords( $database ), 'delete_expired' ) );
 		( new ProductNotices( $watch, $search ) )->register();
 		( new OwnerNotices( $conflicts, $search ) )->register();
 
