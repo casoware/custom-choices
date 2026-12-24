@@ -7,6 +7,8 @@ module.exports = {
 	entry: {
 		configurator: './assets/src/configurator/index.ts',
 		editor: './assets/src/editor/index.tsx',
+		cart: './assets/src/cart/index.ts',
+		'cart-classic': './assets/src/cart-classic/index.ts',
 		'block/index': './assets/src/block/index.ts',
 	},
 	output: {

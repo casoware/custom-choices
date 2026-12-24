@@ -14,6 +14,9 @@ use WC_Form_Handler;
 final class NativeEditsTest extends StoreTestCase {
 	private Group $group;
 
+	/** @var list<string> What the cart page told after the last request. */
+	private array $said = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		DefinitionStore::publish( 'cable@7' );
@@ -114,6 +117,7 @@ final class NativeEditsTest extends StoreTestCase {
 		$this->assertSame( array(), LiveCart::rows() );
 
 		$this->undo_on_classic_cart( $key );
+		$this->assertSame( array( 'It is back in your cart.' ), $this->said );
 		$this->next_request();
 		$this->assertSame( $rows, LiveCart::rows() );
 		$this->assertSame( 12120 + 1800, LiveCart::minor( WC()->cart->get_subtotal() ) );
@@ -143,6 +147,7 @@ final class NativeEditsTest extends StoreTestCase {
 
 		$this->assertCount( 1, WC()->cart->get_cart() );
 		$this->assertCount( 1, wc_get_notices( 'error' ) );
+		$this->assertSame( array(), $this->said );
 	}
 
 	/** What is left without a host is a dead end for the shopper, so any of its rows takes the rest along. */
@@ -226,6 +231,7 @@ final class NativeEditsTest extends StoreTestCase {
 		$_GET                      = array();
 		$_POST                     = array();
 		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$this->said                = array_column( wc_get_notices( 'success' ), 'notice' );
 		wc_set_notices( array_diff_key( wc_get_notices(), array( 'success' => true ) ) );
 	}
 

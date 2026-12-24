@@ -49,9 +49,13 @@ use Casoware\CustomChoices\Storage\Requests;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\Usage;
 use Casoware\CustomChoices\StoreApi\CartExtension;
+use Casoware\CustomChoices\StoreApi\Integration;
 use Casoware\CustomChoices\StoreApi\OrderLinks;
+use Casoware\CustomChoices\Storefront\AcceptLink;
 use Casoware\CustomChoices\Storefront\ArchiveButtons;
 use Casoware\CustomChoices\Storefront\Block;
+use Casoware\CustomChoices\Storefront\CartText;
+use Casoware\CustomChoices\Storefront\ClassicCart;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormPlaces;
 use Casoware\CustomChoices\Storefront\FormRenderer;
@@ -117,6 +121,7 @@ final class Plugin {
 		$operations = new Operations( $groups, $limits );
 		$reviews    = new Reviews();
 		$placement  = new Placement( $quotes );
+		$cart_text  = new CartText( $groups, $placement );
 		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
 
 		$form->register();
@@ -125,11 +130,15 @@ final class Plugin {
 		( new FormPlaces() )->register();
 		( new Shortcode( $placement ) )->register();
 		( new Block( $placement ) )->register();
+		$cart_text->register();
+		( new ClassicCart( $groups, $cart_text ) )->register();
+		( new AcceptLink( $operations ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
 		( new ArchiveButtons( $quotes ) )->register();
 		( new CartExtension( $operations, $groups ) )->register();
 		( new OrderLinks() )->register();
+		( new Integration() )->register();
 
 		self::start_library( $database, $quotes );
 

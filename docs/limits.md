@@ -37,6 +37,8 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 ## Cart
 
+- The Mini-Cart block has no interface for extensions that works without loading the scripts of the Cart block on every page. The plugin therefore hides the remove link of a part there with a style. Where a theme overrides it, the shop refuses the removal with a message. For a product that has no page and no image, WooCommerce prints an empty link there; it looks like text, but the keyboard stops at it.
+- The checks of the shortcode pages and of the blocks are the same. Extensions that replace the cart page with one of their own show the texts, which are ordinary item data, and may show controls that the shop then refuses.
 - The Store API answers a checkout that a product keeps closed with the status 409, as WooCommerce does for every cart with an error. The reason is in the errors of the cart.
 - A configured product is added, changed and removed as a whole. When something fails, the cart is put back as it was. What another extension did in the meantime outside the cart, for example a message that it sent when an item was added, cannot be undone.
 - Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The log names the product group.

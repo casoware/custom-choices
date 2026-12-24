@@ -1,0 +1,51 @@
+// The rows of a group in the Cart block, and its items in the summary of the
+// Checkout block.
+.cwchoice-part {
+
+	&.wc-block-cart-items__row .wc-block-cart-item__product,
+	&.wc-block-components-order-summary-item {
+		box-sizing: border-box;
+		padding-inline-start: 1.25em;
+	}
+}
+
+// One detail to a line, instead of all in a row with slashes between them.
+.cwchoice-host,
+.cwchoice-part {
+
+	.wc-block-components-product-details {
+		display: grid;
+		gap: 0.15em;
+		overflow-wrap: anywhere;
+
+		> span > [aria-hidden="true"] {
+			display: none;
+		}
+	}
+}
+
+// Next to a price and a quantity, the badge is too wide for a small phone.
+@media (max-width: 480px) {
+
+	.cwchoice-host .wc-block-components-sale-badge,
+	.cwchoice-part .wc-block-components-sale-badge {
+		white-space: normal;
+	}
+}
+
+.cwchoice-group-total,
+.cwchoice-new-total {
+	font-weight: 600;
+}
+
+.wc-block-components-product-details > .cwchoice-problem {
+	padding-inline-start: 0.75em;
+	border-inline-start: 4px solid #b32d2e;
+	font-weight: 600;
+}
+
+.cwchoice-accept,
+.cwchoice-edit,
+.cwchoice-undo {
+	text-decoration: underline;
+}

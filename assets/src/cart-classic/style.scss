@@ -1,0 +1,49 @@
+// The rows of a group in the classic cart and checkout. The class counts more
+// than once to win over the tables of themes.
+// On phones they stack the cells of a row.
+@media (min-width: 769px) {
+
+	.cwchoice-part.cwchoice-part.cwchoice-part > td.product-name {
+		padding-inline-start: 3em;
+	}
+}
+
+.cwchoice-host,
+.cwchoice-part {
+
+	> td.product-name {
+		overflow-wrap: anywhere;
+	}
+}
+
+// WooCommerce puts every detail in a paragraph. Block themes give it a margin.
+.cwchoice-host,
+.cwchoice-part {
+
+	> td.product-name .variation dd p {
+		margin: 0;
+	}
+}
+
+.cwchoice-controls {
+	margin-block: 0.25em 0.5em;
+	font-size: 0.875em;
+
+	p {
+		margin: 0;
+	}
+}
+
+.cwchoice-links a:not(:last-child) {
+	margin-inline-end: 1.25em;
+}
+
+.cwchoice-controls .cwchoice-problem {
+	padding-inline-start: 0.75em;
+	border-inline-start: 4px solid #b32d2e;
+}
+
+.cwchoice-group-total,
+.cwchoice-new-total {
+	font-weight: 600;
+}

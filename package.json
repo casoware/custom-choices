@@ -24,6 +24,22 @@
       ],
       "limit": "90 KiB",
       "gzip": true
+    },
+    {
+      "name": "Cart and Checkout blocks",
+      "path": [
+        "build/cart.js"
+      ],
+      "limit": "10 KiB",
+      "gzip": true
+    },
+    {
+      "name": "Classic cart",
+      "path": [
+        "build/cart-classic.js"
+      ],
+      "limit": "5 KiB",
+      "gzip": true
     }
   ],
   "devDependencies": {
