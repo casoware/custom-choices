@@ -1,0 +1,39 @@
+{
+  "name": "casoware-custom-choices",
+  "private": true,
+  "description": "Build and checks for the browser code of Casoware Custom Choices.",
+  "license": "MIT",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "build": "wp-scripts build --webpack-src-dir=assets/src",
+    "lint:js": "wp-scripts lint-js assets/src tests/js webpack.config.js vitest.config.ts",
+    "lint:style": "wp-scripts lint-style \"assets/src/**/*.{css,scss}\" --allow-empty-input",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "size": "size-limit",
+    "check": "npm run lint:js && npm run lint:style && npm run typecheck && npm run test && npm run build && npm run size",
+    "e2e": "playwright test"
+  },
+  "size-limit": [
+    {
+      "name": "Storefront entry points",
+      "path": [
+        "build/configurator.js"
+      ],
+      "limit": "90 KiB",
+      "gzip": true
+    }
+  ],
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@size-limit/file": "14.3.0",
+    "@woocommerce/dependency-extraction-webpack-plugin": "5.1.0",
+    "@wordpress/scripts": "38.0.1",
+    "size-limit": "14.3.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

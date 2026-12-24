@@ -1,0 +1,58 @@
+{
+    "name": "casoware/custom-choices",
+    "description": "Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.",
+    "type": "wordpress-plugin",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3"
+    },
+    "require-dev": {
+        "dealerdirect/phpcodesniffer-composer-installer": "1.2.1",
+        "opis/json-schema": "2.6.3",
+        "php-stubs/woocommerce-stubs": "11.3.1",
+        "php-stubs/wordpress-stubs": "7.2.0",
+        "phpcompatibility/phpcompatibility-wp": "2.1.8",
+        "phpstan/phpstan": "2.4.1",
+        "phpunit/phpunit": "12.5.50",
+        "szepeviktor/phpstan-wordpress": "2.0.5",
+        "wp-coding-standards/wpcs": "3.4.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Casoware\\CustomChoices\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Casoware\\CustomChoices\\Tests\\": "tests/",
+            "Casoware\\CustomChoices\\Tests\\Unit\\": "tests/unit/",
+            "Casoware\\CustomChoices\\Tests\\Integration\\": "tests/integration/"
+        }
+    },
+    "scripts": {
+        "lint:syntax": "find . -name '*.php' -not -path './vendor/*' -not -path './node_modules/*' -not -path './build/*' -not -path './dist/*' -not -path './site/*' -print0 | xargs -0 -n1 php -l",
+        "phpcs": "phpcs",
+        "phpstan": "phpstan analyse --no-progress --memory-limit=1G",
+        "boundaries": "@php bin/check-boundaries.php",
+        "test": "phpunit --testsuite unit",
+        "check": [
+            "@composer validate --no-check-publish",
+            "@lint:syntax",
+            "@phpcs",
+            "@phpstan",
+            "@boundaries",
+            "@test"
+        ]
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "platform": {
+            "php": "8.3.0"
+        },
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
