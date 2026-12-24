@@ -81,6 +81,7 @@
 	> legend {
 		margin: 0;
 		padding: 0 0.35em;
+		background: none;
 	}
 }
 
@@ -127,6 +128,7 @@
 	margin: 0;
 	padding: 0;
 	border: 0;
+	background: none;
 }
 
 .cwchoice-asks,
@@ -158,6 +160,13 @@
 .cwchoice-error {
 	color: var(--cwchoice-error);
 	font-size: 0.875em;
+}
+
+// What a link or the script jumps to must not end up below a bar that sticks to the top.
+.cwchoice-messages,
+.cwchoice-field,
+.cwchoice-field :is(select, input) {
+	scroll-margin-block-start: 8em;
 }
 
 .cwchoice-messages:not(:empty) {
