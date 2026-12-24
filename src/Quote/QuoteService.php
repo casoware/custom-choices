@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Quote;
 
+use Casoware\CustomChoices\Catalog\OtherOwners;
+use Casoware\CustomChoices\Catalog\OwnerConflicts;
 use Casoware\CustomChoices\Catalog\ProductResolver;
 use Casoware\CustomChoices\Catalog\RequiredChoices;
 use Casoware\CustomChoices\Catalog\Shopper;
@@ -40,11 +42,17 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	/** Combinations of open attributes that are tried before a host counts as one to configure. */
 	private const MAX_ATTEMPTS = 100;
 
+	private CartOwners $cart_owners;
+
 	public function __construct(
 		private Targets $targets,
 		private SnapshotBuilder $catalog,
 		private Evaluator $evaluator,
-	) {}
+		private OtherOwners $owners,
+		private OwnerConflicts $conflicts,
+	) {
+		$this->cart_owners = new CartOwners( $owners );
+	}
 
 	/**
 	 * What a submitted selection buys now.
@@ -76,7 +84,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 */
 	public function form( int $product_id, ?int $variation_id = null, array $attributes = array(), ?string $locale = null ): Offer {
 		try {
-			$definitions = self::translated( $this->targets->for_host( $product_id, $variation_id ), $locale );
+			$definitions = self::translated( $this->in_force( $product_id, $variation_id ), $locale );
 		} catch ( UnclearHost $refusal ) {
 			return self::refuse( $refusal );
 		}
@@ -114,7 +122,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	public function again( string $stored, string $group_id, ?int $quantity = null, ?string $without = null ): Offer {
 		try {
 			$read        = Selection::from_json( $stored );
-			$definitions = $this->definitions( $read );
+			$definitions = $this->definitions( $read, $group_id );
 		} catch ( InvalidInput $error ) {
 			return Offer::unreadable( $error );
 		} catch ( UnclearHost $refusal ) {
@@ -157,9 +165,10 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 *
 	 * It evaluates each host without any answer.
 	 */
-	public function need_configuration( array $hosts, ?Definition $upcoming = null ): array {
+	public function need_configuration( array $hosts, ?Definition $upcoming = null, bool $is_owner_known = false ): array {
 		try {
 			$definitions = $this->targets->for_hosts( $hosts, $upcoming );
+			$definitions = null === $upcoming && ! $is_owner_known ? $this->with_one_owner( $hosts, $definitions ) : $definitions;
 			$reachable   = array();
 
 			foreach ( $definitions as $key => $found ) {
@@ -171,7 +180,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			$view = array() === $reachable ? null : $this->catalog->build( array_values( array_unique( $reachable ) ) );
 		} catch ( Throwable $error ) {
 			// One product that cannot be read is no reason to refuse the others.
-			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming )[0], $hosts );
+			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming, $is_owner_known )[0], $hosts );
 		}
 
 		$answers = array();
@@ -364,17 +373,63 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	private static function refuse( UnclearHost $refusal ): Offer {
-		wc_get_logger()->critical( $refusal->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+		// OwnerConflicts writes that down once, and not for every page with the cart.
+		if ( ! $refusal->is_owned() ) {
+			wc_get_logger()->critical( $refusal->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+		}
 
 		return Offer::refused( $refusal );
 	}
 
 	/**
+	 * @param string|null $group_id The group in the cart that is evaluated again.
 	 * @return list<Definition>
-	 * @throws UnclearHost When it cannot be said which ones apply.
+	 * @throws UnclearHost When the host may not be sold.
 	 */
-	private function definitions( Selection $selection ): array {
-		return self::translated( $this->targets->for_host( $selection->host_id, $selection->variation_id ), null );
+	private function definitions( Selection $selection, ?string $group_id = null ): array {
+		return self::translated( $this->in_force( $selection->host_id, $selection->variation_id, $group_id ), null );
+	}
+
+	/**
+	 * @return list<Definition> None when the product has no choices, whoever else charges for it.
+	 * @throws UnclearHost When it cannot be said which ones apply, or when another plugin charges for options as well.
+	 */
+	private function in_force( int $product_id, ?int $variation_id, ?string $group_id = null ): array {
+		$found = $this->targets->for_host( $product_id, $variation_id );
+
+		if ( array() !== $found && ( null === $group_id ? array() !== $this->owners->charging_for( array( $product_id ) ) : $this->cart_owners->charge_for( $product_id, $group_id ) ) ) {
+			$this->conflicts->note( array( $product_id ) );
+			throw UnclearHost::owned( $product_id ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- For the log; whoever shows it escapes it.
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The definitions of many hosts, without those of products for whose options another plugin charges as well.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}>             $hosts       Product and variation.
+	 * @param array<K, list<Definition>|UnclearHost>     $definitions In force, by the same key.
+	 * @return array<K, list<Definition>|UnclearHost>
+	 */
+	private function with_one_owner( array $hosts, array $definitions ): array {
+		$ids   = array_values( array_unique( array_column( array_intersect_key( $hosts, array_filter( $definitions, static fn( array|UnclearHost $found ): bool => is_array( $found ) && array() !== $found ) ), 0 ) ) );
+		$owned = array() === $ids ? array() : $this->owners->charging_for( $ids );
+
+		if ( array() === $owned ) {
+			return $definitions;
+		}
+
+		$this->conflicts->note( $owned );
+
+		foreach ( $definitions as $key => $found ) {
+			if ( array() !== $found && in_array( $hosts[ $key ][0], $owned, true ) ) {
+				$definitions[ $key ] = $found instanceof UnclearHost ? $found : UnclearHost::owned( $hosts[ $key ][0] );
+			}
+		}
+
+		return $definitions;
 	}
 
 	/**

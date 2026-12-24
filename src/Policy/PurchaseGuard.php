@@ -5,13 +5,14 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Policy;
 
 use Casoware\CustomChoices\Catalog\SalesModes;
+use Casoware\CustomChoices\Catalog\UnclearHost;
 use Throwable;
 use WC_Product;
 use WP_Error;
 
 /**
  * Refuses to put a product into the cart on its own when it is sold only as a component, not at all, or only with
- * choices.
+ * choices, and when another plugin charges for options beside its choices.
  *
  * `woocommerce_add_cart_item_data` runs for every add, also for the Store API and for code that calls the cart
  * directly. A repeated order fills the cart without it and asks the validation filter. Whether WooCommerce calls the
@@ -22,6 +23,7 @@ final readonly class PurchaseGuard {
 	private const NOT_FOR_SALE   = 'not_for_sale';
 	private const REQUIRED       = 'required';
 	private const LINKED_ITEM    = 'linked_item';
+	private const OWNER_CONFLICT = 'owner_conflict';
 
 	public function __construct(
 		private ChildAddContext $context,
@@ -103,9 +105,11 @@ final readonly class PurchaseGuard {
 		$refusals = $this->refusals( array_map( static fn( array $row ): array => array( (int) $row['product_id'], (int) $row['variation_id'] ), $rows ) );
 
 		return array_map(
-			static fn( string $code ): Denial => self::REQUIRED === $code
-				? Denial::because( $code, __( 'This product now comes with options. Please choose them on its page, or remove it from your cart.', 'casoware-custom-choices' ), self::status( $code ) )
-				: self::denial( $code ),
+			static fn( string $code ): Denial => match ( $code ) {
+				self::REQUIRED       => Denial::because( $code, __( 'This product now comes with options. Please choose them on its page, or remove it from your cart.', 'casoware-custom-choices' ), self::status( $code ) ),
+				self::OWNER_CONFLICT => Denial::because( $code, __( 'This product is not available at the moment. Please remove it from your cart, or try again later.', 'casoware-custom-choices' ), self::status( $code ) ),
+				default              => self::denial( $code ),
+			},
 			array_filter( $refusals, is_string( ... ) )
 		);
 	}
@@ -151,7 +155,12 @@ final readonly class PurchaseGuard {
 		}
 
 		foreach ( $this->hosts->need_configuration( $open ) as $key => $answer ) {
-			$refusals[ $key ] = $answer instanceof Throwable ? self::refuse_unknown( $open[ $key ][0], $answer ) : ( $answer ? self::REQUIRED : null );
+			$refusals[ $key ] = match ( true ) {
+				$answer instanceof UnclearHost && $answer->is_owned() => self::OWNER_CONFLICT,
+				$answer instanceof Throwable                          => self::refuse_unknown( $open[ $key ][0], $answer ),
+				$answer                                               => self::REQUIRED,
+				default                                               => null,
+			};
 		}
 
 		return $refusals;
@@ -179,9 +188,10 @@ final readonly class PurchaseGuard {
 
 	private static function status( string $code ): int {
 		return match ( $code ) {
-			self::REQUIRED    => 422,
-			self::LINKED_ITEM => 409,
-			default           => 403,
+			self::REQUIRED       => 422,
+			self::LINKED_ITEM,
+			self::OWNER_CONFLICT => 409,
+			default              => 403,
 		};
 	}
 
@@ -190,6 +200,7 @@ final readonly class PurchaseGuard {
 			self::REQUIRED       => __( 'Please choose the options of this product on its page first.', 'casoware-custom-choices' ),
 			self::COMPONENT_ONLY => __( 'This product is only available as part of another product.', 'casoware-custom-choices' ),
 			self::LINKED_ITEM    => __( 'This item belongs to a configured product and cannot be bought or changed on its own.', 'casoware-custom-choices' ),
+			self::OWNER_CONFLICT => __( 'This product is not available at the moment.', 'casoware-custom-choices' ),
 			default              => __( 'This product is not for sale.', 'casoware-custom-choices' ),
 		};
 	}

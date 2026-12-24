@@ -244,7 +244,7 @@ final readonly class PublicationCheck {
 
 		$products = array() === $offered ? array() : array_replace( ...array_values( $offered ) );
 		$asking   = array() === $products ? array() : array_filter( $this->choices->need_configuration( $products, $definition ), static fn( bool|Throwable $answer ): bool => true === $answer );
-		$new      = array() === $asking ? array() : array_filter( $this->choices->need_configuration( array_intersect_key( $products, $asking ) ), static fn( bool|Throwable $answer ): bool => false === $answer );
+		$new      = array() === $asking ? array() : array_filter( $this->choices->need_configuration( array_intersect_key( $products, $asking ), null, true ), static fn( bool|Throwable $answer ): bool => false === $answer );
 		$problems = array();
 
 		foreach ( $offered as $path => $products ) {

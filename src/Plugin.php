@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices;
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
+use Casoware\CustomChoices\Admin\OwnerNotices;
 use Casoware\CustomChoices\Admin\ProductModes;
 use Casoware\CustomChoices\Admin\ProductNotices;
 use Casoware\CustomChoices\Admin\ProductTab;
@@ -21,6 +22,7 @@ use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\BrokenDefinitions;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\OwnerConflicts;
 use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\ProductUsage;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
@@ -38,6 +40,7 @@ use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Policy\ClosedProducts;
 use Casoware\CustomChoices\Policy\ModeChange;
+use Casoware\CustomChoices\Policy\OwnedProducts;
 use Casoware\CustomChoices\Policy\PublicPages;
 use Casoware\CustomChoices\Policy\PublicQueries;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
@@ -108,7 +111,10 @@ final class Plugin {
 
 		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases, new References( $database ) ) )->register();
 
-		$quotes  = new QuoteService( new Targets( $database ), new SnapshotBuilder( $database ), new Evaluator() );
+		$owners    = new ActiveOwner( $database );
+		$conflicts = new OwnerConflicts( $database, $owners );
+
+		$quotes  = new QuoteService( new Targets( $database ), new SnapshotBuilder( $database ), new Evaluator(), $owners, $conflicts );
 		$context = new ChildAddContext();
 		$guard   = new PurchaseGuard( $context, $quotes );
 		$prices  = new RowPrices();
@@ -121,6 +127,7 @@ final class Plugin {
 		( new PublicQueries( new SalesPolicy( new SalesModes( $database ) ) ) )->register();
 		( new PublicPages() )->register();
 		( new ClosedProducts() )->register();
+		( new OwnedProducts( $conflicts ) )->register();
 		( new RestGate( $guard ) )->register();
 		( new ModeChange() )->register();
 		$prices->register();
@@ -152,7 +159,7 @@ final class Plugin {
 		( new OrderLinks() )->register();
 		( new Integration() )->register();
 
-		self::start_library( $database, $leases, $quotes );
+		self::start_library( $database, $leases, $quotes, $conflicts );
 
 		$snapshots = new SnapshotRepository();
 
@@ -162,7 +169,7 @@ final class Plugin {
 	}
 
 	/** What staff need to write and publish definitions. */
-	private static function start_library( Database $database, Leases $leases, QuoteService $quotes ): void {
+	private static function start_library( Database $database, Leases $leases, QuoteService $quotes, OwnerConflicts $conflicts ): void {
 		$catalog     = new SnapshotBuilder( $database );
 		$revisions   = new Revisions( $database );
 		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
@@ -179,6 +186,7 @@ final class Plugin {
 		( new ProductModes() )->register();
 		$watch->register();
 		( new ProductNotices( $watch, $search ) )->register();
+		( new OwnerNotices( $conflicts, $search ) )->register();
 
 		$importer = new Importer( $database, $definitions, $publisher, $leases );
 

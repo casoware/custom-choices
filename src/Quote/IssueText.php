@@ -58,6 +58,7 @@ final class IssueText {
 			IssueCode::NotAComponent,
 			IssueCode::NotForSale,
 			IssueCode::ProductUnavailable,
+			IssueCode::OwnerConflict,
 			IssueCode::MissingPrice,
 			IssueCode::MissingSku,
 			IssueCode::IdCollision,
