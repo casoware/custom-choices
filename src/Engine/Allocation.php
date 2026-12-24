@@ -50,11 +50,14 @@ final class Allocation {
 	}
 
 	/**
+	 * Rounds the parts so that they add up to a total.
+	 *
 	 * @template TKey of array-key
+	 * @param int                   $total The sum of the parts, rounded up or down.
 	 * @param array<TKey, Fraction> $parts
 	 * @return array<TKey, int>
 	 */
-	private static function distribute( int $total, array $parts ): array {
+	public static function distribute( int $total, array $parts ): array {
 		$amounts = array_map( static fn( Fraction $part ): int => $part->floor(), $parts );
 		$rests   = array_map( static fn( Fraction $part ): Fraction => $part->minus( Fraction::of( $part->floor() ) ), $parts );
 		$left    = $total - array_reduce( $amounts, Fraction::sum( ... ), 0 );

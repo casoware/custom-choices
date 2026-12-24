@@ -35,6 +35,9 @@ use JsonException;
  * | lines                     | See Plan\Line, with `role` and `item`                                               |
  * | lines.item                | What WooCommerce charged, always without tax: subtotal, discount and total, their   |
  * |                           | taxes, and `taxes` by rate. Null for a choice that is no item of the group          |
+ * | lines.item.paid           | What the item has in the total of the order: `net`, `taxes` by rate, and `gross`,   |
+ * |                           | the sum of both. The amounts above are rounded one by one; these add up over the    |
+ * |                           | whole order. Null when WooCommerce has an amount that is not a number               |
  * | adjustments, packages     | See Plan\Adjustment and Plan\Package                                                |
  * | independent               | Products that the customer chose here and bought as items of their own, when it was |
  * |                           | put into the cart. Missing without any. Such an item is not tied to the group and   |

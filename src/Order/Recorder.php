@@ -5,13 +5,17 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Order;
 
 use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
+use Automattic\WooCommerce\Utilities\NumberUtil;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Money;
+use Casoware\CustomChoices\Engine\MoneyShares;
 use Casoware\CustomChoices\Engine\Plan;
 use WC_Order;
+use WC_Order_Item_Fee;
 use WC_Order_Item_Product;
+use WC_Order_Item_Shipping;
 
 /**
  * Writes the groups of the cart into the order, in the classic checkout and in the Store API.
@@ -98,6 +102,7 @@ final readonly class Recorder {
 	 */
 	private function record( WC_Order $order, array $copied ): void {
 		$items     = $this->snapshots->items( $order );
+		$paid      = array() === $items ? array() : self::paid( $order );
 		$groups    = array() === $items ? array() : $this->cart->groups();
 		$snapshots = array();
 
@@ -109,7 +114,7 @@ final readonly class Recorder {
 			}
 
 			$plan   = $group?->assessment?->offer?->plan;
-			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own, $copied );
+			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own, $copied, $paid );
 
 			if ( null === $group || null === $plan || null === $totals ) {
 				self::refuse( $group_id );
@@ -135,9 +140,10 @@ final readonly class Recorder {
 	 *
 	 * @param array<string, WC_Order_Item_Product> $items  By path.
 	 * @param array<string, string>                $copied See AMOUNTS.
+	 * @param array<int, array<string, mixed>>     $paid   See paid().
 	 * @return array<string, array<string, mixed>>|null By path. Null when an item is not what the plan says.
 	 */
-	private static function totals( Group $group, Plan $plan, array $items, array $copied ): ?array {
+	private static function totals( Group $group, Plan $plan, array $items, array $copied, array $paid ): ?array {
 		$totals   = array();
 		$decimals = $plan->prices->decimals;
 		$keys     = array_flip( $group->paths );
@@ -161,7 +167,7 @@ final readonly class Recorder {
 				return null;
 			}
 
-			$totals[ $line->path ] = $charged;
+			$totals[ $line->path ] = $charged + array( 'paid' => $paid[ spl_object_id( $item ) ] ?? null );
 		}
 
 		return count( $totals ) === count( $items ) ? $totals : null;
@@ -187,6 +193,55 @@ final readonly class Recorder {
 		}
 
 		return true;
+	}
+
+	/**
+	 * What each item has in the total of the order, in minor units that add up to it.
+	 *
+	 * WooCommerce rounds the amount and every tax of an item, or only their sum over the whole order. In the second case
+	 * the units that rounding leaves over go to the items with the largest remainders.
+	 *
+	 * @return array<int, array{net: int, taxes: object, gross: int}> By object ID of the item. Empty when an amount is not
+	 *                                                                a number, which charged() finds, too.
+	 */
+	private static function paid( WC_Order $order ): array {
+		$decimals = wc_get_price_decimals();
+		$is_late  = 'yes' === get_option( 'woocommerce_tax_round_at_subtotal' );
+		$lines    = array();
+
+		foreach ( $order->get_items( array( 'line_item', 'fee', 'shipping' ) ) as $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product && ! $item instanceof WC_Order_Item_Fee && ! $item instanceof WC_Order_Item_Shipping ) {
+				continue;
+			}
+
+			$net   = (float) $item->get_total( 'edit' );
+			$parts = array( 'net' => $is_late ? $net : NumberUtil::round( $net, $decimals ) );
+
+			foreach ( $item->get_taxes( 'edit' )['total'] ?? array() as $rate => $tax ) {
+				$parts[ "tax $rate" ] = $is_late ? (float) $tax : wc_round_tax_total( (float) $tax );
+			}
+
+			$lines[ spl_object_id( $item ) ] = array_map( static fn( float $amount ): string => number_format( $amount, $decimals + 4, '.', '' ), $parts );
+		}
+
+		$paid = array();
+
+		// A number for each item, so that the same order gives the same result.
+		foreach ( MoneyShares::of( array_values( $lines ), $decimals ) ?? array() as $index => $parts ) {
+			$taxes = array();
+
+			foreach ( array_diff_key( $parts, array( 'net' => true ) ) as $name => $tax ) {
+				$taxes[ substr( $name, strlen( 'tax ' ) ) ] = $tax;
+			}
+
+			$paid[ array_keys( $lines )[ $index ] ] = array(
+				'net'   => $parts['net'],
+				'taxes' => (object) $taxes,
+				'gross' => array_sum( $parts ),
+			);
+		}
+
+		return $paid;
 	}
 
 	/**
