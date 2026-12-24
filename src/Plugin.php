@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Cart\NativeEdits;
 use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
+use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
@@ -20,7 +21,13 @@ use Casoware\CustomChoices\Order\Recorder;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
+use Casoware\CustomChoices\Policy\ClosedProducts;
+use Casoware\CustomChoices\Policy\ModeChange;
+use Casoware\CustomChoices\Policy\PublicPages;
+use Casoware\CustomChoices\Policy\PublicQueries;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
+use Casoware\CustomChoices\Policy\RestGate;
+use Casoware\CustomChoices\Policy\SalesPolicy;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Rest\FormRoute;
@@ -33,6 +40,8 @@ use Casoware\CustomChoices\Storage\RateLimits;
 use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Requests;
 use Casoware\CustomChoices\StoreApi\CartExtension;
+use Casoware\CustomChoices\StoreApi\OrderLinks;
+use Casoware\CustomChoices\Storefront\ArchiveButtons;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormRenderer;
 use Casoware\CustomChoices\Storefront\Reviews;
@@ -70,10 +79,9 @@ final class Plugin {
 
 		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases, new References( $database ) ) )->register();
 
-		$catalog = new SnapshotBuilder( $database );
-		$quotes  = new QuoteService( new Targets( $database ), $catalog, new Evaluator() );
+		$quotes  = new QuoteService( new Targets( $database ), new SnapshotBuilder( $database ), new Evaluator() );
 		$context = new ChildAddContext();
-		$guard   = new PurchaseGuard( $context, $catalog, $quotes );
+		$guard   = new PurchaseGuard( $context, $quotes );
 		$prices  = new RowPrices();
 		$stored  = new StoredCart( $leases );
 		$writer  = new GroupWriter( $context, $prices );
@@ -81,6 +89,11 @@ final class Plugin {
 		$groups  = new GroupCart( $quotes, $requests, $stored, $writer, $checks );
 
 		$guard->register();
+		( new PublicQueries( new SalesPolicy( new SalesModes( $database ) ) ) )->register();
+		( new PublicPages() )->register();
+		( new ClosedProducts() )->register();
+		( new RestGate( $guard ) )->register();
+		( new ModeChange() )->register();
 		$prices->register();
 		$stored->register();
 		$checks->register();
@@ -96,7 +109,9 @@ final class Plugin {
 		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
+		( new ArchiveButtons( $quotes ) )->register();
 		( new CartExtension( $operations, $groups ) )->register();
+		( new OrderLinks() )->register();
 
 		$snapshots = new SnapshotRepository();
 

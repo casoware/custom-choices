@@ -13,7 +13,6 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use WC_Cart_Session;
-use WP_REST_Response;
 
 /** What may be put into the cart on its own, on every way into it. */
 final class PurchaseGuardTest extends StoreTestCase {
@@ -159,7 +158,7 @@ final class PurchaseGuardTest extends StoreTestCase {
 		wc_clear_notices();
 		$this->next_request();
 		$this->assertSame( array( 'cwchoice_required' ), array_map( static fn( mixed $error ): string => ( (array) $error )['code'], $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] ) );
-		$refused = $this->place_block_order();
+		$refused = $this->submit_block_checkout();
 		$this->assertSame( array( 409, 'cwchoice_required' ), array( $refused->get_status(), $refused->get_data()['code'] ) );
 
 		$this->assertSame( array( 801, 300 ), array_keys( LiveCart::retail() ), 'Nothing left the cart' );
@@ -179,7 +178,7 @@ final class PurchaseGuardTest extends StoreTestCase {
 		DefinitionStore::publish( 'lamp@1', array( 'nodes' => $nodes ) );
 		$this->next_request();
 
-		$this->assertSame( 200, $this->place_block_order()->get_status() );
+		$this->assertSame( 200, $this->submit_block_checkout()->get_status() );
 	}
 
 	/** Every page with a cart asks. */
@@ -275,30 +274,6 @@ final class PurchaseGuardTest extends StoreTestCase {
 
 		$this->expectException( LogicException::class );
 		$context->during( 'g', 'sleeve', 601, 0, 2, static fn(): bool => $context->during( 'g', 'length', 600, 0, 2, static fn(): bool => true ) );
-	}
-
-	/** Through the Checkout block. */
-	private function place_block_order(): WP_REST_Response {
-		$address = array(
-			'first_name' => 'Alex',
-			'last_name'  => 'Example',
-			'address_1'  => '100 Example Street',
-			'city'       => 'Springfield',
-			'state'      => 'IL',
-			'postcode'   => '62701',
-			'country'    => 'US',
-			'phone'      => '2175550100',
-		);
-
-		return $this->rest(
-			'POST',
-			'/wc/store/v1/checkout',
-			array(
-				'billing_address'  => $address + array( 'email' => 'alex@shop.test' ),
-				'shipping_address' => $address,
-				'payment_method'   => 'cod',
-			)
-		);
 	}
 
 	private static function stop(): bool {

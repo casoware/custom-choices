@@ -123,6 +123,9 @@ add_filter(
 // Queued actions run when a test asks for it, never in the background of a page.
 add_filter( 'action_scheduler_allow_async_request_runner', '__return_false' );
 
+// The runner counts its time from the start of the process, and a whole suite runs in one.
+add_filter( 'action_scheduler_queue_runner_time_limit', static fn(): int => HOUR_IN_SECONDS );
+
 function run_actions(): int {
 	return (int) \ActionScheduler_QueueRunner::instance()->run( 'cwchoice-test' );
 }

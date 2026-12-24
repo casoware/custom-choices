@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Vector;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use stdClass;
 
 /**
@@ -20,6 +21,7 @@ use stdClass;
  * Each case runs three times in a fresh store: with the service alone, through the form without JavaScript, and through
  * the Store API. All three have to meet the vector, and to leave the same cart and the same plans.
  */
+#[Group( 'Q05a' )]
 final class GroupCartVectorsTest extends StoreTestCase {
 	private Vector $vector;
 	private Channel $channel;
@@ -41,8 +43,11 @@ final class GroupCartVectorsTest extends StoreTestCase {
 	/** Rows, retail rows, coupons and totals before the last step. */
 	private string $before = '';
 
-	/** @var array<string, int> Counts taken during the steps. */
+	/** @var array<string, int|bool> Results taken during the steps. */
 	private array $counts = array();
+
+	/** @var list<string> Results that were compared during the steps, because a paid cart is empty. */
+	private array $compared = array();
 
 	#[DataProvider( 'vectors' )]
 	public function test_a_vector_in_the_cart_of_the_store( Vector $vector ): void {
@@ -65,6 +70,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		$this->names     = array();
 		$this->committed = array();
 		$this->counts    = array();
+		$this->compared  = array();
 		$this->answer    = null;
 	}
 
@@ -78,7 +84,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		$this->patch_catalog( $vector->catalog );
 
 		foreach ( $this->documents() as $key ) {
-			$this->stored[ strtok( $key, '@' ) ] = DefinitionStore::publish( $key );
+			$this->stored[ strtok( $key, '@' ) ] = DefinitionStore::publish( $key, get_object_vars( $vector->documents[ $key ] ) );
 		}
 
 		foreach ( $vector->context['existingDemand'] ?? array() as $id => $units ) {
@@ -124,7 +130,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			$this->assertSame( $this->before, $this->state(), 'Nothing of it was stored either' );
 		}
 
-		foreach ( array_diff_key( $vector->expect, $error ) as $key => $expected ) {
+		foreach ( array_diff_key( $vector->expect, $error, array_flip( $this->compared ) ) as $key => $expected ) {
 			$this->assert_result( $key, $expected );
 		}
 
@@ -210,8 +216,26 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			case 'restore':
 				$this->next_request();
 				break;
+			case 'openHost':
+				$form = $this->form( (int) $argument );
+				$this->assertNotSame( array(), $form );
+				$this->counts['selectableOnHost'] = isset( $form['sleeve'] ) && $form['sleeve']['enabled'];
+				break;
+			case 'refresh':
+				$this->next_request();
+				$this->assertNotSame( array(), $this->form( $this->vector->inputs[0]->hostId ) );
+				break;
+			case 'checkDiscovery':
+				$this->discover( (int) $argument );
+				break;
 			case 'checkout':
 				$this->next_request();
+
+				if ( isset( $this->vector->expect['checkoutBlocked'] ) ) {
+					$this->answer = $this->blocked_checkout();
+					break;
+				}
+
 				do_action( 'woocommerce_check_cart_items' );
 				$this->assertSame( array(), wc_get_notices() );
 
@@ -221,6 +245,9 @@ final class GroupCartVectorsTest extends StoreTestCase {
 
 				WC()->cart->calculate_totals();
 				$this->next_request();
+				break;
+			case 'pay':
+				$this->pay();
 				break;
 			case 'remove':
 				$this->assertSame( 'host', $argument );
@@ -237,6 +264,67 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			default:
 				$this->fail( "No action $action" );
 		}
+	}
+
+	/**
+	 * What a visitor sees on the page of a host.
+	 *
+	 * @return array<string, array<string, mixed>> Controls by path.
+	 */
+	private function form( int $host ): array {
+		$response = $this->rest( 'GET', "/casoware-custom-choices/v1/products/$host/form" );
+		$this->assertSame( 200, $response->get_status() );
+
+		return array_column( $response->get_data()['controls'], null, 'path' );
+	}
+
+	/** Look for a product as a visitor and as the person who chooses products for a definition. */
+	private function discover( int $id ): void {
+		$this->counts['publicProductStatus']         = $this->rest( 'GET', "/wc/store/v1/products/$id" )->get_status();
+		$this->counts['publicCollectionsContain601'] = in_array( $id, array_column( $this->rest( 'GET', "/wc/store/v1/products?include[]=$id&catalog_visibility=any" )->get_data(), 'id' ), true );
+
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		$this->counts['authorizedPickerContains601'] = in_array( $id, array_column( $this->rest( 'GET', "/wc/v3/products?search=SLEEVE&include[]=$id" )->get_data(), 'id' ), true );
+		wp_set_current_user( 0 );
+	}
+
+	/** Both checkouts say why, and nobody has paid. */
+	private function blocked_checkout(): Answer {
+		$message = $this->submit_classic_checkout( 'cod' );
+		$this->assertSame( 'failure', $message['result'] );
+		wc_clear_notices();
+
+		$reason = LiveCart::groups()->groups()[ $this->names['A'] ]->assessment?->reason;
+		$this->assertStringContainsString( esc_html( $reason->messages()[0] ), $message['messages'] );
+
+		// WooCommerce looks at the stock of the rows first and then names its own reason; the group has ours.
+		$cart = $this->rest( 'GET', '/wc/store/v1/cart' )->get_data();
+		$this->assertNotSame( array(), $cart['errors'] );
+		$this->assertSame( array( $this->vector->expect['error'] ), array_column( ( (array) $cart['extensions'] )['casoware-custom-choices']['groups'][0]['issues'], 'error' ) );
+		$this->assertSame( 409, $this->submit_block_checkout()->get_status() );
+		$this->assertSame( array(), $this->placed_orders() );
+		$this->counts['checkoutBlocked'] = true;
+
+		return new Answer( $reason->messages(), $reason->details(), $reason->http_status() );
+	}
+
+	/** Place the order. What the vector expects of the cart has to hold before. */
+	private function pay(): void {
+		$expected = array_diff_key( $this->vector->expect, array( 'decrement601' => 0 ) );
+
+		foreach ( $expected as $key => $value ) {
+			$this->assert_result( $key, $value );
+			$this->compared[] = $key;
+		}
+
+		$ids    = array( 601, ...array_keys( $this->vector->expect['demand'] ) );
+		$before = array_map( static fn( int $id ): int => (int) get_post_meta( $id, '_stock', true ), array_combine( $ids, $ids ) );
+		$this->assertSame( 'success', $this->submit_classic_checkout( 'cod' )['result'] );
+		$this->next_request();
+		$taken = array_map( static fn( int $id ): int => $before[ $id ] - (int) get_post_meta( $id, '_stock', true ), array_combine( $ids, $ids ) );
+
+		$this->counts['decrement601'] = $taken[601];
+		$this->assertSame( $this->vector->expect['demand'], array_filter( array_replace( $this->vector->expect['demand'], $taken ) ) );
 	}
 
 	private function commit( string $name ): void {
@@ -267,6 +355,9 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			switch ( explode( ':', $name )[0] ) {
 				case 'changeActive':
 					$this->patch_catalog( array_map( static fn( int $active ): array => array( 'active' => $active ), get_object_vars( $value ) ) );
+					break;
+				case 'updateCatalog':
+					$this->patch_catalog( json_decode( (string) wp_json_encode( $value ), true ) );
 					break;
 				case 'publishRevision':
 					$published = $this->vector->published( $value );
@@ -305,9 +396,16 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			'answers'           => (array) json_decode( (string) $first?->selection, true )['answers'],
 			'definitionRevision' => json_decode( (string) $first?->selection )->definitionRevision,
 			'unchangedGroups'   => array_keys( array_filter( $this->committed, fn( array $facts, string $name ): bool => $facts === $this->facts( $name ), ARRAY_FILTER_USE_BOTH ) ),
-			'remainingGroupRows',
+			'remainingGroupRows' => $this->counts[ $key ] ?? count( $rows['A'] ),
+			'addedRows'         => count( WC()->cart->get_cart() ),
 			'remainingComponentRows',
-			'restoredRows'      => $this->counts[ $key ],
+			'restoredRows',
+			'checkoutBlocked',
+			'decrement601',
+			'publicProductStatus',
+			'publicCollectionsContain601',
+			'authorizedPickerContains601',
+			'selectableOnHost'  => $this->counts[ $key ],
 			default             => $this->fail( "Nothing compares $key" ),
 		};
 

@@ -21,6 +21,12 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - Only simple and variable products can be hosts or choices.
 - Attributes that a single product has on its own must be stored in the format that WooCommerce has used since version 2.4. Saving an old product once converts it.
 
+## Component-only products
+
+- Extensions that keep a search index, a product feed or a page cache of their own are not covered, except for what they read through WordPress queries. Most of them listen when a product changes. Check them after you change a mode.
+- A menu entry, a text or a page that an author linked to a product keeps its link, which then leads to "not found".
+- The Store API sends the link of every product in an order, and WooCommerce has no setting for it there. The plugin takes the links of parts out of the answer. Code that reads the order data from WooCommerce itself, in place of the API, still gets them.
+
 ## Product form
 
 - Lists, yes or no, short texts and products to add have a control. Other kinds of questions are not shown yet.
@@ -30,6 +36,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 ## Cart
 
+- The Store API answers a checkout that a product keeps closed with the status 409, as WooCommerce does for every cart with an error. The reason is in the errors of the cart.
 - A configured product is added, changed and removed as a whole. When something fails, the cart is put back as it was. What another extension did in the meantime outside the cart, for example a message that it sent when an item was added, cannot be undone.
 - Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The log names the product group.
 - A price that goes down is applied with a notice. A price that goes up, or a choice that is no longer available, closes the checkout until the shopper agrees or changes the product.

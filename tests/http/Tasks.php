@@ -220,6 +220,29 @@ final class Tasks {
 		return $id === $product->save();
 	}
 
+	/**
+	 * Look for a product as a command of WP-CLI does, which works without a user.
+	 *
+	 * @return array{bool, bool} Whether a query and the Store API have it.
+	 */
+	public static function find_product_in_wp_cli( int $id ): array {
+		define( 'WP_CLI', true );
+
+		return array(
+			in_array(
+				$id,
+				wc_get_products(
+					array(
+						'limit'  => -1,
+						'return' => 'ids',
+					)
+				),
+				true
+			),
+			200 === rest_do_request( "/wc/store/v1/products/$id" )->get_status(),
+		);
+	}
+
 	public static function create_definition( string $fixture ): int {
 		return DefinitionStore::publish( $fixture )->id;
 	}

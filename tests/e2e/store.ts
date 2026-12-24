@@ -107,17 +107,37 @@ export class Store {
 		key: string,
 		labels: Record< string, string >
 	): Promise< void > {
+		await this.revise(
+			key,
+			Object.fromEntries(
+				Object.entries( labels ).map( ( [ id, label ] ) => [
+					id,
+					{ label },
+				] )
+			)
+		);
+	}
+
+	/**
+	 * Publish the next revision of the definition in force, with changed nodes.
+	 * @param key     Such as `cable@7`.
+	 * @param changes Properties by ID of the node.
+	 */
+	async revise(
+		key: string,
+		changes: Record< string, Record< string, unknown > >
+	): Promise< void > {
 		const { nodes } = (
 			fixtures.definitions as unknown as Record<
 				string,
-				{ nodes: { id: string; label: string }[] }
+				{ nodes: { id: string }[] }
 			>
 		 )[ key ] ?? { nodes: [] };
 		await this.call( 'POST', 'definition', {
 			key,
 			nodes: nodes.map( ( node ) => ( {
 				...node,
-				label: labels[ node.id ] ?? node.label,
+				...changes[ node.id ],
 			} ) ),
 		} );
 	}

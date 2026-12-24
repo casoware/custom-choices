@@ -5,8 +5,9 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Policy;
 
 use Casoware\CustomChoices\Catalog\SalesModes;
-use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Throwable;
+use WC_Product;
+use WP_Error;
 
 /**
  * Refuses to put a product into the cart on its own when it is sold only as a component, not at all, or only with
@@ -24,7 +25,6 @@ final readonly class PurchaseGuard {
 
 	public function __construct(
 		private ChildAddContext $context,
-		private SnapshotBuilder $catalog,
 		private HostRules $hosts,
 	) {}
 
@@ -32,6 +32,9 @@ final readonly class PurchaseGuard {
 		// After the extensions that add data, so that a claim to belong to a group is seen wherever it comes from.
 		add_filter( 'woocommerce_add_cart_item_data', array( $this, 'guard_add' ), 1000, 4 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'validate' ), 10, 4 );
+
+		// Staff who add a product to an order by hand.
+		add_filter( 'woocommerce_ajax_add_order_item_validation', array( $this, 'validate_order_item' ), 10, 2 );
 	}
 
 	/**
@@ -74,6 +77,17 @@ final readonly class PurchaseGuard {
 		return false;
 	}
 
+	/** An order takes a component only as part of a build, as the cart does. */
+	public function validate_order_item( mixed $errors, mixed $product ): mixed {
+		$refusal = $errors instanceof WP_Error && $product instanceof WC_Product ? self::sales_refusal( $product->get_id(), 0 ) : null;
+
+		if ( null !== $refusal ) {
+			$errors->add( Denial::PREFIX . $refusal, self::message( $refusal ) );
+		}
+
+		return $errors;
+	}
+
 	/**
 	 * Which rows without a group may not be paid for, and why. The policy and the choices of a product can have
 	 * changed since it was added. A cart without configurable products costs one statement, however long it is.
@@ -94,6 +108,13 @@ final readonly class PurchaseGuard {
 				: self::denial( $code ),
 			array_filter( $refusals, is_string( ... ) )
 		);
+	}
+
+	/** Why a product may not be kept for a purchase on its own, whatever there is to choose. */
+	public function refuse_product( int $id ): ?Denial {
+		$refusal = self::sales_refusal( $id, 0 );
+
+		return null === $refusal ? null : self::denial( $refusal );
 	}
 
 	private function refusal( int $product_id, int $variation_id ): ?string {
@@ -119,7 +140,7 @@ final readonly class PurchaseGuard {
 			}
 
 			try {
-				$refusals[ $key ] = $this->sales_refusal( $product_id, $variation_id );
+				$refusals[ $key ] = self::sales_refusal( $product_id, $variation_id );
 			} catch ( Throwable $error ) {
 				$refusals[ $key ] = self::refuse_unknown( $product_id, $error );
 			}
@@ -142,23 +163,14 @@ final readonly class PurchaseGuard {
 		return self::NOT_FOR_SALE;
 	}
 
-	private function sales_refusal( int $product_id, int $variation_id ): ?string {
-		$ids   = array_values( array_filter( array( $product_id, $variation_id ) ) );
-		$modes = array_filter( array_map( static fn( int $id ): mixed => get_post_meta( $id, SalesModes::META, true ), $ids ) );
+	private static function sales_refusal( int $product_id, int $variation_id ): ?string {
+		$closed = array_filter( array( $variation_id, $product_id ), SalesPolicy::is_closed( ... ) );
 
-		// Most products have no policy; they cost no further statement.
-		if ( array() === $modes ) {
+		if ( array() === $closed ) {
 			return null;
 		}
 
-		$catalog = $this->catalog->build( $ids )->catalog;
-		$product = $catalog->product( 0 === $variation_id ? $product_id : $variation_id );
-
-		if ( null === $product || $catalog->sells_standalone( $product ) ) {
-			return null;
-		}
-
-		return $catalog->sells_as_component( $product ) ? self::COMPONENT_ONLY : self::NOT_FOR_SALE;
+		return SalesModes::sells_as_component( reset( $closed ) ) ? self::COMPONENT_ONLY : self::NOT_FOR_SALE;
 	}
 
 	private static function denial( string $code ): Denial {

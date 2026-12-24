@@ -256,6 +256,30 @@ abstract class StoreTestCase extends TestCase {
 		return json_decode( $response['output'], true, 512, JSON_THROW_ON_ERROR );
 	}
 
+	/** Pay for the cart with the Checkout block, which is one request to the Store API. */
+	protected function submit_block_checkout( string $payment_method = 'cod' ): WP_REST_Response {
+		$address = array(
+			'first_name' => 'Alex',
+			'last_name'  => 'Example',
+			'address_1'  => '100 Example Street',
+			'city'       => 'Springfield',
+			'state'      => 'IL',
+			'postcode'   => '62701',
+			'country'    => 'US',
+			'phone'      => '2175550100',
+		);
+
+		return $this->rest(
+			'POST',
+			'/wc/store/v1/checkout',
+			array(
+				'billing_address'  => $address + array( 'email' => 'alex@shop.test' ),
+				'shipping_address' => $address,
+				'payment_method'   => $payment_method,
+			)
+		);
+	}
+
 	/**
 	 * Every order that a customer placed, oldest first.
 	 *
