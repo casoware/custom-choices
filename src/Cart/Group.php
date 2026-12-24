@@ -71,6 +71,16 @@ final readonly class Group {
 	}
 
 	/**
+	 * The row that an answer is about: a question about a chosen product belongs to that product, any other to the
+	 * host.
+	 *
+	 * @param string $question Path of the answer.
+	 */
+	public static function owner_of( string $question ): string {
+		return str_contains( $question, '/' ) ? substr( $question, 0, (int) strrpos( $question, '/' ) ) : self::HOST;
+	}
+
+	/**
 	 * What the shopper can do with the group now, as named by Operations.
 	 *
 	 * @return list<string>

@@ -1,0 +1,103 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Order;
+
+use WC_Abstract_Order;
+use WC_Order;
+use WC_Order_Item;
+use WC_Order_Item_Product;
+
+/**
+ * The snapshots of an order, one for each group, and the items that belong to them.
+ *
+ * Reading asks no permission, because emails and scheduled work have no user. Whoever answers a request about an
+ * order that the request names has to use for_user().
+ */
+final class SnapshotRepository {
+	private const PREFIX = '_cwchoice_snapshot_';
+
+	/**
+	 * @return Snapshot|null Null when there is none, or none that this version can read.
+	 */
+	public function read( WC_Abstract_Order $order, string $group_id ): ?Snapshot {
+		$json = $order->get_meta( self::PREFIX . $group_id );
+
+		return is_string( $json ) && '' !== $json ? Snapshot::from_json( $json ) : null;
+	}
+
+	/**
+	 * The snapshot that an item belongs to.
+	 *
+	 * @return Snapshot|null Null also for an ordinary item and for one of a refund, which has no snapshots.
+	 */
+	public function of_item( WC_Order_Item $item ): ?Snapshot {
+		$meta  = ItemMeta::of( $item );
+		$order = null === $meta ? null : $item->get_order();
+
+		return $order instanceof WC_Abstract_Order ? $this->read( $order, $meta->group ) : null;
+	}
+
+	/**
+	 * The snapshot of an order for whoever is logged in: staff, or the customer of the order. It contains private
+	 * answers; show a customer Snapshot::public_answers().
+	 *
+	 * @return Snapshot|null Null also when the user may not see the order.
+	 */
+	public function for_user( int $order_id, string $group_id ): ?Snapshot {
+		$order = wc_get_order( $order_id );
+
+		// WooCommerce lets every guest view the orders of all guests: to the capability they have the same user.
+		$is_allowed = self::is_staff() || ( is_user_logged_in() && current_user_can( 'view_order', $order_id ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Of WooCommerce.
+
+		return $order instanceof WC_Order && $is_allowed ? $this->read( $order, $group_id ) : null;
+	}
+
+	/** Whether the user may see the orders of all customers, private answers included. */
+	public static function is_staff(): bool {
+		return current_user_can( 'edit_others_shop_orders' ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Of WooCommerce.
+	}
+
+	/**
+	 * The items of each group, as they are now. Staff can have removed some.
+	 *
+	 * @return array<string, array<string, WC_Order_Item_Product>> By group and path, in the order of the items.
+	 */
+	public function items( WC_Abstract_Order $order ): array {
+		$items = array();
+
+		foreach ( $order->get_items() as $item ) {
+			$meta = ItemMeta::of( $item );
+
+			if ( null !== $meta && $item instanceof WC_Order_Item_Product ) {
+				$items[ $meta->group ][ $meta->path ] = $item;
+			}
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Give the order exactly these snapshots. They are stored together with the order.
+	 *
+	 * @param list<Snapshot> $snapshots
+	 */
+	public function replace( WC_Order $order, array $snapshots ): void {
+		$new = array();
+
+		foreach ( $snapshots as $snapshot ) {
+			$new[ self::PREFIX . $snapshot->group_id() ] = $snapshot->to_json();
+		}
+
+		foreach ( $order->get_meta_data() as $meta ) {
+			if ( str_starts_with( (string) $meta->key, self::PREFIX ) && ! isset( $new[ $meta->key ] ) ) {
+				$order->delete_meta_data( $meta->key );
+			}
+		}
+
+		foreach ( $new as $key => $json ) {
+			$order->update_meta_data( $key, $json );
+		}
+	}
+}

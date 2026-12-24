@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Engine\Plan;
 
 use Casoware\CustomChoices\Engine\Catalog\ProductIdentity;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
+use Casoware\CustomChoices\Engine\Definition\PriceMode;
 
 /**
  * One product of the group with its units and its extended amount: one native cart row and order item.
@@ -25,6 +26,9 @@ final readonly class Line {
 	 * @param bool                 $removable      Whether the shopper can drop this line alone; that is an edit of the group.
 	 * @param bool                 $backordered    Whether the shopper has to be told that some units are on backorder.
 	 * @param bool                 $on_sale        Of the catalog product. An offer price does not count.
+	 * @param PriceMode            $price_mode     The rule that gave the amount. A price of zero is `included` or not.
+	 * @param bool                 $per_host       Whether every unit of the host has its share of the line. Otherwise
+	 *                                             it is there once for the group, such as a setup.
 	 */
 	public function __construct(
 		public string $path,
@@ -42,6 +46,8 @@ final readonly class Line {
 		public bool $removable,
 		public bool $backordered,
 		public bool $on_sale,
+		public PriceMode $price_mode,
+		public bool $per_host,
 	) {}
 
 	/**
@@ -98,6 +104,8 @@ final readonly class Line {
 			'removable'     => $this->removable,
 			'backordered'   => $this->backordered,
 			'onSale'        => $this->on_sale,
+			'priceMode'     => $this->price_mode->value,
+			'perHost'       => $this->per_host,
 		);
 	}
 }

@@ -51,7 +51,7 @@ final class Price implements Phase {
 				$evaluation->lines[] = $this->line( $evaluation, $occurrence, $parts );
 				$steps[]             = array(
 					'path'  => $occurrence->path,
-					'mode'  => $occurrence->independent ? PriceMode::Catalog->value : $occurrence->price->mode->value,
+					'mode'  => self::mode( $occurrence )->value,
 					'exact' => (object) array_map( static fn( Fraction $part ): string => $part->to_text(), $parts ),
 				);
 			} catch ( Overflow ) {
@@ -159,8 +159,15 @@ final class Price implements Phase {
 			$occurrence->independent,
 			$occurrence->removable,
 			$this->is_backordered( $evaluation, $occurrence->path, $product ),
-			$product->on_sale
+			$product->on_sale,
+			self::mode( $occurrence ),
+			$occurrence->per_host
 		);
+	}
+
+	/** A row that does not depend on the host has the price of the catalog. */
+	private static function mode( Occurrence $occurrence ): PriceMode {
+		return $occurrence->independent ? PriceMode::Catalog : $occurrence->price->mode;
 	}
 
 	private function is_backordered( Evaluation $evaluation, string $path, Product $product ): bool {

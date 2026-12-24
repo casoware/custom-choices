@@ -27,6 +27,9 @@ use DateTimeImmutable;
  * snapshot, never from the selection.
  */
 final readonly class Evaluator {
+	/** Orders remember it. One more whenever the same input can give another plan. */
+	public const VERSION = 1;
+
 	private NodeKinds $kinds;
 
 	public function __construct( ?NodeKinds $kinds = null ) {

@@ -174,17 +174,15 @@ final readonly class CartExtension {
 	}
 
 	/**
-	 * Each public answer belongs to one row: a question about a chosen product to that product, any other to the host.
+	 * Each public answer belongs to one row.
 	 *
 	 * @return list<array<string, mixed>>
 	 */
 	private static function answers( Group $group, string $path ): array {
-		$answers = $group->assessment?->offer?->plan?->public_answers() ?? array();
-
 		return array_values(
 			array_filter(
-				$answers,
-				static fn( array $answer ): bool => ( str_contains( $answer['path'], '/' ) ? substr( $answer['path'], 0, (int) strrpos( $answer['path'], '/' ) ) : Group::HOST ) === $path
+				$group->assessment?->offer?->plan?->public_answers() ?? array(),
+				static fn( array $answer ): bool => Group::owner_of( $answer['path'] ) === $path
 			)
 		);
 	}

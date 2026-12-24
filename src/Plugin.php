@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices;
 
+use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -14,6 +15,10 @@ use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Order\OrderView;
+use Casoware\CustomChoices\Order\Recorder;
+use Casoware\CustomChoices\Order\SnapshotRepository;
+use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
 use Casoware\CustomChoices\Quote\QuoteLimit;
@@ -56,6 +61,8 @@ final class Plugin {
 			return;
 		}
 
+		add_action( 'before_woocommerce_init', array( self::class, 'declare_compatibility' ) );
+
 		$database = new Database( $GLOBALS['wpdb'] );
 		$leases   = new Leases();
 
@@ -90,6 +97,18 @@ final class Plugin {
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
 		( new CartExtension( $operations, $groups ) )->register();
+
+		$snapshots = new SnapshotRepository();
+
+		( new Recorder( $groups, $snapshots ) )->register();
+		( new OrderView( $snapshots ) )->register();
+		( new StaffView( $snapshots ) )->register();
+	}
+
+	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */
+	public static function declare_compatibility(): void {
+		FeaturesUtil::declare_compatibility( 'custom_order_tables', CWCHOICE_FILE );
+		FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', CWCHOICE_FILE );
 	}
 
 	public static function activate(): void {
