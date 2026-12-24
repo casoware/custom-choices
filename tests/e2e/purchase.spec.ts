@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { fillCheckoutBlock, fillClassicCheckout } from './shopper';
 import { expect, test, type Store } from './store';
 
 // A product without any configuration sells as before: 2 adapters at 18.00, 12.00 shipping, 10 percent tax.
@@ -13,24 +14,6 @@ async function addTwoAdapters( page: Page ): Promise< void > {
 	await expect(
 		page.getByText( /added to (your )?cart/i ).first()
 	).toBeVisible();
-}
-
-async function fillCheckoutBlock( page: Page ): Promise< void > {
-	const field = ( name: string ) => page.getByLabel( name ).first();
-	await field( 'Email address' ).fill( 'alex@shop.test' );
-	await field( 'First name' ).fill( 'Alex' );
-	await field( 'Last name' ).fill( 'Example' );
-	await page
-		.getByLabel( 'Address', { exact: true } )
-		.fill( '100 Example Street' );
-	await field( 'City' ).fill( 'Springfield' );
-
-	// The block sends the address a moment after the last key, and ignores a click on its button that comes first.
-	const sent = page.waitForResponse( ( response ) =>
-		( response.request().postData() ?? '' ).includes( '"62701"' )
-	);
-	await field( 'ZIP Code' ).fill( '62701' );
-	await sent;
 }
 
 async function expectOneOrder( page: Page, store: Store ): Promise< void > {
@@ -54,13 +37,7 @@ test(
 		await addTwoAdapters( page );
 		await page.goto( '/classic-checkout/' );
 
-		await page.locator( '#billing_first_name' ).fill( 'Alex' );
-		await page.locator( '#billing_last_name' ).fill( 'Example' );
-		await page.locator( '#billing_address_1' ).fill( '100 Example Street' );
-		await page.locator( '#billing_city' ).fill( 'Springfield' );
-		await page.locator( '#billing_postcode' ).fill( '62701' );
-		await page.locator( '#billing_phone' ).fill( '2175550100' );
-		await page.locator( '#billing_email' ).fill( 'alex@shop.test' );
+		await fillClassicCheckout( page );
 		await expect( page.locator( '.order-total' ) ).toContainText( '51.60' );
 		await page.locator( '#place_order' ).click();
 

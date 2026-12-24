@@ -1,13 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test, type Store } from './store';
-
-/** The two add forms of WooCommerce. The block needs a block theme. */
-const FORMS =
-	process.env.CWCHOICE_THEME === 'block'
-		? ( [ 'classic', 'block' ] as const )
-		: ( [ 'classic' ] as const );
-
-type FormKind = ( typeof FORMS )[ number ];
+import { button, chooseCable, chooseFinish, FORMS, openCable } from './shopper';
+import { expect, test } from './store';
 
 interface Group {
 	id: string;
@@ -19,48 +12,6 @@ interface Group {
 const total = ( page: Page ) => page.locator( '[data-cwchoice-total]' );
 const errors = ( page: Page ) =>
 	page.locator( '[data-cwchoice-messages] .cwchoice-errors' );
-const button = ( page: Page ) =>
-	page
-		.locator(
-			'form.cart button[type="submit"], form button.wp-block-button__link'
-		)
-		.first();
-
-async function openCable( page: Page, store: Store, form: FormKind ) {
-	await store.useProductPage( form );
-	await store.publish( 'cable@7' );
-	await page.goto( '/product/cab/' );
-}
-
-async function chooseFinish( page: Page, form: FormKind, finish: string ) {
-	if ( form === 'classic' ) {
-		await page.locator( '#pa_finish' ).selectOption( finish );
-		// The script of WooCommerce answers a moment later.
-		await expect( button( page ) ).not.toHaveClass( /disabled/ );
-	} else {
-		await page
-			.getByText( new RegExp( `^${ finish }$`, 'i' ) )
-			.first()
-			.click();
-	}
-}
-
-/**
- * The cable of C01: 121.20 with the adapter, 109.00 without it.
- *
- * @param page
- */
-async function chooseCable( page: Page ) {
-	await page.getByLabel( /length/i ).selectOption( 'long' );
-	await page.locator( '#cwchoice-100-sleeve' ).check();
-	await page.locator( '#cwchoice-100-label' ).fill( 'BENCH' );
-	await page
-		.locator( '[data-cwchoice-control="offer"] input[type="checkbox"]' )
-		.first()
-		.check();
-	await page.getByRole( 'spinbutton' ).last().fill( '2' );
-}
-
 async function groups( page: Page ): Promise< Group[] > {
 	const cart = await page.request.get( '/wp-json/wc/store/v1/cart' );
 	return ( await cart.json() ).extensions[ 'casoware-custom-choices' ].groups;
