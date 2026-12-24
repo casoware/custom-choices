@@ -188,7 +188,9 @@ final class PreviewTest extends StoreTestCase {
 		$this->assertSame( 0, $logins );
 
 		// A product object that the page had loaded before remembers them until the request ends, under a key that nobody asks for.
-		$cache = array_diff_key( $GLOBALS['wp_object_cache']->cache, array( 'product_objects' => true ) );
+		// The name of their group is the key of WordPress' own cache, and a part of the key of a persistent one.
+		$cache = array_filter( $GLOBALS['wp_object_cache']->cache, static fn( string $key ): bool => ! str_contains( $key, 'product_objects' ), ARRAY_FILTER_USE_KEY );
+		$this->assertNotSame( array(), $cache );
 		$this->assertStringNotContainsString( '3.33', print_r( $cache, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- Looks into the cached objects as well.
 		$this->assertSame( array(), $GLOBALS['wpdb']->get_col( "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_value LIKE '%3.33%'" ) );
 
