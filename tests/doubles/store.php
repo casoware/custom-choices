@@ -16,9 +16,14 @@
  * | consumer     | 1                                      | Recorded-group consumer that deduplicates (recorded-group.php) |
  * | fail_add     | product or variation ID                | Adding that product to a cart fails (interruption.php)    |
  * | kill_on      | hook name                              | The web process dies when the hook runs (interruption.php) |
+ * | kill_before  | text of a statement                    | The web process dies before it is sent (interruption.php) |
+ * | drop_before  | text of a statement                    | The database connection ends before it is sent (interruption.php) |
+ * | pause_on     | hook name                              | The first web request waits there (interruption.php)      |
+ * | pause_before | text of a statement                    | The first web request waits before it (interruption.php)  |
  * | clock        | Unix time                              | Holds the clock of the plugin                             |
  * | meet         | number of checkouts                    | They wait for each other before holding stock (checkout.php) |
  * | no_hold      | 1                                      | No checkout holds stock (checkout.php)                    |
+ * | statements   | 1                                      | Log channel "statements": one entry per web request with the number of its database statements and those on the tables of the plugin |
  */
 
 declare( strict_types=1 );
@@ -127,6 +132,33 @@ add_filter(
 
 // WooCommerce celebrates the first paid order with a dialog over its screen.
 add_filter( 'wc_order_milestone_egg_enabled', '__return_false' );
+
+if ( 'cli' !== PHP_SAPI && '' !== option( 'statements' ) ) {
+	$statements = array(
+		'all' => 0,
+		'own' => array(),
+	);
+
+	add_filter(
+		'query',
+		static function ( string $query ) use ( &$statements ): string {
+			++$statements['all'];
+
+			if ( str_contains( $query, 'cwchoice_' ) && ! str_contains( $query, 'cwchoice_test' ) ) {
+				$statements['own'][] = $query;
+			}
+
+			return $query;
+		}
+	);
+	add_action(
+		'shutdown',
+		static function () use ( &$statements ): void {
+			Log::add( 'statements', array( 'page' => sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ) ) + $statements );
+		},
+		PHP_INT_MAX
+	);
+}
 
 // Queued actions run when a test asks for it, never in the background of a page.
 add_filter( 'action_scheduler_allow_async_request_runner', '__return_false' );
@@ -249,6 +281,21 @@ function use_product_page( string $kind ): void {
 	}
 }
 
+/** Take a product or variation out of every stored cart, as other code or a damaged session does. */
+function lose_rows( int $product ): void {
+	global $wpdb;
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Behind the back of WooCommerce is the point.
+	foreach ( $wpdb->get_results( "SELECT session_id, session_value FROM {$wpdb->prefix}woocommerce_sessions" ) as $row ) {
+		$session         = maybe_unserialize( $row->session_value );
+		$session['cart'] = maybe_serialize( array_filter( (array) maybe_unserialize( $session['cart'] ?? '' ), static fn( mixed $line ): bool => is_array( $line ) && ! in_array( $product, array( $line['product_id'], $line['variation_id'] ), true ) ) );
+		$wpdb->update( "{$wpdb->prefix}woocommerce_sessions", array( 'session_value' => maybe_serialize( $session ) ), array( 'session_id' => $row->session_id ) );
+	}
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery
+
+	wp_cache_flush();
+}
+
 /**
  * The control route. It has no permission check, because this folder only exists in test stores.
  */
@@ -311,6 +358,10 @@ add_action(
 				} else {
 					DefinitionStore::publish( (string) $request['key'], null === $request['placement'] ? array() : array( 'placement' => (string) $request['placement'] ) );
 				}
+				return array();
+			},
+			'lost-row'     => static function ( WP_REST_Request $request ): array {
+				lose_rows( (int) $request['product'] );
 				return array();
 			},
 			'actions'      => static fn(): array => array( 'ran' => run_actions() ),

@@ -9,7 +9,6 @@ use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use Casoware\CustomChoices\Tests\Support\Vectors;
-use CurlHandle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use WC_Order;
@@ -33,16 +32,6 @@ final class AvailabilityTest extends HttpTestCase {
 		601 => 5,
 		850 => 5,
 		810 => 3,
-	);
-
-	private const ADDRESS = array(
-		'first_name' => 'Alex',
-		'last_name'  => 'Example',
-		'address_1'  => '100 Example Street',
-		'city'       => 'Springfield',
-		'state'      => 'IL',
-		'postcode'   => '62701',
-		'country'    => 'US',
 	);
 
 	public static function setUpBeforeClass(): void {
@@ -194,7 +183,7 @@ final class AvailabilityTest extends HttpTestCase {
 	 */
 	private function check_out_together( array $channels, array $selections ): array {
 		$shoppers = array_map( $this->shopper_with( ... ), $selections );
-		$requests = array_map( $this->checkout_request( ... ), $shoppers, $channels );
+		$requests = array_map( static fn( Shopper $shopper, string $channel ): array => $shopper->checkout_request( $channel ), $shoppers, $channels );
 		Log::clear();
 
 		return array_map(
@@ -214,53 +203,15 @@ final class AvailabilityTest extends HttpTestCase {
 
 	private function shopper_with( string $selection ): Shopper {
 		$shopper = $this->shopper();
-		$quote   = Shopper::parallel( array( $shopper->request( 'POST', '/wp-json/casoware-custom-choices/v1/quote', '{"sequence":1,"selection":' . $selection . '}', array( 'Content-Type' => 'application/json' ) ) ) )[0];
-		$added   = $shopper->store(
-			'POST',
-			'cart/extensions',
+		$added   = $shopper->operate(
 			array(
-				'namespace' => 'casoware-custom-choices',
-				'data'      => array(
-					'op'               => 'add',
-					'requestId'        => wp_generate_uuid4(),
-					'selection'        => $selection,
-					'quoteFingerprint' => $quote->json()['quoteFingerprint'] ?? '',
-				),
-			)
+				'op'        => 'add',
+				'requestId' => wp_generate_uuid4(),
+			) + $shopper->offer( $selection )
 		);
 		$this->assertSame( 200, $added->status, $added->body );
 
 		return $shopper;
-	}
-
-	/**
-	 * @return array{Shopper, CurlHandle} Not sent yet.
-	 */
-	private function checkout_request( Shopper $shopper, string $channel ): array {
-		if ( 'classic' !== $channel ) {
-			return $shopper->store_request(
-				'POST',
-				'checkout',
-				array(
-					'billing_address'  => self::ADDRESS + array( 'email' => 'alex@shop.test' ),
-					'shipping_address' => self::ADDRESS,
-					'payment_method'   => 'cod',
-				)
-			);
-		}
-
-		$fields = array(
-			'billing_phone'                      => '2175550100',
-			'billing_email'                      => 'alex@shop.test',
-			'payment_method'                     => 'cod',
-			'woocommerce-process-checkout-nonce' => $shopper->get( '/classic-checkout/' )->field( 'woocommerce-process-checkout-nonce' ),
-		);
-
-		foreach ( self::ADDRESS as $name => $value ) {
-			$fields[ "billing_$name" ] = $value;
-		}
-
-		return $shopper->request( 'POST', '/?wc-ajax=checkout', http_build_query( $fields ) );
 	}
 
 	/** Both were at the point before the hold at the same time: each arrived before either left. */

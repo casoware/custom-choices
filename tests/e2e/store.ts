@@ -187,6 +187,14 @@ export class Store {
 		await this.call( 'POST', 'definition', { key, nodes, rules } );
 	}
 
+	/**
+	 * Take a product or variation out of every cart, as other code or a damaged session does.
+	 * @param product
+	 */
+	async loseRow( product: number ): Promise< void > {
+		await this.call( 'POST', 'lost-row', { product } );
+	}
+
 	/** Run the actions that are due in Action Scheduler. */
 	async runActions(): Promise< void > {
 		await this.call( 'POST', 'actions' );

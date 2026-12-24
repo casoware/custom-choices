@@ -23,11 +23,11 @@ final class CartVectorsTest extends HttpTestCase {
 		$add     = array(
 			'op'        => 'add',
 			'requestId' => 'request-twice',
-		) + $this->offer( $shopper, (string) wp_json_encode( $vector->input ) );
+		) + $shopper->offer( (string) wp_json_encode( $vector->input ) );
 
-		$first   = $this->operate( $shopper, $add );
-		$second  = $this->operate( $shopper, $add );
-		$at_once = Shopper::parallel( array( $this->operation( $shopper, $add ), $this->operation( $shopper, $add ) ) );
+		$first   = $shopper->operate( $add );
+		$second  = $shopper->operate( $add );
+		$at_once = Shopper::parallel( array( $shopper->operation( $add ), $shopper->operation( $add ) ) );
 		$this->assertSame( array( 200, 200, 200, 200 ), array_map( static fn( Response $answer ): int => $answer->status, array( $first, $second, ...$at_once ) ) );
 
 		$cart = $shopper->store( 'GET', 'cart' )->json();
@@ -50,8 +50,7 @@ final class CartVectorsTest extends HttpTestCase {
 			'groupVersion' => $group['version'],
 		);
 		// One more than there are is refused, so the seven do count.
-		$refused = $this->operate(
-			$shopper,
+		$refused = $shopper->operate(
 			$change + array(
 				'requestId' => 'request-four',
 				'quantity'  => 4,
@@ -59,8 +58,7 @@ final class CartVectorsTest extends HttpTestCase {
 		);
 		$this->assertSame( array( 409, 'cwchoice_insufficient_stock' ), array( $refused->status, $refused->json()['code'] ), $refused->body );
 
-		$done = $this->operate(
-			$shopper,
+		$done = $shopper->operate(
 			$change + array(
 				'requestId' => 'request-three',
 				'quantity'  => $vector->actions[1]->editQuantity,
@@ -93,47 +91,12 @@ final class CartVectorsTest extends HttpTestCase {
 	}
 
 	private function add( Shopper $shopper, string $request_id, string $selection ): void {
-		$added = $this->operate(
-			$shopper,
+		$added = $shopper->operate(
 			array(
 				'op'        => 'add',
 				'requestId' => $request_id,
-			) + $this->offer( $shopper, $selection )
+			) + $shopper->offer( $selection )
 		);
 		$this->assertSame( 200, $added->status, $added->body );
-	}
-
-	/**
-	 * @return array{selection: string, quoteFingerprint: string}
-	 */
-	private function offer( Shopper $shopper, string $selection ): array {
-		$quote = Shopper::parallel( array( $shopper->request( 'POST', '/wp-json/casoware-custom-choices/v1/quote', '{"sequence":1,"selection":' . $selection . '}', array( 'Content-Type' => 'application/json' ) ) ) )[0];
-
-		return array(
-			'selection'        => $selection,
-			'quoteFingerprint' => $quote->json()['quoteFingerprint'],
-		);
-	}
-
-	/**
-	 * @param array<string, mixed> $data
-	 */
-	private function operate( Shopper $shopper, array $data ): Response {
-		return Shopper::parallel( array( $this->operation( $shopper, $data ) ) )[0];
-	}
-
-	/**
-	 * @param array<string, mixed> $data
-	 * @return array{Shopper, \CurlHandle}
-	 */
-	private function operation( Shopper $shopper, array $data ): array {
-		return $shopper->store_request(
-			'POST',
-			'cart/extensions',
-			array(
-				'namespace' => 'casoware-custom-choices',
-				'data'      => $data,
-			)
-		);
 	}
 }

@@ -9,6 +9,16 @@ use CurlHandle;
 
 /** One browser: it keeps its cookies and does not follow redirects. */
 final class Shopper {
+	private const ADDRESS = array(
+		'first_name' => 'Alex',
+		'last_name'  => 'Example',
+		'address_1'  => '100 Example Street',
+		'city'       => 'Springfield',
+		'state'      => 'IL',
+		'postcode'   => '62701',
+		'country'    => 'US',
+	);
+
 	/** @var array<string, string> */
 	private array $cookies = array();
 
@@ -64,6 +74,78 @@ final class Shopper {
 		}
 
 		return $this->request( $method, "/wp-json/wc/store/v1/$route", null === $body ? null : (string) wp_json_encode( $body ), $headers );
+	}
+
+	/**
+	 * What the shop asks for a selection, as an `add` or a `replace` has to repeat it.
+	 *
+	 * @param string $group_id Of the group that is edited.
+	 * @return array{selection: string, quoteFingerprint: string}
+	 */
+	public function offer( string $selection, string $group_id = '' ): array {
+		$quote = self::parallel( array( $this->request( 'POST', '/wp-json/casoware-custom-choices/v1/quote', '{"sequence":1,"selection":' . $selection . ( '' === $group_id ? '' : ',"groupId":"' . $group_id . '"' ) . '}', array( 'Content-Type' => 'application/json' ) ) ) )[0];
+
+		return array(
+			'selection'        => $selection,
+			'quoteFingerprint' => $quote->json()['quoteFingerprint'],
+		);
+	}
+
+	/**
+	 * An operation on the groups of the cart that is not sent yet.
+	 *
+	 * @param array<string, mixed> $data `op` and its fields.
+	 * @return array{Shopper, CurlHandle}
+	 */
+	public function operation( array $data ): array {
+		return $this->store_request(
+			'POST',
+			'cart/extensions',
+			array(
+				'namespace' => 'casoware-custom-choices',
+				'data'      => $data,
+			)
+		);
+	}
+
+	/**
+	 * @param array<string, mixed> $data See operation().
+	 */
+	public function operate( array $data ): Response {
+		return self::parallel( array( $this->operation( $data ) ) )[0];
+	}
+
+	/**
+	 * A checkout that is not sent yet.
+	 *
+	 * @param string $channel `classic` for the form of the shortcode page, anything else for the Store API.
+	 * @return array{Shopper, CurlHandle}
+	 */
+	public function checkout_request( string $channel, string $payment = 'cod' ): array {
+		if ( 'classic' !== $channel ) {
+			return $this->store_request(
+				'POST',
+				'checkout',
+				array(
+					'billing_address'  => self::ADDRESS + array( 'email' => 'alex@shop.test' ),
+					'shipping_address' => self::ADDRESS,
+					'payment_method'   => $payment,
+				)
+			);
+		}
+
+		$fields = array(
+			'billing_phone'                      => '2175550100',
+			'billing_email'                      => 'alex@shop.test',
+			'payment_method'                     => $payment,
+			'woocommerce-process-checkout-nonce' => $this->get( '/classic-checkout/' )->field( 'woocommerce-process-checkout-nonce' ),
+		);
+
+		foreach ( self::ADDRESS as $name => $value ) {
+			$fields[ "billing_$name" ] = $value;
+		}
+
+		return $this->request( 'POST', '/?wc-ajax=checkout', http_build_query( $fields ) );
 	}
 
 	/** Log in with a user whose password is the name: customer, manager or admin. */
@@ -142,13 +224,19 @@ final class Shopper {
 		$responses = array();
 
 		foreach ( $requests as list( $shopper, $handle ) ) {
-			$size        = (int) curl_getinfo( $handle, CURLINFO_HEADER_SIZE );
-			$raw         = (string) curl_multi_getcontent( $handle );
-			$responses[] = new Response( (int) curl_getinfo( $handle, CURLINFO_RESPONSE_CODE ), $shopper->read_headers( substr( $raw, 0, $size ) ), substr( $raw, $size ) );
+			$responses[] = $shopper->read( $handle );
 			curl_multi_remove_handle( $multi, $handle );
 		}
 
 		return $responses;
+	}
+
+	/** The answer of a request that has ended. */
+	public function read( CurlHandle $handle ): Response {
+		$size = (int) curl_getinfo( $handle, CURLINFO_HEADER_SIZE );
+		$raw  = (string) curl_multi_getcontent( $handle );
+
+		return new Response( (int) curl_getinfo( $handle, CURLINFO_RESPONSE_CODE ), $this->read_headers( substr( $raw, 0, $size ) ), substr( $raw, $size ) );
 	}
 
 	/**
