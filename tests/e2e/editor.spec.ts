@@ -73,10 +73,7 @@ for ( const way of [ 'the mouse', 'the keyboard alone' ] ) {
 			'BENCH'
 		);
 		await hands.press( form.getByRole( 'checkbox', { name: /^Adapter/ } ) );
-		await hands.type(
-			form.getByRole( 'spinbutton', { name: 'Cab quantity' } ),
-			'2'
-		);
+		await hands.type( form.locator( 'input[name="quantity"]' ), '2' );
 		await expect( form.locator( '[data-cwchoice-total]' ) ).toHaveText(
 			'$121.20'
 		);
