@@ -50,7 +50,7 @@
     "S10": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
     "S11": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"]},
     "S12": {"milestone": "M2", "tests": []},
-    "S13": {"milestone": "M2", "tests": []},
+    "S13": {"milestone": "M2", "tests": ["tests/integration/PublicationCheckTest.php::test_a_vector_is_checked_before_publication"]},
     "S14": {"milestone": "M3", "tests": []},
     "S15": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_removed_group_comes_back_complete", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "S16": {"milestone": "M3", "tests": []},
