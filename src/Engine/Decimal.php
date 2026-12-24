@@ -28,6 +28,19 @@ final class Decimal {
 	}
 
 	/**
+	 * The one canonical text of a number, null when it is not a decimal.
+	 */
+	public static function canonical( string $text ): ?string {
+		if ( ! self::is_valid( $text ) ) {
+			return null;
+		}
+
+		$text = str_contains( $text, '.' ) ? rtrim( rtrim( $text, '0' ), '.' ) : $text;
+
+		return '-0' === $text ? '0' : $text;
+	}
+
+	/**
 	 * The number times 10 to the power of the scale. Null when it is not a decimal, has more decimal places
 	 * than the scale, or is too large.
 	 */

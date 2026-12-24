@@ -48,6 +48,47 @@ final readonly class Selection {
 	}
 
 	/**
+	 * A selection from parts that have been checked. Its JSON is one that from_json() reads.
+	 *
+	 * @param array<string, string>                   $attributes
+	 * @param array<string, string|bool|list<string>> $answers
+	 * @param array<string, array<string, string>>    $binding_attributes
+	 * @param list<Choice>                            $choices
+	 */
+	public static function of( int $host_id, ?int $variation_id, array $attributes, int $quantity, string $revisions, array $answers, array $binding_attributes, array $choices ): self {
+		$data = array(
+			'hostId'             => $host_id,
+			'quantity'           => $quantity,
+			'definitionRevision' => $revisions,
+			'answers'            => (object) $answers,
+			'choices'            => array_map( static fn( Choice $choice ): object => $choice->to_data(), $choices ),
+		) + array_filter(
+			array(
+				'variationId'       => $variation_id,
+				'attributes'        => array() === $attributes ? null : (object) $attributes,
+				'bindingAttributes' => array() === $binding_attributes ? null : (object) array_map( static fn( array $values ): object => (object) $values, $binding_attributes ),
+			),
+			static fn( mixed $value ): bool => null !== $value
+		);
+
+		return new self( $host_id, $variation_id, $attributes, $quantity, $revisions, $answers, $binding_attributes, $choices, Json::canonical( $data ) );
+	}
+
+	/**
+	 * The same build in another number, for a quantity change in the cart.
+	 */
+	public function with_quantity( int $quantity ): self {
+		return self::of( $this->host_id, $this->variation_id, $this->attributes, $quantity, $this->revisions, $this->answers, $this->binding_attributes, $this->choices );
+	}
+
+	/**
+	 * The same answers under other revisions, to evaluate a stored selection after something was published.
+	 */
+	public function with_revisions( string $revisions ): self {
+		return self::of( $this->host_id, $this->variation_id, $this->attributes, $this->quantity, $revisions, $this->answers, $this->binding_attributes, $this->choices );
+	}
+
+	/**
 	 * @return list<string> `id@revision` in the resolved order.
 	 */
 	public function revision_keys(): array {

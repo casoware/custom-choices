@@ -11,7 +11,7 @@ use stdClass;
  * How nodes of one kind, or of some types of a kind, are written in a definition.
  *
  * A new kind or field type implements this and is added with NodeKinds::with(); nothing else in the reader,
- * the validator or the publication checks knows the kinds.
+ * the validator or the publication checks knows the kinds. Node\NodeType adds how they are evaluated.
  */
 interface NodeKind {
 	/**

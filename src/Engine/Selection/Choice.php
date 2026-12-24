@@ -30,4 +30,22 @@ final readonly class Choice {
 	public function concrete_id(): int {
 		return $this->variation_id ?? $this->product_id;
 	}
+
+	/**
+	 * As it is written in a selection.
+	 */
+	public function to_data(): object {
+		return (object) array_filter(
+			array(
+				'path'        => $this->path,
+				'productId'   => $this->product_id,
+				'variationId' => $this->variation_id,
+				'attributes'  => array() === $this->attributes ? null : (object) $this->attributes,
+				'units'       => $this->units,
+				'independent' => $this->independent,
+				'answers'     => array() === $this->answers ? null : (object) $this->answers,
+			),
+			static fn( mixed $value ): bool => null !== $value
+		);
+	}
 }

@@ -2,12 +2,15 @@
 
 declare( strict_types=1 );
 
-namespace Casoware\CustomChoices\Engine\Validation;
+namespace Casoware\CustomChoices\Engine\Node;
+
+use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
+use Casoware\CustomChoices\Engine\Validation\Shape;
 
 /**
  * A field whose bindings apply when it has an answer.
  */
-abstract class BoundFieldKind extends FieldKind {
+abstract class BoundFieldType extends FieldType {
 	public function properties( DefinitionShapes $shapes ): array {
 		return parent::properties( $shapes ) + array( 'bindings' => Shape::list_of( $shapes->binding() ) );
 	}

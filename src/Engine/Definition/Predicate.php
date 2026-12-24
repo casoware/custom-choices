@@ -101,16 +101,16 @@ final readonly class Predicate {
 			return null;
 		}
 
-		if ( Operator::Contains === $this->operator ) {
-			return self::is_in( $this->literal, (array) $value );
-		}
-
-		if ( Operator::In === $this->operator ) {
-			return self::is_in( $value, (array) $this->literal );
-		}
-
 		if ( ! in_array( $this->operator, Operator::ORDERING, true ) ) {
-			return self::is_in( $value, array( $this->literal ) ) === ( Operator::Eq === $this->operator );
+			// A customer with several roles has each of them.
+			$literals = Operator::In === $this->operator ? (array) $this->literal : array( $this->literal );
+			$is_equal = false;
+
+			foreach ( (array) $value as $one ) {
+				$is_equal = $is_equal || self::is_in( $one, $literals );
+			}
+
+			return Operator::Ne === $this->operator ? ! $is_equal : $is_equal;
 		}
 
 		$order = is_bool( $value ) || is_array( $value ) || is_bool( $this->literal ) || is_array( $this->literal ) || null === $this->literal

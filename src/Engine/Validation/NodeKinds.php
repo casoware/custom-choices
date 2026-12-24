@@ -5,6 +5,14 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Engine\Validation;
 
 use Casoware\CustomChoices\Engine\Definition\Node;
+use Casoware\CustomChoices\Engine\Node\BoxType;
+use Casoware\CustomChoices\Engine\Node\ChoiceFieldType;
+use Casoware\CustomChoices\Engine\Node\DisplayType;
+use Casoware\CustomChoices\Engine\Node\NodeType;
+use Casoware\CustomChoices\Engine\Node\NumberFieldType;
+use Casoware\CustomChoices\Engine\Node\SlotType;
+use Casoware\CustomChoices\Engine\Node\TextFieldType;
+use Casoware\CustomChoices\Engine\Node\ToggleFieldType;
 use LogicException;
 
 /**
@@ -36,7 +44,7 @@ final readonly class NodeKinds {
 	}
 
 	public static function built_in(): self {
-		return new self( array( new TextFieldKind(), new NumberFieldKind(), new ToggleFieldKind(), new ChoiceFieldKind(), new SlotKind(), new BoxKind(), new DisplayKind() ) );
+		return new self( array( new TextFieldType(), new NumberFieldType(), new ToggleFieldType(), new ChoiceFieldType(), new SlotType(), new BoxType(), new DisplayType() ) );
 	}
 
 	public function with( NodeKind ...$kinds ): self {
@@ -49,6 +57,15 @@ final readonly class NodeKinds {
 
 	public function of( Node $node ): NodeKind {
 		return $this->find( $node->kind, $node->type ) ?? throw new LogicException( 'The node kind is not registered.' );
+	}
+
+	/**
+	 * How the node behaves in an evaluation.
+	 */
+	public function type_of( Node $node ): NodeType {
+		$kind = $this->of( $node );
+
+		return $kind instanceof NodeType ? $kind : throw new LogicException( 'The node kind can be read but not evaluated.' );
 	}
 
 	/**
