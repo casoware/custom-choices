@@ -15,6 +15,9 @@ use WP_REST_Response;
 
 /** `POST definitions/{key}/preview`: a draft as a shopper would meet it, and how its result came about. */
 final class PreviewTest extends StoreTestCase {
+	/** Long enough to turn up nowhere by chance, such as in the names of locks and in times. */
+	private const ROLE_PRICE = '48213.57';
+
 	private const CABLE = array(
 		'hostId'      => 100,
 		'variationId' => 101,
@@ -141,7 +144,7 @@ final class PreviewTest extends StoreTestCase {
 		DefinitionStore::open()->publish( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version, null );
 		update_option( 'woocommerce_feature_product_instance_caching_enabled', $is_shared ? 'yes' : 'no' );
 		$has_role = static fn(): bool => in_array( 'customer', wp_get_current_user()->roles, true );
-		$price    = static fn( mixed $price ): mixed => $has_role() ? '3.33' : $price;
+		$price    = static fn( mixed $price ): mixed => $has_role() ? self::ROLE_PRICE : $price;
 
 		foreach ( array( 'woocommerce_product_variation_get_price', 'woocommerce_variation_prices_price' ) as $hook ) {
 			add_filter( $hook, $price );
@@ -182,8 +185,8 @@ final class PreviewTest extends StoreTestCase {
 		remove_filter( 'woocommerce_is_purchasable', $ask );
 
 		$this->assertNotSame( array(), $seen );
-		$this->assertSame( array_fill( 0, count( $seen ), array( '3.33', '3.33', '3.33', '3.33', '3.33' ) ), $seen );
-		$this->assertSame( array( 'catalog', 666 ), array( $preview['staff']['prices'][0]['steps'][0]['step'], $preview['staff']['prices'][0]['steps'][0]['amount'] ) );
+		$this->assertSame( array_fill( 0, count( $seen ), array_fill( 0, 5, self::ROLE_PRICE ) ), $seen );
+		$this->assertSame( array( 'catalog', 2 * 4821357 ), array( $preview['staff']['prices'][0]['steps'][0]['step'], $preview['staff']['prices'][0]['steps'][0]['amount'] ) );
 		$this->assertSame( $subject, array( WC()->cart, WC()->customer, WC()->session, $GLOBALS['current_user'] ) );
 		$this->assertSame( 0, $logins );
 
@@ -191,8 +194,8 @@ final class PreviewTest extends StoreTestCase {
 		// The name of their group is the key of WordPress' own cache, and a part of the key of a persistent one.
 		$cache = array_filter( $GLOBALS['wp_object_cache']->cache, static fn( string $key ): bool => ! str_contains( $key, 'product_objects' ), ARRAY_FILTER_USE_KEY );
 		$this->assertNotSame( array(), $cache );
-		$this->assertStringNotContainsString( '3.33', print_r( $cache, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- Looks into the cached objects as well.
-		$this->assertSame( array(), $GLOBALS['wpdb']->get_col( "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_value LIKE '%3.33%'" ) );
+		$this->assertStringNotContainsString( self::ROLE_PRICE, print_r( $cache, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- Looks into the cached objects as well.
+		$this->assertSame( array(), $GLOBALS['wpdb']->get_col( $GLOBALS['wpdb']->prepare( "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_value LIKE %s", '%' . self::ROLE_PRICE . '%' ) ) );
 
 		// The author in the same request, then a guest in the same and both in a new one.
 		$this->assertSame( array( '40.00', '45.00', '40.00', '45.00' ), array( ...self::range( $held ), ...self::range( wc_get_product( 100 ) ) ) );
