@@ -55,6 +55,36 @@ final readonly class Group {
 		return $this->assessment->state ?? ( $this->is_complete() ? GroupState::Ok : GroupState::Blocked );
 	}
 
+	/**
+	 * What a row is in the build: `host`, the role of a bound product, or the ID of the slot that it was chosen in.
+	 */
+	public function role( string $path ): string {
+		$scope = '';
+
+		foreach ( $this->paths as $other ) {
+			if ( str_starts_with( $path, "$other/" ) && strlen( $other ) >= strlen( $scope ) ) {
+				$scope = "$other/";
+			}
+		}
+
+		return (string) strtok( substr( $path, strlen( $scope ) ), '/' );
+	}
+
+	/**
+	 * What the shopper can do with the group now, as named by Operations.
+	 *
+	 * @return list<string>
+	 */
+	public function operations(): array {
+		return match ( true ) {
+			null === $this->host_key                  => array( 'remove' ),
+			GroupState::Changed === $this->state()    => array( 'replace', 'remove', 'accept' ),
+			// Another quantity can help when the stock is short.
+			$this->is_complete()                      => array( 'replace', 'quantity', 'remove' ),
+			default                                   => array( 'replace', 'remove' ),
+		};
+	}
+
 	public function with( Assessment $assessment ): self {
 		return new self( ...array( 'assessment' => $assessment ) + get_object_vars( $this ) );
 	}

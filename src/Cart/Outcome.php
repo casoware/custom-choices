@@ -21,6 +21,14 @@ final readonly class Outcome {
 		public bool $is_replay = false,
 	) {}
 
+	/**
+	 * @param string $code Of an issue, such as `malformed_input`.
+	 * @param string $path What of the input has it.
+	 */
+	public static function refused( string $code, string $path = '' ): self {
+		return new self( null, Rejection::because( $code, $path ) );
+	}
+
 	/** @phpstan-assert-if-false !null $this->rejection */
 	public function is_done(): bool {
 		return null === $this->rejection;

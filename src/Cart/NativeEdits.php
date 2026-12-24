@@ -134,12 +134,10 @@ final class NativeEdits {
 	 * @throws Denial In the Store API.
 	 */
 	private function refuse( WC_Cart $cart, Rejection $reason ): void {
-		$message = implode( ' ', $reason->messages() );
-
 		if ( 'store-api' === $cart->cart_context ) {
-			throw Denial::because( $reason->code(), $message, $reason->http_status(), $reason->details() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+			throw $reason->denial();
 		}
 
-		wc_add_notice( esc_html( $message ), 'error' );
+		wc_add_notice( esc_html( implode( ' ', $reason->messages() ) ), 'error' );
 	}
 }
