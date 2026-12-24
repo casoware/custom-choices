@@ -8,6 +8,8 @@
  * | Option       | Values                                 | Effect                                                    |
  * |--------------|----------------------------------------|-----------------------------------------------------------|
  * | gateway      | paid, declined_once, lost_response     | Payment method "cwchoice_test" (gateway.php)              |
+ * | refund       | declined, unsupported                  | That payment method does not return money (gateway.php)   |
+ * | refund_race  | 1                                      | A refund waits for a second one (refund.php)              |
  * | carrier      | 1                                      | Shipping method that quotes by weight and value (carrier.php) |
  * | price_owner  | 1                                      | Charges the options in "_product_addons" (price-owner.php) |
  * | listener     | throws                                 | Recorded-group listener that fails (recorded-group.php)   |
@@ -122,6 +124,9 @@ add_filter(
 	10,
 	3
 );
+
+// WooCommerce celebrates the first paid order with a dialog over its screen.
+add_filter( 'wc_order_milestone_egg_enabled', '__return_false' );
 
 // Queued actions run when a test asks for it, never in the background of a page.
 add_filter( 'action_scheduler_allow_async_request_runner', '__return_false' );

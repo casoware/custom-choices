@@ -12,6 +12,7 @@ module.exports = {
 		'block/index': './assets/src/block/index.ts',
 		'product-panel': './assets/src/product-panel/index.ts',
 		import: './assets/src/import/index.ts',
+		refund: './assets/src/refund/index.ts',
 	},
 	output: {
 		...defaultConfig.output,

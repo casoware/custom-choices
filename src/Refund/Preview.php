@@ -1,0 +1,52 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Refund;
+
+use Casoware\CustomChoices\Engine\Json;
+use WC_Order;
+
+/** One refund before anything is done. */
+final readonly class Preview {
+	/** What the preview was made from, and its result. A confirmation has to name it. */
+	public string $version;
+
+	/**
+	 * @param array<string, Share> $shares  By path, in the order of the lines.
+	 * @param array<string, int>   $stocked Units that go back into stock, by path.
+	 */
+	public function __construct(
+		WC_Order $order,
+		public Account $account,
+		public Schedule $schedule,
+		public Balance $rest,
+		public Choice $choice,
+		public array $shares,
+		public array $stocked,
+	) {
+		$texts = static fn( array $by_path ): object => (object) array_map( static fn( Share $share ): array => $share->to_array(), $by_path );
+
+		$this->version = hash(
+			'sha256',
+			Json::canonical(
+				array(
+					'order'   => $order->get_id(),
+					'refunds' => array_map( static fn( object $refund ): int => $refund->get_id(), Accounts::refunds( $order ) ),
+					'limit'   => $account->limit,
+					'group'   => $account->group,
+					'items'   => (object) array_map( static fn( object $item ): int => $item->get_id(), $account->items ),
+					'way'     => $choice->way->value,
+					'given'   => $texts( $shares ),
+					'rest'    => $texts( $rest->left ),
+					'stocked' => (object) $stocked,
+				)
+			)
+		);
+	}
+
+	/** Minor units, with tax. */
+	public function gross(): int {
+		return Balance::sum( $this->shares );
+	}
+}

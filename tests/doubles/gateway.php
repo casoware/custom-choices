@@ -4,6 +4,7 @@
  *
  * "paid" charges every order. "declined_once" refuses the first attempt of each order. "lost_response"
  * charges the first attempt, but the store gets a timeout instead of the answer; a retry finds the charge.
+ * A refund is accepted, unless the option "refund" says "declined"; with "unsupported" the method offers none.
  */
 
 declare( strict_types=1 );

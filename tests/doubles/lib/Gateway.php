@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Doubles;
 use Exception;
 use WC_Order;
 use WC_Payment_Gateway;
+use WP_Error;
 
 final class Gateway extends WC_Payment_Gateway {
 	public const ID = 'cwchoice_test';
@@ -15,7 +16,7 @@ final class Gateway extends WC_Payment_Gateway {
 		$this->id           = self::ID;
 		$this->method_title = 'Test payment';
 		$this->title        = 'Test payment';
-		$this->supports     = array( 'products', 'refunds' );
+		$this->supports     = 'unsupported' === option( 'refund' ) ? array( 'products' ) : array( 'products', 'refunds' );
 	}
 
 	public function is_available(): bool {
@@ -56,7 +57,11 @@ final class Gateway extends WC_Payment_Gateway {
 	 * @param float|null $amount
 	 * @param string     $reason
 	 */
-	public function process_refund( $order_id, $amount = null, $reason = '' ): bool {
+	public function process_refund( $order_id, $amount = null, $reason = '' ): bool|WP_Error {
+		if ( 'declined' === option( 'refund' ) ) {
+			return new WP_Error( 'declined', 'The refund was <b>declined</b>.' );
+		}
+
 		Log::add(
 			'gateway',
 			array(

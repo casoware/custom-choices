@@ -13,6 +13,8 @@ use Casoware\CustomChoices\Admin\ProductNotices;
 use Casoware\CustomChoices\Admin\ProductTab;
 use Casoware\CustomChoices\Admin\ProductUses;
 use Casoware\CustomChoices\Admin\ProductWatch;
+use Casoware\CustomChoices\Admin\RefundActions;
+use Casoware\CustomChoices\Admin\RefundPanel;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -49,6 +51,9 @@ use Casoware\CustomChoices\Policy\SalesPolicy;
 use Casoware\CustomChoices\Quote\ImpactReport;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
+use Casoware\CustomChoices\Refund\Accounts;
+use Casoware\CustomChoices\Refund\RefundPlanner;
+use Casoware\CustomChoices\Refund\ScheduleRepository;
 use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
 use Casoware\CustomChoices\Rest\ProductsRoutes;
@@ -166,6 +171,18 @@ final class Plugin {
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
+
+		self::start_refunds( $snapshots, $leases );
+	}
+
+	/** After the recorder, because the schedule of a refund is made from the snapshot. */
+	private static function start_refunds( SnapshotRepository $snapshots, Leases $leases ): void {
+		$schedules = new ScheduleRepository( $snapshots );
+		$planner   = new RefundPlanner( new Accounts( $snapshots, $schedules ), $leases );
+
+		$schedules->register();
+		( new RefundPanel( $planner ) )->register();
+		( new RefundActions( $planner ) )->register();
 	}
 
 	/** What staff need to write and publish definitions. */

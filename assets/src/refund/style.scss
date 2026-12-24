@@ -1,0 +1,143 @@
+// The refund of configured products, below the items of an order.
+
+$line: #dcdcde;
+$quiet: #50575e;
+
+#woocommerce-order-items .cwchoice-refund {
+	padding: 12px 1.5em 16px;
+	border-block-start: 1px solid $line;
+	text-align: start;
+
+	[hidden] {
+		display: none;
+	}
+
+	h3 {
+		margin: 0 0 10px;
+		padding: 0;
+		font-size: 14px;
+
+		&:focus:not(:focus-visible) {
+			outline: none;
+		}
+	}
+
+	p,
+	ul {
+		margin: 10px 0;
+	}
+
+	h3,
+	p,
+	li {
+		text-align: start;
+	}
+
+	li {
+		margin: 0 0 4px;
+	}
+
+	input:not([type="checkbox"], [type="radio"]) {
+		min-height: 30px;
+		padding: 0 8px;
+		line-height: 28px;
+	}
+
+	&[aria-busy="true"] {
+		cursor: progress;
+
+		button {
+			pointer-events: none;
+			opacity: 0.6;
+		}
+	}
+
+	.cwchoice-refund-error {
+		margin: 0 0 10px;
+		padding: 6px 10px;
+		border-inline-start: 4px solid #d63638;
+		background: #fcf0f1;
+
+		&:empty {
+			margin: 0;
+			padding: 0;
+			border: 0;
+		}
+	}
+
+	.cwchoice-refund-note {
+		max-width: 80ch;
+		padding: 6px 10px;
+		border-inline-start: 4px solid #dba617;
+		background: #fcf9e8;
+	}
+
+	.cwchoice-refund-ways,
+	.cwchoice-refund-options {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 20px;
+		margin: 10px 0;
+	}
+
+	.cwchoice-refund-amount {
+		margin-inline-start: -12px;
+
+		input {
+			width: 8em;
+		}
+	}
+
+	.cwchoice-refund-scroll {
+		overflow-x: auto;
+	}
+
+	table {
+		width: auto;
+		min-width: min(100%, 560px);
+		border: 1px solid $line;
+
+		th,
+		td {
+			padding: 5px 10px;
+			text-align: end;
+			vertical-align: baseline;
+			font-size: 13px;
+			font-weight: 400;
+			font-variant-numeric: tabular-nums;
+		}
+
+		th:first-child {
+			text-align: start;
+		}
+
+		thead th {
+			color: $quiet;
+			font-size: 12px;
+			white-space: nowrap;
+		}
+
+		tfoot th,
+		tfoot td {
+			border-block-start: 1px solid $line;
+			font-weight: 600;
+		}
+
+		.cwchoice-refund-part {
+			padding-inline-start: 26px;
+		}
+
+		input[type="number"] {
+			width: 5em;
+		}
+	}
+
+	.cwchoice-refund-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		margin-block-end: 0;
+	}
+}

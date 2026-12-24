@@ -1,0 +1,823 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Tests\Integration;
+
+use Casoware\CustomChoices\Admin\RefundPanel;
+use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Order\SnapshotRepository;
+use Casoware\CustomChoices\Refund\Cause;
+use Casoware\CustomChoices\Refund\Choice;
+use Casoware\CustomChoices\Refund\Doubt;
+use Casoware\CustomChoices\Refund\RefundNote;
+use Casoware\CustomChoices\Refund\RefundPlanner;
+use Casoware\CustomChoices\Refund\Schedule;
+use Casoware\CustomChoices\Refund\ScheduleRepository;
+use Casoware\CustomChoices\Refund\Share;
+use Casoware\CustomChoices\Refund\Way;
+use Casoware\CustomChoices\Tests\Doubles\Log;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\LiveCart;
+use Casoware\CustomChoices\Tests\Support\Selections;
+use Casoware\CustomChoices\Tests\Support\Vector;
+use Casoware\CustomChoices\Tests\Support\Vectors;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
+use WC_Coupon;
+use WC_Order;
+use WC_Order_Item_Product;
+use WC_Order_Item_Tax;
+use WC_Order_Refund;
+
+/**
+ * Refunds of a configured product, from the preview to what WooCommerce stored.
+ *
+ * Two cables cost 76.00, their length 18.00, the sleeves 6.00, the label 5.00 and the adapter 16.20, with 10 percent
+ * tax. Shipping costs 12.00 without tax.
+ */
+#[Group( 'Q05' )]
+#[Group( 'Q06' )]
+final class RefundTest extends StoreTestCase {
+	use PlacesOrders;
+	use RefundsOrders;
+
+	private const SEED = 20261224;
+
+	private const ORDERS = 60;
+
+	private const ALL = array( Way::Units, Way::Whole, Way::Amount );
+
+	private const ONE_CABLE = array(
+		'host'   => 1,
+		'length' => 1,
+		'sleeve' => 1,
+	);
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->use_double( 'gateway', 'paid' );
+	}
+
+	/** One cable, then the rest except for the adapter, whose balance nobody touches. */
+	#[DataProvider( 'c20' )]
+	public function test_c20( Vector $vector, string $channel ): void {
+		DefinitionStore::publish( 'cable@7' );
+		$group = LiveCart::add( Json::canonical( $vector->inputs[0] ) )->id;
+		$order = $this->place( $channel, 'cwchoice_test' );
+		$this->assertSame( $vector->expect['rows'], self::rows( ( new SnapshotRepository() )->items( $order )[ $group ] ) );
+		$this->assertSame( $vector->expect['preCouponSubtotal'], LiveCart::minor( $order->get_subtotal() ) );
+
+		foreach ( $vector->expect['refunds'] as $expected ) {
+			$stored = $this->stored( $order, $group, $this->confirm( $order, self::units( $group, self::ONE_CABLE ) )->refund_id );
+			$this->assertSame( array_filter( $expected ), array_map( static fn( array $line ): int => $line['net'], $stored ) );
+			$this->assertSame( array_map( static fn( int $net ): int => intdiv( $net, 10 ), array_filter( $expected ) ), array_map( static fn( array $line ): int => array_sum( $line['taxes'] ), $stored ) );
+		}
+
+		$left = $this->account( $order, $group )->balance;
+		$this->assertSame( array( 'offer' ), array_keys( $left->all() ) );
+		$this->assertSame( $vector->expect['untouchedAccessory'], $left->left['offer']->amounts->net );
+	}
+
+	/**
+	 * @return array<string, array{Vector, string}>
+	 */
+	public static function c20(): array {
+		return self::vector( 'C20' );
+	}
+
+	/** Everything comes back into stock once. The services have no stock, before or after. */
+	#[DataProvider( 's16' )]
+	public function test_s16( Vector $vector, string $channel ): void {
+		DefinitionStore::publish( 'cable@7' );
+		$written = array();
+		add_action(
+			'woocommerce_updated_product_stock',
+			static function ( int $id ) use ( &$written ): void {
+				$written[] = $id;
+			}
+		);
+		$group = LiveCart::add( Json::canonical( $vector->inputs[0] ) )->id;
+		$order = $this->place( $channel, 'cwchoice_test' );
+		$this->assertSame( $vector->expect['stockAfterPayment'], $this->stock() );
+
+		// The provider reports the same payment again.
+		wc_get_order( $order->get_id() )->payment_complete( 'test-' . $order->get_id() );
+		$this->assertSame( $vector->expect['stockAfterPayment'], $this->stock() );
+
+		$receipt = $this->confirm( $order, new Choice( $group, Way::Whole, restocks: true ), true );
+		$this->assertSame( $vector->expect['stockAfterFullRestock'], $this->stock() );
+		$this->assertSame( $vector->expect['refunded'], array_sum( array_column( $this->stored( $order, $group, $receipt->refund_id ), 'net' ) ) );
+		$this->assertSame( array(), array_values( array_intersect( $vector->expect['noStockWrites'], $written ) ) );
+		$this->assertNotSame( array(), $written );
+		$this->assertSame( array( array( '133.32', 'Damaged' ) ), $this->paid_back() );
+
+		// Only the shipping is left, so a cancellation has nothing more to put back.
+		wc_get_order( $order->get_id() )->update_status( 'cancelled' );
+		$this->assertSame( $vector->expect['stockAfterFullRestock'], $this->stock() );
+	}
+
+	/**
+	 * @return array<string, array{Vector, string}>
+	 */
+	public static function s16(): array {
+		return self::vector( 'S16' );
+	}
+
+	/**
+	 * Orders with coupons, prices with and without tax, 0, 2 and 3 decimals, and any sequence of refunds: here, at the
+	 * screen of WooCommerce, with and without the payment provider. Each refund is what the calculation of
+	 * Tests\Support\RefundLedger says, and in the end nothing is left but the shipping.
+	 *
+	 * @param array<string, mixed> $chosen
+	 */
+	#[DataProvider( 'sequences' )]
+	public function test_any_sequence_of_refunds_ends_at_what_was_paid( array $chosen ): void {
+		$random   = new Randomizer( new Mt19937( $chosen['seed'] ) );
+		$decimals = $chosen['decimals'];
+		array_map(
+			update_option( ... ),
+			array( 'woocommerce_price_num_decimals', 'woocommerce_prices_include_tax', 'woocommerce_tax_round_at_subtotal' ),
+			array( (string) $decimals, $chosen['includesTax'] ? 'yes' : 'no', $chosen['roundsLate'] ? 'yes' : 'no' )
+		);
+		$sleeve = wc_get_product( 601 );
+		$sleeve->set_tax_class( 'reduced-rate' );
+		$sleeve->save();
+		$this->patch_catalog(
+			array(
+				100 => array( 'stock' => 50 ),
+				601 => array( 'stock' => 50 ),
+			)
+		);
+		DefinitionStore::publish( 'cable@7' );
+		$group = LiveCart::add( Selections::cable( $chosen['quantity'] ) )->id;
+
+		if ( null !== $chosen['coupon'] ) {
+			$coupon = new WC_Coupon();
+			$coupon->set_props( array( 'code' => 'coupon' ) + $chosen['coupon'] );
+			$coupon->save();
+			$this->assertTrue( WC()->cart->apply_coupon( 'coupon' ) );
+			wc_clear_notices();
+		}
+
+		$this->next_request();
+		$order  = $this->place( $chosen['channel'], 'cwchoice_test' );
+		$ledger = $this->ledger( $order, $group );
+		$total  = LiveCart::minor( $order->get_total() );
+		$given  = 0;
+		$this->assertSame( 12 * 10 ** $decimals, $total - $ledger->gross() );
+
+		$step = 0;
+
+		while ( $ledger->gross() > 0 ) {
+			++$step;
+			$account = $this->account( $order, $group );
+			$this->assertSame( array( array(), self::ALL ), array( $account->doubts, $account->ways() ) );
+			$this->assertSame( $ledger->gross(), $account->most() );
+			$kind = $step > 6 ? 0 : $random->getInt( 0, 5 );
+
+			if ( $kind < 2 ) {
+				$receipt  = $this->confirm( $order, new Choice( $group, Way::Whole ), 0 === $kind );
+				$expected = $ledger->return_everything();
+			} elseif ( 2 === $kind ) {
+				$amount   = $random->getInt( 1, $ledger->gross() );
+				$receipt  = $this->confirm( $order, new Choice( $group, Way::Amount, amount: bcdiv( (string) $amount, bcpow( '10', (string) $decimals ), $decimals ) ) );
+				$expected = $ledger->return_money( $amount );
+				$this->assertSame( $amount, $receipt->gross );
+			} else {
+				$asked = array();
+
+				foreach ( array( 'host', 'length', 'sleeve', 'offer' ) as $path ) {
+					$asked[ $path ] = $random->getInt( 0, $ledger->units( $path ) );
+				}
+
+				if ( 0 === array_sum( $asked ) ) {
+					$this->assertSame( array( 'nothing', '' ), $this->refusal_of( fn() => $this->confirm( $order, self::units( $group, $asked ) ) ) );
+					continue;
+				}
+
+				$expected = $ledger->return_units( $asked );
+				$receipt  = 5 === $kind
+					? $this->refund_natively( $order, $group, $expected, $decimals )
+					: $this->confirm( $order, self::units( $group, $asked ) )->refund_id;
+			}
+
+			$this->assertEquals( self::plain( $expected ), $this->stored( $order, $group, is_int( $receipt ) ? $receipt : $receipt->refund_id, $decimals ), "Step $step" );
+			$given += self::sum( $expected );
+			$this->assertSame( $total - $given, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ), "Step $step" );
+		}
+
+		// An amount can be all of the money. The units are still there then, and can come back without any.
+		$account = $this->account( $order, $group );
+		$left    = array_filter( array_combine( array_keys( $account->items ), array_map( $ledger->units( ... ), array_keys( $account->items ) ) ) );
+		$this->assertSame( array( 0, $left ), array( $account->most(), array_map( static fn( Share $share ): int => $share->units, $account->balance->all() ) ) );
+		$this->assertSame( array() === $left ? array() : array( Way::Units, Way::Whole ), $account->ways() );
+		$this->assertSame( 12 * 10 ** $decimals, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function sequences(): array {
+		$random = new Randomizer( new Mt19937( self::SEED ) );
+		$one_of = static fn( array $values ): mixed => $values[ $random->getInt( 0, count( $values ) - 1 ) ];
+		$sets   = array();
+
+		for ( $number = 1; $number <= self::ORDERS; $number++ ) {
+			$chosen = array(
+				'seed'        => $random->getInt( 1, 1_000_000 ),
+				'channel'     => $one_of( self::CHANNELS ),
+				'decimals'    => $one_of( array( 0, 2, 2, 3 ) ),
+				'includesTax' => $one_of( array( true, false ) ),
+				'roundsLate'  => $one_of( array( true, false, false ) ),
+				'quantity'    => $random->getInt( 1, 7 ),
+				'coupon'      => $one_of(
+					array(
+						null,
+						array(
+							'discount_type' => 'percent',
+							'amount'        => (string) $random->getInt( 1, 70 ),
+						),
+						array(
+							'discount_type' => 'fixed_cart',
+							'amount'        => (string) $random->getInt( 1, 60 ),
+						),
+					)
+				),
+			);
+
+			$sets[ "set $number: " . wp_json_encode( $chosen ) ] = array( $chosen );
+		}
+
+		return $sets;
+	}
+
+	/** The schedule is stored with the order, is the same in both checkouts, and is what an older order would get. */
+	public function test_the_schedule_is_stored_with_the_order(): void {
+		$stored = array();
+
+		foreach ( self::CHANNELS as $channel ) {
+			list( $order, $group ) = $this->buy( $channel );
+			$json                  = $order->get_meta( ScheduleRepository::KEY );
+			$data                  = json_decode( $json, true );
+			$snapshot              = ( new SnapshotRepository() )->read( $order, $group );
+			$this->assertSame( array( 1, array( $group ) ), array( $data['schema'], array_keys( $data['groups'] ) ) );
+			$this->assertSame( Json::canonical( json_decode( $json ) ), $json );
+			$this->assertEquals( Schedule::of( $snapshot ), ( new ScheduleRepository( new SnapshotRepository() ) )->read( $order, $snapshot ) );
+			$stored[] = $data['groups'][ $group ];
+
+			$before = $this->account( $order, $group );
+			$order->delete_meta_data( ScheduleRepository::KEY );
+			$order->save();
+			$this->assertEquals( $before->balance, $this->account( $order, $group )->balance );
+			$this->next_request( null );
+		}
+
+		$this->assertSame( $stored[0], $stored[1] );
+		$rate = (int) array_key_first( $stored[0]['lines'][0]['taxes'] );
+		$this->assertEquals(
+			array(
+				'path'     => 'setup',
+				'parent'   => 'host',
+				'units'    => 1,
+				'perHost'  => false,
+				'optional' => false,
+				'net'      => array(
+					'each' => 500,
+					'more' => 0,
+				),
+				'taxes'    => array(
+					$rate => array(
+						'each' => 50,
+						'more' => 0,
+					),
+				),
+			),
+			$stored[0]['lines'][3]
+		);
+	}
+
+	/** An order without configured products has no schedule. */
+	public function test_an_ordinary_order_has_none(): void {
+		WC()->cart->add_to_cart( 850, 1 );
+		$order = $this->place( 'classic checkout', 'cwchoice_test' );
+		$this->assertFalse( $order->meta_exists( ScheduleRepository::KEY ) );
+		$this->assertFalse( $this->planner()->has_groups( $order ) );
+	}
+
+	/** One of three units, whichever it was. */
+	public function test_a_refund_of_woocommerce_that_fits_is_part_of_the_schedule(): void {
+		list( $order, $group ) = $this->buy( 'classic checkout', 3, 10 );
+		// Three cables cost 102.60, so 34.20 each, and their tax is 10.26.
+		$this->refund_natively(
+			$order,
+			$group,
+			array(
+				'host'   => array( 'units' => 1 ) + $this->share( $order, $group, 'host', 3 ),
+				'length' => array( 'units' => 1 ) + $this->share( $order, $group, 'length', 3 ),
+			)
+		);
+		$account = $this->account( $order, $group );
+		$this->assertSame( array( array(), self::ALL ), array( $account->doubts, $account->ways() ) );
+		$this->assertSame( array( 2, 2, 3 ), array( $account->balance->left['host']->units, $account->balance->left['length']->units, $account->balance->left['sleeve']->units ) );
+
+		$this->confirm( $order, new Choice( $group, Way::Whole ) );
+		$this->assertSame( 1200, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
+	/** Some money for a unit, but not what it had cost. The rest of each line is known, the price of a unit is not. */
+	public function test_a_refund_of_woocommerce_that_does_not_fit_stops_the_division(): void {
+		list( $order, $group ) = $this->buy();
+		$ledger                = $this->ledger( $order, $group );
+		$refund_id             = $this->refund_natively(
+			$order,
+			$group,
+			array(
+				'host' => array(
+					'units' => 1,
+					'net'   => 2000,
+					'taxes' => array( self::rate( $order ) => 200 ),
+				),
+			)
+		);
+		$account               = $this->account( $order, $group );
+		$this->assertEquals( array( new Doubt( Cause::OffSchedule, (string) $refund_id ) ), $account->doubts );
+		$this->assertSame( array( Way::Whole ), $account->ways() );
+		$this->assertSame( array( 'unavailable', '' ), $this->refusal_of( fn() => $this->confirm( $order, self::units( $group, self::ONE_CABLE ) ) ) );
+
+		$receipt = $this->confirm( $order, new Choice( $group, Way::Whole ) );
+		$this->assertSame( $ledger->gross() - 2200, $receipt->gross );
+		$this->assertSame( 1200, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
+	/** Money for nothing in particular, as "Refunded" in the status of an order does it. Deleting it settles the matter. */
+	public function test_a_refund_without_items_leaves_the_rest_to_woocommerce(): void {
+		list( $order, $group ) = $this->buy();
+		$refund                = wc_create_refund(
+			array(
+				'order_id' => $order->get_id(),
+				'amount'   => '10.00',
+			)
+		);
+		$account               = $this->account( $order, $group );
+		$this->assertEquals( array( new Doubt( Cause::Unassigned, (string) $refund->get_id() ) ), $account->doubts );
+		$this->assertSame( array(), $account->ways() );
+
+		$refund->delete( true );
+		$this->assertSame( self::ALL, $this->account( $order, $group )->ways() );
+	}
+
+	/** A refund of the shipping or of another product says nothing about this one. */
+	public function test_a_refund_of_something_else_changes_nothing(): void {
+		WC()->cart->add_to_cart( 850, 2 );
+		list( $order, $group ) = $this->buy();
+		$shipping              = array_key_first( $order->get_items( 'shipping' ) );
+		$beside                = array_values( array_filter( $order->get_items(), static fn( object $item ): bool => $item instanceof WC_Order_Item_Product && 850 === $item->get_product_id() ) )[0] ?? null;
+		$this->assertInstanceOf( WC_Order_Item_Product::class, $beside );
+		wc_create_refund(
+			array(
+				'order_id'   => $order->get_id(),
+				'amount'     => wc_format_decimal( 12 + (float) $beside->get_total() + (float) $beside->get_total_tax() ),
+				'line_items' => array(
+					$shipping         => array( 'refund_total' => '12.00' ),
+					$beside->get_id() => array(
+						'qty'          => 2,
+						'refund_total' => $beside->get_total(),
+						'refund_tax'   => $beside->get_taxes()['total'],
+					),
+				),
+			)
+		);
+		$account = $this->account( $order, $group );
+		$this->assertSame( array( array(), self::ALL ), array( $account->doubts, $account->ways() ) );
+		$this->confirm( $order, new Choice( $group, Way::Whole ) );
+		$this->assertSame( array( 'refunded', 0 ), array( wc_get_order( $order->get_id() )->get_status(), LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) ) );
+	}
+
+	/** More than an item had cost was given back for the shipping, so the order has less than the product. */
+	public function test_no_more_than_the_rest_of_the_order(): void {
+		list( $order, $group ) = $this->buy();
+		wc_create_refund(
+			array(
+				'order_id'   => $order->get_id(),
+				'amount'     => '50.00',
+				'line_items' => array( array_key_first( $order->get_items( 'shipping' ) ) => array( 'refund_total' => '50.00' ) ),
+			)
+		);
+		$this->assert_only_an_amount( $order, $group, Cause::Exhausted, '', 14532 - 5000 );
+	}
+
+	/** A fee below zero of another plugin belongs to nobody. */
+	public function test_a_deduction_leaves_the_amount_to_staff(): void {
+		add_action( 'woocommerce_cart_calculate_fees', static fn() => WC()->cart->add_fee( 'Loyalty', -20 ) );
+		list( $order, $group ) = $this->buy();
+		$this->assert_only_an_amount( $order, $group, Cause::Deduction, 'Loyalty', LiveCart::minor( $order->get_total() ) );
+	}
+
+	/** A fee above zero stays with the shop, like the shipping. */
+	public function test_a_fee_is_left_alone(): void {
+		add_action( 'woocommerce_cart_calculate_fees', static fn() => WC()->cart->add_fee( 'Express', 20 ) );
+		list( $order, $group ) = $this->buy();
+		$this->assertSame( self::ALL, $this->account( $order, $group )->ways() );
+		$this->assertSame( 13332, $this->confirm( $order, new Choice( $group, Way::Whole ) )->gross );
+		$this->assertSame( 3200, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
+	/** @param callable(WC_Order, string): void $change */
+	#[DataProvider( 'changes' )]
+	public function test_changed_items_are_left_to_woocommerce( callable $change ): void {
+		list( $order, $group ) = $this->buy();
+		$change( $order, $group );
+		$account = $this->account( $order, $group );
+		$this->assertEquals( array( new Doubt( Cause::ItemsChanged ) ), $account->doubts );
+		$this->assertSame( array(), $account->ways() );
+	}
+
+	/**
+	 * @return array<string, array{callable(WC_Order, string): void}>
+	 */
+	public static function changes(): array {
+		$item = static fn( WC_Order $order, string $group, string $path ): object => ( new SnapshotRepository() )->items( $order )[ $group ][ $path ];
+
+		return array(
+			'a quantity' => array(
+				static function ( WC_Order $order, string $group ) use ( $item ): void {
+					$item( $order, $group, 'sleeve' )->set_quantity( 1 );
+					$order->save();
+				},
+			),
+			'an amount'  => array(
+				static function ( WC_Order $order, string $group ) use ( $item ): void {
+					$item( $order, $group, 'host' )->set_total( '75.99' );
+					$order->save();
+				},
+			),
+			'a tax'      => array(
+				static function ( WC_Order $order, string $group ) use ( $item ): void {
+					$item( $order, $group, 'host' )->set_taxes( array( 'total' => array( self::rate( $order ) => '7.59' ) ) );
+					$order->save();
+				},
+			),
+			'removal'    => array(
+				static function ( WC_Order $order, string $group ) use ( $item ): void {
+					$order->remove_item( $item( $order, $group, 'offer' )->get_id() );
+					$order->save();
+				},
+			),
+		);
+	}
+
+	/** From before amounts were recorded that add up. */
+	public function test_an_older_order_is_left_to_woocommerce(): void {
+		list( $order, $group ) = $this->buy();
+		$key                   = "_cwchoice_snapshot_$group";
+		$data                  = json_decode( $order->get_meta( $key ) );
+
+		foreach ( $data->lines as $line ) {
+			unset( $line->item->paid );
+		}
+
+		$order->update_meta_data( $key, Json::canonical( $data ) );
+		$order->delete_meta_data( ScheduleRepository::KEY );
+		$order->save();
+		$account = $this->account( $order, $group );
+		$this->assertEquals( array( new Doubt( Cause::NotRecorded ) ), $account->doubts );
+		$this->assertSame( array(), $account->ways() );
+	}
+
+	/** The provider says no: no refund, nothing in stock, and the next attempt starts at the same place. */
+	public function test_a_declined_refund_changes_nothing(): void {
+		list( $order, $group ) = $this->buy();
+		$stock                 = $this->stock();
+		$before                = $this->account( $order, $group )->balance;
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$this->use_double( 'refund', 'declined' );
+
+		$this->assertSame( array( 'failed', 'The refund was <b>declined</b>.' ), $this->refusal_of( fn() => $this->confirm( $order, $choice, true ) ) );
+		$this->assertSame( array(), wc_get_order( $order->get_id() )->get_refunds() );
+		$this->assertSame( $stock, $this->stock() );
+		$this->assertEquals( $before, $this->account( $order, $group )->balance );
+
+		$this->use_double( 'refund', '' );
+		$this->confirm( $order, $choice, true );
+		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+		$this->assertSame( array( array( '55.00', 'Damaged' ) ), $this->paid_back() );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+	}
+
+	/** Money is returned by the provider only when staff chose that, and only when it can. */
+	public function test_the_provider_is_only_asked_when_staff_want_it(): void {
+		list( $order, $group ) = $this->buy();
+		$this->confirm( $order, self::units( $group, self::ONE_CABLE ) );
+		$this->assertSame( array(), $this->paid_back() );
+
+		$this->use_double( 'refund', 'unsupported' );
+		WC()->payment_gateways()->init();
+		$this->assertNull( RefundPlanner::gateway( $order ) );
+		$this->assertSame( array( 'no_gateway', '' ), $this->refusal_of( fn() => $this->confirm( $order, self::units( $group, self::ONE_CABLE ), true ) ) );
+		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+		$this->use_double( 'refund', '' );
+		WC()->payment_gateways()->init();
+	}
+
+	/** Somebody refunded something between the preview and the confirmation. */
+	public function test_a_confirmation_needs_the_order_of_the_preview(): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE );
+		$preview               = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$other                 = $this->confirm( $order, self::units( $group, array( 'offer' => 1 ) ) );
+		$confirm               = fn() => $this->planner()->create( $order->get_id(), $choice, $preview->version, wp_generate_uuid4(), false, '' );
+
+		$this->assertSame( array( 'changed', '' ), $this->refusal_of( $confirm ) );
+		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+
+		// The same refund again is not the same order, either.
+		wc_get_order( $other->refund_id )->delete( true );
+		$this->assertCount( 0, $this->planner()->order( $order->get_id() )->get_refunds() );
+		$this->assertNotSame( 0, $confirm()->refund_id );
+
+		// What was confirmed has to be what was shown.
+		$preview = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$this->assertSame( array( 'changed', '' ), $this->refusal_of( fn() => $this->planner()->create( $order->get_id(), self::units( $group, array( 'host' => 1 ) ), $preview->version, wp_generate_uuid4(), false, '' ) ) );
+	}
+
+	/** A browser that did not get the answer asks again. */
+	public function test_the_same_confirmation_again_is_the_same_refund(): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$preview               = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$confirm               = fn() => $this->planner()->create( $order->get_id(), $choice, $preview->version, 'the-same-request', true, '' );
+		$first                 = $confirm();
+
+		$this->assertEquals( $first, $confirm() );
+		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+		$this->assertCount( 1, $this->paid_back() );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+
+		// The process died before it could say that everything is done.
+		$refund = wc_get_order( $first->refund_id );
+		$note   = RefundNote::of( $refund );
+		( new RefundNote( $note->group, $note->request, $note->version, $note->way, $note->shares ) )->write( $refund );
+		$refund->save();
+		$this->assertFalse( $confirm()->is_done );
+		$this->assertSame( array( $first->refund_id ), $this->account( $order, $group )->unfinished );
+	}
+
+	/** The shop sells in another currency now. The order stays in its own, down to the last minor unit. */
+	#[DataProvider( 'currencies' )]
+	public function test_an_order_in_another_currency( string $currency, int $decimals, int $now, string $amount, int $first, int $rest ): void {
+		update_option( 'woocommerce_currency', $currency );
+		update_option( 'woocommerce_price_num_decimals', (string) $decimals );
+		update_option( 'woocommerce_ship_to_countries', 'disabled' );
+		$this->next_request();
+		list( $order, $group ) = $this->buy();
+		update_option( 'woocommerce_currency', 'USD' );
+		update_option( 'woocommerce_price_num_decimals', (string) $now );
+
+		$receipt = $this->confirm( $order, new Choice( $group, Way::Amount, amount: $amount ), true );
+		$this->assertSame( $first, $receipt->gross );
+		$refund = wc_get_order( $receipt->refund_id );
+		$this->assertInstanceOf( WC_Order_Refund::class, $refund );
+		$this->assertSame( array( $currency, (float) $amount ), array( $refund->get_currency(), (float) $refund->get_amount() ) );
+		$this->assertSame( $rest, $this->confirm( $order, new Choice( $group, Way::Whole ), true )->gross );
+		$order = $this->planner()->order( $order->get_id() );
+		$this->assertSame( array( 'refunded', $first + $rest ), array( $order->get_status(), (int) round( (float) $order->get_total() * 10 ** $decimals ) ) );
+		$this->assertEqualsWithDelta( 0, (float) $order->get_total() - (float) $order->get_total_refunded(), 0.00001 );
+	}
+
+	/**
+	 * @return array<string, array{string, int, int, string, int, int}>
+	 */
+	public static function currencies(): array {
+		return array(
+			// 76, 18, 6, 5 and 16 with 8, 2, 1, 1 and 2 tax.
+			'JPY, now two decimals' => array( 'JPY', 0, 2, '35', 35, 121 + 14 - 35 ),
+			'KWD, now no decimals'  => array( 'KWD', 3, 0, '33.333', 33333, 121200 + 12120 - 33333 ),
+			'USD, now with three'   => array( 'USD', 2, 3, '33.33', 3333, 12120 + 1212 - 3333 ),
+		);
+	}
+
+	/** @param string $amount As the panel sends it. */
+	#[DataProvider( 'wrong_amounts' )]
+	public function test_a_wrong_amount_is_refused( string $amount ): void {
+		list( $order, $group ) = $this->buy();
+		$this->assertSame( array( 'amount', '' ), $this->refusal_of( fn() => $this->confirm( $order, new Choice( $group, Way::Amount, amount: $amount ) ) ) );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function wrong_amounts(): array {
+		return array(
+			'nothing'            => array( '' ),
+			'zero'               => array( '0' ),
+			'below zero'         => array( '-5' ),
+			'too many decimals'  => array( '5.005' ),
+			'more than was paid' => array( '133.33' ),
+			'no number'          => array( 'five' ),
+		);
+	}
+
+	/** A card that is included comes back without money. */
+	public function test_a_free_part_goes_back_into_stock(): void {
+		DefinitionStore::publish( 'lamp@1' );
+		$selection                = json_decode( Selections::lamp( 2 ) );
+		$selection->answers->card = 'include';
+		$card                     = wc_get_product( 840 );
+		$card->set_manage_stock( true );
+		$card->set_stock_quantity( 5 );
+		$card->save();
+		$group = LiveCart::add( (string) wp_json_encode( $selection ) )->id;
+		$order = $this->place( 'Store API', 'cwchoice_test' );
+		$this->assertSame( 3, $this->units_of( 840 ) );
+		$path = (string) current( array_filter( array_keys( ( new SnapshotRepository() )->items( $order )[ $group ] ), static fn( string $path ): bool => str_starts_with( $path, 'card' ) ) );
+
+		$receipt = $this->confirm( $order, self::units( $group, array( $path => 1 ), true ) );
+		$this->assertSame( array( 0, 4 ), array( $receipt->gross, $this->units_of( 840 ) ) );
+		$this->assertSame( 1, $this->account( $order, $group )->balance->left[ $path ]->units );
+
+		// Money first, and the units of what is left still come back.
+		$this->confirm( $order, new Choice( $group, Way::Amount, amount: wc_format_decimal( $this->account( $order, $group )->most() / 100, 2 ) ) );
+		$this->assertSame( array( Way::Units, Way::Whole ), $this->account( $order, $group )->ways() );
+		$this->confirm( $order, new Choice( $group, Way::Whole, restocks: true ) );
+		$this->assertSame( 5, $this->units_of( 840 ) );
+		$this->assertTrue( $this->account( $order, $group )->balance->is_empty() );
+	}
+
+	/** A unit that came back stays in stock when the refund is deleted. The next refund does not put it there again. */
+	public function test_no_unit_goes_back_twice(): void {
+		list( $order, $group ) = $this->buy();
+		$first                 = $this->confirm( $order, self::units( $group, self::ONE_CABLE, true ) );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+		wc_get_order( $first->refund_id )->delete( true );
+
+		$choice = new Choice( $group, Way::Whole, restocks: true );
+		$this->assertSame( array( 'host' => 1, 'sleeve' => 1, 'offer' => 1 ), $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice )->stocked ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- By path.
+		$this->confirm( $order, $choice );
+		$this->assertSame( array( 10, 8, 5 ), array_values( $this->stock() ) );
+	}
+
+	/** Two configured products of one order have nothing to do with each other. */
+	public function test_each_group_has_its_own_balance(): void {
+		DefinitionStore::publish( 'cable@7' );
+		$first  = LiveCart::add( Selections::cable() )->id;
+		$second = LiveCart::add( Selections::cable( 1, array( 'label' => 'SHOP' ), false ) )->id;
+		$order  = $this->place( 'classic checkout', 'cwchoice_test' );
+		$form   = fn( string $group ): string => RefundPanel::form( $this->planner()->accounts( $this->planner()->order( $order->get_id() ) ), $group );
+		$this->assertStringContainsString( ">1. Cab - Black × 2</option><option value=\"$second\" selected='selected'>2. Cab - Black × 1</option>", $form( $second ) );
+
+		$this->confirm( $order, new Choice( $first, Way::Whole ) );
+		$this->assertSame( array(), $this->account( $order, $first )->ways() );
+		$this->assertStringContainsString( 'Everything has been refunded.', $form( $first ) );
+		$this->assertSame( self::ALL, $this->account( $order, $second )->ways() );
+		$this->confirm( $order, new Choice( $second, Way::Whole ) );
+		$this->assertSame( 1200, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
+	/** Prices, names and choices of today do not change what was paid. */
+	public function test_later_changes_of_the_shop_do_not_change_the_preview(): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$before                = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$this->patch_catalog(
+			array(
+				101 => array( 'active' => 9900 ),
+				600 => array( 'active' => 100 ),
+			)
+		);
+		DefinitionStore::open()->pause( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version );
+		$after = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$this->assertSame( array( $before->version, $before->gross() ), array( $after->version, $after->gross() ) );
+	}
+
+	/**
+	 * @return array{WC_Order, string} The order of some cables, and their group.
+	 */
+	private function buy( string $channel = 'classic checkout', int $quantity = 2, int $percent = 0 ): array {
+		if ( null === DefinitionStore::open()->find( 'cable' ) ) {
+			DefinitionStore::publish( 'cable@7' );
+		}
+
+		$group = LiveCart::add( Selections::cable( $quantity ) )->id;
+
+		if ( $percent > 0 ) {
+			$coupon = new WC_Coupon();
+			$coupon->set_props(
+				array(
+					'code'          => 'coupon',
+					'discount_type' => 'percent',
+					'amount'        => (string) $percent,
+				)
+			);
+			$coupon->save();
+			$this->assertTrue( WC()->cart->apply_coupon( 'coupon' ) );
+			wc_clear_notices();
+		}
+
+		$this->next_request();
+
+		return array( $this->place( $channel, 'cwchoice_test' ), $group );
+	}
+
+	private function assert_only_an_amount( WC_Order $order, string $group, Cause $cause, string $about, int $most ): void {
+		$account = $this->account( $order, $group );
+		$this->assertEquals( array( new Doubt( $cause, $about ) ), $account->doubts );
+		$this->assertSame( array( array( Way::Amount ), $most ), array( $account->ways(), $account->most() ) );
+		$amount = static fn( int $minor ): Choice => new Choice( $group, Way::Amount, amount: wc_format_decimal( $minor / 100, 2 ) );
+		$this->assertSame( array( 'amount', '' ), $this->refusal_of( fn() => $this->confirm( $order, $amount( $most + 1 ) ) ) );
+		$this->confirm( $order, $amount( $most ) );
+		$this->assertSame( 0, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+		$this->assertSame( array( 0, false ), array( $this->account( $order, $group )->most(), in_array( Way::Amount, $this->account( $order, $group )->ways(), true ) ) );
+	}
+
+	/**
+	 * Refund lines at the screen of WooCommerce.
+	 *
+	 * @param array<string, array{units: int, net: int, taxes: array<int, int>}> $given By path.
+	 */
+	private function refund_natively( WC_Order $order, string $group, array $given, int $decimals = 2 ): int {
+		$items = ( new SnapshotRepository() )->items( $order )[ $group ];
+		$text  = static fn( int $minor ): string => bcdiv( (string) $minor, bcpow( '10', (string) $decimals ), $decimals );
+		$lines = array();
+
+		foreach ( $given as $path => $line ) {
+			$lines[ $items[ $path ]->get_id() ] = array(
+				'qty'          => $line['units'],
+				'refund_total' => $text( $line['net'] ),
+				'refund_tax'   => array_map( $text, $line['taxes'] ),
+			);
+		}
+
+		$refund = wc_create_refund(
+			array(
+				'order_id'   => $order->get_id(),
+				'amount'     => $text( self::sum( $given ) ),
+				'line_items' => $lines,
+			)
+		);
+		$this->assertInstanceOf( WC_Order_Refund::class, $refund );
+
+		return $refund->get_id();
+	}
+
+	/**
+	 * What the last of some units had cost.
+	 *
+	 * @return array{net: int, taxes: array<int, int>}
+	 */
+	private function share( WC_Order $order, string $group, string $path, int $units ): array {
+		$paid = ( new SnapshotRepository() )->read( $order, $group )->lines()[ $path ]['item']['paid'];
+
+		return array(
+			'net'   => intdiv( $paid['net'], $units ),
+			'taxes' => array_map( static fn( int $tax ): int => intdiv( $tax, $units ), $paid['taxes'] ),
+		);
+	}
+
+	/** @param array<string, array{units: int, net: int, taxes: array<int, int>}> $given */
+	private static function sum( array $given ): int {
+		return array_sum( array_map( static fn( array $line ): int => $line['net'] + array_sum( $line['taxes'] ), $given ) );
+	}
+
+	private static function rate( WC_Order $order ): int {
+		$tax = current( $order->get_items( 'tax' ) );
+
+		return $tax instanceof WC_Order_Item_Tax ? $tax->get_rate_id() : 0;
+	}
+
+	/**
+	 * @return list<array{string, string}> Amount and reason of what the provider returned.
+	 */
+	private function paid_back(): array {
+		return array_map( static fn( array $entry ): array => array( $entry['amount'], $entry['reason'] ), array_values( array_filter( Log::read( 'gateway' ), static fn( array $entry ): bool => 'refund' === $entry['event'] ) ) );
+	}
+
+	/**
+	 * @return array<int, int|null>
+	 * @phpstan-impure
+	 */
+	private function stock(): array {
+		return array_map( $this->units_of( ... ), array( 100 => 100, 300 => 300, 601 => 601 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- By product.
+	}
+
+	private function units_of( int $product_id ): ?int {
+		wp_cache_flush();
+
+		return wc_get_product( $product_id )->get_stock_quantity();
+	}
+
+	/**
+	 * @return array<string, array{Vector, string}>
+	 */
+	private static function vector( string $id ): array {
+		$sets = array();
+
+		foreach ( self::CHANNELS as $channel ) {
+			$sets[ "$id, $channel" ] = array( Vectors::get( $id ), $channel );
+		}
+
+		return $sets;
+	}
+}

@@ -33,7 +33,7 @@ final class BoundaryChecker {
 		'Rest'        => array( 'Quote', 'Storage', 'Catalog' ),
 		'StoreApi'    => array( 'Cart' ),
 		'Order'       => array( 'Cart', 'Engine' ),
-		'Refund'      => array( 'Order', 'Engine' ),
+		'Refund'      => array( 'Order', 'Engine', 'Storage' ),
 		'Fulfillment' => array( 'Order', 'Cart' ),
 		'Admin'       => self::OFFERING,
 		'Import'      => array( 'Storage', 'Catalog', 'Engine' ),

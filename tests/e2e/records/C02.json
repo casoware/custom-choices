@@ -43,6 +43,85 @@
 	"date_paid": null,
 	"meta_data": {
 		"is_vat_exempt": "no",
+		"_cwchoice_refunds": {
+			"groups": {
+				"<group>": {
+					"currency": "USD",
+					"decimals": 2,
+					"lines": [
+						{
+							"net": {
+								"each": 4000,
+								"more": 0
+							},
+							"optional": false,
+							"parent": "",
+							"path": "host",
+							"perHost": true,
+							"taxes": {
+								"1": {
+									"each": 400,
+									"more": 0
+								}
+							},
+							"units": 2
+						},
+						{
+							"net": {
+								"each": 900,
+								"more": 0
+							},
+							"optional": false,
+							"parent": "host",
+							"path": "length",
+							"perHost": true,
+							"taxes": {
+								"1": {
+									"each": 90,
+									"more": 0
+								}
+							},
+							"units": 2
+						},
+						{
+							"net": {
+								"each": 300,
+								"more": 0
+							},
+							"optional": false,
+							"parent": "host",
+							"path": "sleeve",
+							"perHost": true,
+							"taxes": {
+								"1": {
+									"each": 30,
+									"more": 0
+								}
+							},
+							"units": 2
+						},
+						{
+							"net": {
+								"each": 500,
+								"more": 0
+							},
+							"optional": false,
+							"parent": "host",
+							"path": "setup",
+							"perHost": false,
+							"taxes": {
+								"1": {
+									"each": 50,
+									"more": 0
+								}
+							},
+							"units": 1
+						}
+					]
+				}
+			},
+			"schema": 1
+		},
 		"_cwchoice_snapshot_<group>": {
 			"adjustments": [],
 			"answers": [
