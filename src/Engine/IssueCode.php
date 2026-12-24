@@ -33,6 +33,7 @@ enum IssueCode: string {
 	case BoxSize              = 'box_size';
 	case ComponentOnly        = 'component_only';
 	case ComponentOnlyDetach  = 'component_only_detach';
+	case RequiredChoices      = 'required_choices';
 	case NotAComponent        = 'not_a_component';
 	case NotForSale           = 'not_for_sale';
 	case ProductUnavailable   = 'product_unavailable';

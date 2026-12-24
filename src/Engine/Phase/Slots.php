@@ -27,7 +27,7 @@ final class Slots implements Phase {
 
 		foreach ( $evaluation->controls->detached() as $choice ) {
 			$product  = $evaluation->catalog->product( $choice->concrete_id() );
-			$issues[] = new Issue( null === $product || $evaluation->catalog->sells_alone( $product ) ? IssueCode::LinkedItem : IssueCode::ComponentOnlyDetach, $choice->path );
+			$issues[] = new Issue( null === $product || $evaluation->catalog->sells_standalone( $product ) ? IssueCode::LinkedItem : IssueCode::ComponentOnlyDetach, $choice->path );
 		}
 
 		if ( array() !== $issues ) {

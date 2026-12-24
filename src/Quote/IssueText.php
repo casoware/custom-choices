@@ -54,6 +54,7 @@ final class IssueText {
 			IssueCode::BoxSize              => __( 'The number of items does not fill the box.', 'casoware-custom-choices' ),
 			IssueCode::ComponentOnly,
 			IssueCode::ComponentOnlyDetach  => __( 'This product is only available as part of another product.', 'casoware-custom-choices' ),
+			IssueCode::RequiredChoices      => __( 'This product has choices of its own. Please buy it on its own page.', 'casoware-custom-choices' ),
 			IssueCode::NotAComponent,
 			IssueCode::NotForSale,
 			IssueCode::ProductUnavailable,

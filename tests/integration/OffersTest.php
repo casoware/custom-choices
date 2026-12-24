@@ -143,7 +143,8 @@ final class OffersTest extends StoreTestCase {
 		$this->next_request();
 
 		$refused = LiveCart::groups()->add( 'request-one', self::selection( true ), 'any' );
-		$this->assertSame( array( 'component_only_detach', 'offer' ), array( $refused->rejection?->code(), $refused->rejection?->details()[0]['path'] ) );
+		$this->assertSame( array( 'required_choices', 'offer', 422 ), array( $refused->rejection?->code(), $refused->rejection?->details()[0]['path'], $refused->rejection?->http_status() ) );
+		$this->assertStringContainsString( 'This product has choices of its own. Please buy it on its own page.', implode( ' ', $refused->rejection->messages() ) );
 		LiveCart::add( self::selection( false ) );
 		$this->assertCount( 5, WC()->cart->get_cart() );
 	}
