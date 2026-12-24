@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
+use Casoware\CustomChoices\Tests\Support\Vector;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -127,9 +128,8 @@ final class NativeCheckoutTest extends StoreTestCase {
 	}
 
 	/** The whole vector, with one tax rate: its rows, its discount and its stock. */
-	#[DataProvider( 'channels' )]
-	public function test_c23( string $channel ): void {
-		$vector = Vectors::get( 'C23' );
+	#[DataProvider( 'vectors' )]
+	public function test_c23( Vector $vector, string $channel ): void {
 		$sleeve = wc_get_product( 601 );
 		$sleeve->set_tax_class( '' );
 		$sleeve->save();
@@ -152,6 +152,19 @@ final class NativeCheckoutTest extends StoreTestCase {
 		$this->assertSame( $vector->expect['postCouponSubtotal'], LiveCart::minor( (float) $order->get_subtotal() - (float) $order->get_discount_total() ) );
 		$this->assertSame( $vector->expect['demand'], $this->reduced_stock( $order ) );
 		$this->assert_order( $order, $group, array_values( $vector->expect['lines'] ), array( 6840, 1620, 540, 450, 1458 ), 684 + 162 + 54 + 45 + 146, self::SHIPPING );
+	}
+
+	/**
+	 * @return array<string, array{Vector, string}>
+	 */
+	public static function vectors(): array {
+		$sets = array();
+
+		foreach ( self::CHANNELS as $channel ) {
+			$sets[ "C23, $channel" ] = array( Vectors::get( 'C23' ), $channel );
+		}
+
+		return $sets;
 	}
 
 	/**

@@ -143,6 +143,66 @@ final class ReconciliationTest extends StoreTestCase {
 		$this->assertStringContainsString( 'line "sleeve" (product 601): expected 6, found 8', $this->log()[0] );
 	}
 
+	/**
+	 * Another extension may still charge for options of the same product. The plan is written after it in every place,
+	 * so the shopper pays the plan, and pays it once.
+	 *
+	 * @param callable( callable( WC_Product ): WC_Product ): mixed $charge
+	 */
+	#[DataProvider( 'surcharges' )]
+	public function test_the_plan_is_written_last( string $channel, callable $charge ): void {
+		$raised = 0;
+		LiveCart::add( Selections::cable() );
+		$charge(
+			static function ( WC_Product $product ) use ( &$raised ): WC_Product {
+				++$raised;
+				// A product of its own, so that nothing but the order of the two counts.
+				$raised_product = clone $product;
+				$raised_product->set_price( (string) ( (float) $product->get_price( 'edit' ) + 5 ) );
+
+				return $raised_product;
+			}
+		);
+		$this->next_request();
+		WC()->cart->calculate_totals();
+		$this->assertSame( array( GroupState::Ok ), array_values( array_map( static fn( mixed $one ): GroupState => $one->state(), LiveCart::groups()->groups() ) ) );
+
+		$order = $this->place( $channel );
+		$this->assertGreaterThan( 0, $raised );
+		$this->assertSame( 12120, LiveCart::minor( $order->get_subtotal() ) );
+		$this->assertSame( 14532, LiveCart::minor( $order->get_total() ) );
+		$this->assertSame( array(), $this->log() );
+	}
+
+	/**
+	 * @return array<string, array{string, callable( callable( WC_Product ): WC_Product ): mixed}>
+	 */
+	public static function surcharges(): array {
+		$late = PHP_INT_MAX - 1;
+		$ways = array(
+			'when the cart is loaded'     => static fn( callable $raise ) => add_filter( 'woocommerce_get_cart_item_from_session', static fn( array $row ): array => array( 'data' => $raise( $row['data'] ) ) + $row, $late ),
+			'before totals are made'      => static fn( callable $raise ) => add_action(
+				'woocommerce_before_calculate_totals',
+				static function ( WC_Cart $cart ) use ( $raise ): void {
+					foreach ( $cart->cart_contents as $key => $row ) {
+						$cart->cart_contents[ $key ]['data'] = $raise( $row['data'] );
+					}
+				},
+				$late
+			),
+			'whenever the price is asked' => static fn( callable $raise ) => add_filter( 'woocommerce_product_get_price', static fn( mixed $price, WC_Product $product ): mixed => array() === $product->get_changes() ? $price : (float) $raise( $product )->get_price( 'edit' ), $late, 2 ),
+		);
+		$sets = array();
+
+		foreach ( $ways as $name => $way ) {
+			foreach ( self::CHANNELS as $channel ) {
+				$sets[ "$name, $channel" ] = array( $channel, $way );
+			}
+		}
+
+		return $sets;
+	}
+
 	/** A price filter is not counted twice, and what is taken off or added to the cart is a matter of the shop. */
 	#[DataProvider( 'channels' )]
 	public function test_the_rules_of_a_shop_close_nothing( string $channel ): void {
