@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Catalog\ProductPage;
 use Casoware\CustomChoices\Catalog\UsagePage;
 use Casoware\CustomChoices\Catalog\UsedIn;
 use Casoware\CustomChoices\Quote\PriceText;
+use Casoware\CustomChoices\Quote\TargetText;
 use stdClass;
 
 /** What the routes for products say about them. */
@@ -38,7 +39,7 @@ final class ProductsView {
 		return array_map(
 			static fn( UsedIn $use ): array => DefinitionsView::head( $use->item->state ) + array(
 				'editUrl'       => admin_url( 'admin.php?page=casoware-custom-choices&definition=' . rawurlencode( $use->item->state->stored->key ) ),
-				'targets'       => array_map( static fn( stdClass $target ): string => DefinitionsView::target( $target, $page->products, $page->terms ), $use->item->targets ),
+				'targets'       => array_map( static fn( stdClass $target ): string => TargetText::of( $target, $page->products, $page->terms ), $use->item->targets ),
 				'attachments'   => array(
 					'count' => $use->item->products,
 					'more'  => $use->item->has_more,
@@ -47,7 +48,7 @@ final class ProductsView {
 				'hasMorePlaces' => $use->has_more,
 				'reachedBy'     => array_map(
 					static fn( array $target ): array => array(
-						'name'        => DefinitionsView::target( $target[0], $page->products, $page->terms ),
+						'name'        => TargetText::of( $target[0], $page->products, $page->terms ),
 						'target'      => $target[0],
 						'inDraft'     => $target[1],
 						'inPublished' => $target[2],
@@ -72,6 +73,7 @@ final class ProductsView {
 			'type'       => $product->type->value,
 			'name'       => $found->name,
 			'sku'        => $found->sku,
+			'isOwnSku'   => '' !== $product->own_sku,
 			'status'     => $found->status,
 			'isHidden'   => $found->is_hidden,
 			'isVirtual'  => $product->virtual,
@@ -140,7 +142,7 @@ final class ProductsView {
 			'role'        => $place->role,
 			'productId'   => $place->product_id,
 			'variationId' => $place->variation_id,
-			'name'        => $page->products[ $id ] ?? DefinitionsView::missing( $id ),
+			'name'        => $page->products[ $id ] ?? TargetText::missing( $id ),
 			'price'       => $place->price,
 			'priceText'   => self::price( $place->price, $text ),
 			'link'        => $place->link,

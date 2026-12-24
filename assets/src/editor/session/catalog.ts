@@ -11,6 +11,8 @@ export interface Product {
 	name: string;
 	/** The own one, or the one of the parent. */
 	sku: string;
+	/** Whether a variation has it itself and not from its product. */
+	isOwnSku: boolean;
 	/** Of the post, such as `publish`. */
 	status: string;
 	isHidden: boolean;

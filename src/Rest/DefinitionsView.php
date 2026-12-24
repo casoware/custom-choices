@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Catalog\LibraryItem;
 use Casoware\CustomChoices\Catalog\LibraryPage;
 use Casoware\CustomChoices\Quote\ImpactPage;
 use Casoware\CustomChoices\Quote\PriceText;
+use Casoware\CustomChoices\Quote\TargetText;
 use Casoware\CustomChoices\Storage\DefinitionState;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -34,7 +35,7 @@ final class DefinitionsView {
 
 		return array_map(
 			static fn( LibraryItem $item ): array => self::head( $item->state ) + array(
-				'targets'      => array_map( static fn( stdClass $target ): array => array( 'name' => self::target( $target, $page->products, $page->terms ) ) + get_object_vars( $target ), $item->targets ),
+				'targets'      => array_map( static fn( stdClass $target ): array => array( 'name' => TargetText::of( $target, $page->products, $page->terms ) ) + get_object_vars( $target ), $item->targets ),
 				'exclusions'   => $item->exclusions,
 				'attachments'  => array(
 					'count' => $item->products,
@@ -87,11 +88,6 @@ final class DefinitionsView {
 		return $data;
 	}
 
-	public static function missing( int $product_id ): string {
-		/* translators: %d: ID of a product. */
-		return sprintf( __( 'Missing product %d', 'casoware-custom-choices' ), $product_id );
-	}
-
 	/** Name of a user, empty when nobody is known. */
 	public static function user( int $id ): string {
 		$user = 0 === $id ? false : get_userdata( $id );
@@ -138,35 +134,6 @@ final class DefinitionsView {
 				'rollback' => $is_alive && $state->revisions > 1,
 			),
 		);
-	}
-
-	/**
-	 * A target in words. All parts of it have to be true for a product.
-	 *
-	 * @param array<int, string> $products Names by ID.
-	 * @param array<int, string> $terms    The same for categories and tags.
-	 */
-	public static function target( stdClass $target, array $products, array $terms ): string {
-		$parts = array();
-
-		foreach ( get_object_vars( $target ) as $property => $value ) {
-			// The target of an unfinished draft can hold anything.
-			$id      = is_int( $value ) ? $value : 0;
-			$parts[] = match ( $property ) {
-				'all'         => __( 'Whole store', 'casoware-custom-choices' ),
-				// The name of a variation begins with the one of its product.
-				'productId'   => isset( $target->variationId ) ? null : ( $products[ $id ] ?? self::missing( $id ) ),
-				'variationId' => $products[ $id ] ?? self::missing( $id ),
-				/* translators: %s: name of a product category. */
-				'category'    => sprintf( __( 'Category %s', 'casoware-custom-choices' ), $terms[ $id ] ?? "#$id" ),
-				/* translators: %s: name of a product tag. */
-				'tag'         => sprintf( __( 'Tag %s', 'casoware-custom-choices' ), $terms[ $id ] ?? "#$id" ),
-				'productType' => 'variable' === $value ? __( 'Variable products', 'casoware-custom-choices' ) : __( 'Simple products', 'casoware-custom-choices' ),
-				default       => null,
-			};
-		}
-
-		return implode( ' + ', array_filter( $parts, is_string( ... ) ) );
 	}
 
 	/**

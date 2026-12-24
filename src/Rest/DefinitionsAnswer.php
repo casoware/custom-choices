@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Rest;
 use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\UnfitProducts;
 use Casoware\CustomChoices\Quote\Rejection;
+use Casoware\CustomChoices\Quote\TargetText;
 use WP_Error;
 use WP_REST_Response;
 
@@ -112,7 +113,7 @@ final class DefinitionsAnswer {
 
 				return array(
 					'productId' => $problem->product_id,
-					'name'      => null === $post ? DefinitionsView::missing( $problem->product_id ) : html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
+					'name'      => null === $post ? TargetText::missing( $problem->product_id ) : html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
 					'editUrl'   => null === $post ? '' : admin_url( 'post.php?post=' . ( 'product_variation' === $post->post_type ? $post->post_parent : $post->ID ) . '&action=edit' ),
 					'error'     => $problem->issue->error->value,
 					'path'      => $problem->issue->path,

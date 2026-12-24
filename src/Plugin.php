@@ -6,6 +6,8 @@ namespace Casoware\CustomChoices;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\LibraryPage;
+use Casoware\CustomChoices\Admin\ProductModes;
+use Casoware\CustomChoices\Admin\ProductTab;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -162,6 +164,8 @@ final class Plugin {
 		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
 		( new ProductsRoutes( new ProductSearch( $database ), new ProductUsage( $database ) ) )->register();
 		( new LibraryPage() )->register();
+		( new ProductTab() )->register();
+		( new ProductModes() )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */

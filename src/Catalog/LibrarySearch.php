@@ -87,9 +87,25 @@ final readonly class LibrarySearch {
 			$items,
 			$total,
 			$counts,
-			$this->names( 'SELECT ID AS id, post_title AS name FROM %i WHERE ID', 'posts', $product_id ),
-			$this->names( 'SELECT term_id AS id, name FROM %i WHERE term_id', 'terms', $term_ids )
+			$this->product_names( $product_id ),
+			$this->term_names( $term_ids )
 		);
+	}
+
+	/**
+	 * @param list<mixed> $ids Of products and variations, as documents have them.
+	 * @return array<int, string> By ID; missing for one that is gone.
+	 */
+	public function product_names( array $ids ): array {
+		return $this->names( 'SELECT ID AS id, post_title AS name FROM %i WHERE ID', 'posts', $ids );
+	}
+
+	/**
+	 * @param list<mixed> $ids Of categories and tags.
+	 * @return array<int, string>
+	 */
+	public function term_names( array $ids ): array {
+		return $this->names( 'SELECT term_id AS id, name FROM %i WHERE term_id', 'terms', $ids );
 	}
 
 	/**

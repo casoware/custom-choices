@@ -10,6 +10,7 @@ module.exports = {
 		cart: './assets/src/cart/index.ts',
 		'cart-classic': './assets/src/cart-classic/index.ts',
 		'block/index': './assets/src/block/index.ts',
+		'product-panel': './assets/src/product-panel/index.ts',
 	},
 	output: {
 		...defaultConfig.output,

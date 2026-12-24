@@ -14,6 +14,11 @@ const Facts = ( { product }: { product: Product } ) => (
 		<code>
 			{ product.sku || __( 'no SKU', 'casoware-custom-choices' ) }
 		</code>
+		{ product.sku && ! product.isOwnSku && (
+			<span>
+				{ __( 'SKU of the product', 'casoware-custom-choices' ) }
+			</span>
+		) }
 		{ product.attributes
 			.filter( ( { isOpen } ) => isOpen )
 			.map( ( { axis, name } ) => (

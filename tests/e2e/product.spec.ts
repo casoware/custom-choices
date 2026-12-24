@@ -1,9 +1,55 @@
+import type { Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { opened, panel, saved, SCREEN } from './editor-steps';
 import { logIn } from './shopper';
 import { expect, test } from './store';
 
 test.beforeEach( ( { page } ) => logIn( page, 'manager' ) );
+
+/**
+ * Open the tab "Choices" of a product.
+ *
+ * @param page
+ * @param id
+ */
+async function openTab( page: Page, id: number ): Promise< Locator > {
+	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+	await page.locator( '.cwchoice_tab a' ).click();
+	const tab = page.locator( '#cwchoice-product-data' );
+	await expect( tab ).toBeVisible();
+	return tab;
+}
+
+async function openVariation( page: Page, id: number ): Promise< Locator > {
+	await page.locator( '.variations_tab a' ).click();
+	const variation = page
+		.locator( '.woocommerce_variation' )
+		.filter( { hasText: `#${ id }` } );
+	await variation.getByRole( 'link', { name: 'Edit' } ).click();
+	return variation;
+}
+
+async function publish( page: Page ): Promise< void > {
+	await page.getByRole( 'button', { name: 'Publish…' } ).click();
+	await page
+		.getByRole( 'dialog' )
+		.getByRole( 'button', { name: 'Publish', exact: true } )
+		.click();
+	await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
+}
+
+/**
+ * The question marks are the ones of WooCommerce.
+ * @param page
+ * @param selector
+ */
+const violationsIn = async ( page: Page, selector: string ) => {
+	const { violations } = await new AxeBuilder( { page } )
+		.include( selector )
+		.exclude( '.woocommerce-help-tip' )
+		.analyze();
+	return violations;
+};
 
 test( 'a part that does not exist yet is created where it is needed', async ( {
 	page,
@@ -40,10 +86,7 @@ test( 'a part that does not exist yet is created where it is needed', async ( {
 		'Woven sleeve · SLEEVE-WOVEN · $4.50'
 	);
 	await expect( result ).toContainText( 'Published' );
-	const { violations } = await new AxeBuilder( { page } )
-		.include( '.cwchoice-dialog' )
-		.analyze();
-	expect( violations ).toEqual( [] );
+	expect( await violationsIn( page, '.cwchoice-dialog' ) ).toEqual( [] );
 	await create.click();
 	await expect( dialog.getByText( 'Added: Woven sleeve' ) ).toBeVisible();
 	await page.keyboard.press( 'Escape' );
@@ -52,9 +95,96 @@ test( 'a part that does not exist yet is created where it is needed', async ( {
 	const { nodes } = JSON.parse( ( await opened( page ) ).document );
 	const [ , { productId } ] = nodes[ 3 ].source.products;
 	expect( productId ).toBeGreaterThan( 850 );
-	await page.getByRole( 'button', { name: 'Publish…' } ).click();
-	await dialog
-		.getByRole( 'button', { name: 'Publish', exact: true } )
+	await publish( page );
+
+	// The same definition for a second product.
+	const kit = await openTab( page, 400 );
+	await expect(
+		kit.getByText( 'No definition is for this product yet.' )
+	).toBeVisible();
+	await kit.getByRole( 'button', { name: 'Attach a definition…' } ).click();
+	await dialog.getByRole( 'searchbox' ).fill( 'cable' );
+	expect( await violationsIn( page, '.cwchoice-dialog' ) ).toEqual( [] );
+	await dialog.getByRole( 'button', { name: /^Attach: / } ).click();
+	await expect(
+		dialog.getByText( /The shop shows it when you publish/ )
+	).toBeVisible();
+	await dialog.getByRole( 'button', { name: 'Close' } ).click();
+	await expect(
+		kit.getByText( 'This product · only in the draft' )
+	).toBeVisible();
+	await kit.getByRole( 'link', { name: /cable/ } ).click();
+	await publish( page );
+
+	const sleeve = await openTab( page, productId );
+	const uses = sleeve.getByRole( 'region', { name: 'Where used' } );
+	await expect( uses.getByText( 'On: Cab, Kit' ) ).toBeVisible();
+	await expect(
+		uses.getByText( 'Add an adapter · 90% of its price' )
+	).toBeVisible();
+	expect( await violationsIn( page, '#cwchoice-product-data' ) ).toEqual(
+		[]
+	);
+	await uses.getByRole( 'link', { name: 'Show in the library' } ).click();
+	await expect( page.getByRole( 'row', { name: /cable/ } ) ).toBeVisible();
+} );
+
+test( 'the sales channels of a product and of a variation are stored', async ( {
+	page,
+} ) => {
+	const tab = await openTab( page, 100 );
+	await tab
+		.getByLabel( 'Sales channels' )
+		.selectOption( 'Both: also allow in configurations' );
+	const variation = await openVariation( page, 102 );
+	await variation
+		.getByLabel( 'Sales channels' )
+		.selectOption( 'Component only' );
+	await page.getByRole( 'button', { name: 'Update', exact: true } ).click();
+	await expect(
+		page.getByText( /^Product (updated|published)/ )
+	).toBeVisible();
+
+	await expect(
+		( await openTab( page, 100 ) ).getByLabel( 'Sales channels' )
+	).toHaveValue( 'both' );
+	await expect(
+		( await openVariation( page, 102 ) ).getByLabel( 'Sales channels' )
+	).toHaveValue( 'component_only' );
+	await expect(
+		( await openVariation( page, 101 ) ).getByLabel( 'Sales channels' )
+	).toHaveValue( '' );
+} );
+
+test( 'a product starts new definitions for itself', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	const tab = await openTab( page, 500 );
+	await tab.getByRole( 'button', { name: 'Copy a definition…' } ).click();
+	await page
+		.getByRole( 'dialog' )
+		.getByRole( 'button', { name: /^Copy: / } )
 		.click();
-	await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
+	await expect( page.getByLabel( 'Title for staff' ) ).toHaveValue(
+		/for product 500$/
+	);
+	const { targets, nodes } = JSON.parse( ( await opened( page ) ).document );
+	expect( targets ).toEqual( {
+		include: [ { productId: 500 } ],
+		exclude: [],
+	} );
+	expect( nodes ).toHaveLength( 4 );
+
+	await (
+		await openTab( page, 500 )
+	)
+		.getByRole( 'link', { name: 'Recommend accessories' } )
+		.click();
+	await expect( page.getByLabel( 'Title for staff' ) ).toBeVisible();
+	await expect(
+		page.getByRole( 'button', { name: /^Where it applies/ } )
+	).toBeVisible();
+	expect( page.url() ).toContain( 'template=accessories&product=500' );
 } );

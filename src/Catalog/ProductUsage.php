@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Catalog;
 use Casoware\CustomChoices\Engine\Catalog\HostProfile;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\DocumentOutline;
 use Casoware\CustomChoices\Storage\LibraryQuery;
 use Casoware\CustomChoices\Storage\OutlinePlace;
@@ -27,7 +28,7 @@ final readonly class ProductUsage {
 
 	private TargetsHosts $hosts;
 
-	public function __construct( private Database $database ) {
+	public function __construct( Database $database ) {
 		$this->library   = new LibrarySearch( $database );
 		$this->revisions = new Revisions( $database );
 		$this->hosts     = new TargetsHosts( $database );
@@ -37,15 +38,15 @@ final readonly class ProductUsage {
 	 * Definitions in which the product is a part. A variation also counts where its whole product is meant, and a
 	 * product where one of its variations is.
 	 *
-	 * @param int $id Of a product or variation.
+	 * @param int                   $id     Of a product or variation.
+	 * @param DefinitionStatus|null $status Null for every one that is not in the trash.
 	 */
-	public function as_component( int $id, int $page, int $per_page ): UsagePage {
+	public function as_component( int $id, int $page, int $per_page, ?DefinitionStatus $status = null ): UsagePage {
 		$parent = self::parent_of( $id );
 
 		return $this->page(
+			new LibraryQuery( $status, '', 'title', false, $page, $per_page ),
 			new LibraryFilters( component: $id ),
-			$page,
-			$per_page,
 			static fn( DocumentOutline $outline ): array => LibrarySearch::places( $outline, $id, $parent ),
 			static fn(): array => array()
 		);
@@ -54,16 +55,16 @@ final readonly class ProductUsage {
 	/**
 	 * Definitions whose targets reach the product, or at least one of its variations.
 	 *
-	 * @param int $id Of a product or variation.
+	 * @param int                   $id     Of a product or variation.
+	 * @param DefinitionStatus|null $status Null for every one that is not in the trash.
 	 */
-	public function as_host( int $id, int $page, int $per_page ): UsagePage {
+	public function as_host( int $id, int $page, int $per_page, ?DefinitionStatus $status = null ): UsagePage {
 		$parent = self::parent_of( $id );
 		$hosts  = $this->hosts->family( $parent ?? $id, null === $parent ? null : $id );
 
 		return $this->page(
+			new LibraryQuery( $status, '', 'title', false, $page, $per_page ),
 			null === $parent ? new LibraryFilters( product: $id ) : new LibraryFilters( variation: $id ),
-			$page,
-			$per_page,
 			static fn(): array => array(),
 			static fn( DocumentOutline $outline ): array => self::reaching( $outline, $hosts )
 		);
@@ -73,32 +74,38 @@ final readonly class ProductUsage {
 	 * @param callable(DocumentOutline): list<OutlinePlace> $places
 	 * @param callable(DocumentOutline): list<stdClass>     $targets
 	 */
-	private function page( LibraryFilters $filters, int $page, int $per_page, callable $places, callable $targets ): UsagePage {
-		$found     = $this->library->page( new LibraryQuery( null, '', 'title', false, $page, $per_page ), $filters );
+	private function page( LibraryQuery $query, LibraryFilters $filters, callable $places, callable $targets ): UsagePage {
+		$found     = $this->library->page( $query, $filters );
 		$published = array();
 
 		foreach ( $found->items as $item ) {
 			$published[ $item->state->stored->key ] = $item->state->stored->published_revision;
 		}
 
-		$texts = $this->revisions->texts( array_filter( $published, is_int( ... ) ) );
-		$uses  = array();
-		$ids   = array();
+		$texts    = $this->revisions->texts( array_filter( $published, is_int( ... ) ) );
+		$uses     = array();
+		$products = array();
+		$terms    = array();
 
 		foreach ( $found->items as $item ) {
 			$text     = $texts[ $item->state->stored->key ]['document'] ?? null;
 			$outlines = array( $item->draft, null === $text ? null : DocumentOutline::of( (string) $text ) );
 			$here     = self::merge( ...array_map( static fn( ?DocumentOutline $outline ): array => null === $outline ? array() : $places( $outline ), $outlines ) );
-			$uses[]   = new UsedIn( $item, array_slice( $here, 0, self::MAX_PLACES ), count( $here ) > self::MAX_PLACES, self::merge( ...array_map( static fn( ?DocumentOutline $outline ): array => null === $outline ? array() : $targets( $outline ), $outlines ) ) );
+			$reached  = self::merge( ...array_map( static fn( ?DocumentOutline $outline ): array => null === $outline ? array() : $targets( $outline ), $outlines ) );
+			$hosts    = $outlines[1]->include ?? array();
+			$uses[]   = new UsedIn( $item, array_slice( $here, 0, self::MAX_PLACES ), count( $here ) > self::MAX_PLACES, $reached, $hosts );
 
 			foreach ( array_slice( $here, 0, self::MAX_PLACES ) as $place ) {
-				$ids[] = $place[0]->variation_id ?? $place[0]->product_id;
+				$products[] = $place[0]->variation_id ?? $place[0]->product_id;
+			}
+
+			foreach ( array( ...$hosts, ...array_column( $reached, 0 ) ) as $target ) {
+				array_push( $products, $target->productId ?? null, $target->variationId ?? null );
+				array_push( $terms, $target->category ?? null, $target->tag ?? null );
 			}
 		}
 
-		$ids = array_values( array_diff( array_unique( $ids ), array_keys( $found->products ) ) );
-
-		return new UsagePage( $uses, $found->total, $found->products + $this->names( $ids ), $found->terms );
+		return new UsagePage( $uses, $found->total, $this->library->product_names( $products ), $this->library->term_names( $terms ) );
 	}
 
 	/**
@@ -140,19 +147,5 @@ final readonly class ProductUsage {
 	/** @return int|null Null for a product that is no variation. */
 	private static function parent_of( int $id ): ?int {
 		return 'product_variation' === get_post_type( $id ) ? (int) wp_get_post_parent_id( $id ) : null;
-	}
-
-	/**
-	 * @param list<int> $ids
-	 * @return array<int, string>
-	 */
-	private function names( array $ids ): array {
-		if ( array() === $ids ) {
-			return array();
-		}
-
-		$rows = $this->database->rows( 'SELECT ID AS id, post_title AS name FROM %i WHERE ID IN (%d' . str_repeat( ', %d', count( $ids ) - 1 ) . ')', Database::store_table( 'posts' ), ...$ids );
-
-		return array_map( static fn( ?string $name ): string => html_entity_decode( (string) $name, ENT_QUOTES, 'UTF-8' ), array_column( $rows, 'name', 'id' ) );
 	}
 }
