@@ -82,7 +82,7 @@ A selection that cannot be bought is answered with the status of its first issue
 
 An answer can be lost for good, for example when the page is closed. Each product in the cart names the `requestId` that it was added or last changed with, so you can look it up there.
 
-The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `requestId`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers` and `removable`, which is `false` for a part that cannot go alone.
+The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `requestId`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. `operations` names what is possible now: only `remove` while the product cannot be sold. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers` and `removable`, which is `false` for a part that cannot go alone.
 
 ## Definitions
 

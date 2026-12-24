@@ -10,6 +10,8 @@ use Casoware\CustomChoices\Storefront\AcceptLink;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
+use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 /** What the cart says about the rows of a group, and the link that accepts a new price. */
@@ -89,6 +91,102 @@ final class GroupDisplayTest extends StoreTestCase {
 		$this->assertSame( 1, substr_count( $page, 'class="remove"' ) );
 		$this->assertSame( 4, substr_count( $page, 'cwchoice-part"' ) );
 		$this->assertSame( 0, substr_count( $page, 'type="number"' ) );
+	}
+
+	/**
+	 * Why a product has no form at the moment: what happens, and what undoes it.
+	 *
+	 * @return array<string, array{Closure(self): mixed, Closure(self): mixed}>
+	 */
+	public static function closed_hosts(): array {
+		$patch = static fn( string $key, string $value ): Closure => static fn( self $test ): mixed => $test->patch_catalog( array( 100 => array( $key => $value ) ) );
+
+		return array(
+			'not for sale'           => array( $patch( 'salesMode', 'not_for_sale' ), $patch( 'salesMode', 'retail' ) ),
+			'not published'          => array( $patch( 'publication', 'draft' ), $patch( 'publication', 'publish' ) ),
+			'without a price'        => array(
+				static function (): void {
+					add_filter( 'woocommerce_product_variation_get_price', '__return_empty_string' );
+				},
+				static function (): void {
+					remove_filter( 'woocommerce_product_variation_get_price', '__return_empty_string' );
+				},
+			),
+			'its choices are paused' => array(
+				static fn() => DefinitionStore::open()->pause( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version ),
+				static fn() => DefinitionStore::open()->resume( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version ),
+			),
+		);
+	}
+
+	/**
+	 * Nobody is sent to a page without a form. The group can go, and is in order again as soon as the product is.
+	 *
+	 * @param Closure(self): mixed $close
+	 * @param Closure(self): mixed $open
+	 */
+	#[DataProvider( 'closed_hosts' )]
+	public function test_a_group_whose_product_has_no_form_can_only_be_removed( Closure $close, Closure $open ): void {
+		$text = 'This product is not available at the moment. Please remove it from your cart, or try again later.';
+		$close( $this );
+		$this->next_request();
+
+		$items = $this->items();
+		$this->assertSame( array( 'blocked', array( 'remove' ) ), $this->state_and_operations() );
+		$this->assertSame( $text, self::details( $items['host'] )['Please check'] );
+		$this->assertArrayNotHasKey( '', self::details( $items['host'] ), 'No link' );
+		$this->assertTrue( ( (array) ( (array) $items['host']['extensions'] )['casoware-custom-choices'] )['removable'] );
+
+		$page = $this->classic_cart();
+		$this->assertStringContainsString( $text, $page );
+		$this->assertStringNotContainsString( 'Reconfigure', $page );
+		$this->assertStringContainsString( 'class="remove"', $page );
+
+		$open( $this );
+		$this->next_request();
+		$this->assertSame( array( 'ok', array( 'replace', 'quantity', 'remove' ) ), $this->state_and_operations() );
+		$this->assertSame( 'Edit choices', self::details( $this->items()['host'] )[''] );
+	}
+
+	/** WooCommerce drops such a row when it loads a cart, and the group would never be complete again. */
+	public function test_a_part_that_is_not_published_stays_until_it_is_back(): void {
+		$this->patch_catalog( array( 601 => array( 'publication' => 'draft' ) ) );
+		$this->next_request();
+		$this->assertCount( 5, WC()->cart->get_cart() );
+		$this->assertSame( array( 'blocked', array( 'replace', 'quantity', 'remove' ) ), $this->state_and_operations() );
+
+		$this->patch_catalog( array( 601 => array( 'publication' => 'publish' ) ) );
+		$this->next_request();
+		$this->assertSame( 'ok', $this->state_and_operations()[0] );
+	}
+
+	/** WooCommerce shows no form for a simple product that is sold out. One with variations keeps its form. */
+	public function test_a_sold_out_product_is_configured_again_only_where_there_is_a_form(): void {
+		$this->patch_catalog(
+			array(
+				100 => array(
+					'stock'  => 0,
+					'status' => 'outofstock',
+				),
+			)
+		);
+		$this->next_request();
+		$this->assertContains( 'replace', $this->state_and_operations()[1] );
+
+		WC()->cart->empty_cart();
+		DefinitionStore::publish( 'mat@1' );
+		LiveCart::add( '{"hostId":850,"attributes":{},"quantity":1,"definitionRevision":"mat@1","answers":{"mounting":"loose"},"choices":[]}' );
+		$this->patch_catalog(
+			array(
+				850 => array(
+					'stock'  => 0,
+					'status' => 'outofstock',
+				),
+			)
+		);
+		$this->next_request();
+		$this->assertSame( array( 'blocked', array( 'remove' ) ), $this->state_and_operations() );
+		$this->assertStringEndsWith( 'Please remove it from your cart, or try again later.', self::details( $this->items()['host'] )['Please check'] );
 	}
 
 	public function test_an_ordinary_row_keeps_its_controls(): void {
@@ -178,6 +276,15 @@ final class GroupDisplayTest extends StoreTestCase {
 		}
 
 		throw new RuntimeException( 'Nobody handles the link.' );
+	}
+
+	/**
+	 * @return array{string, list<string>} Of the only group, as the Store API says it.
+	 */
+	private function state_and_operations(): array {
+		$group = $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['extensions']->{'casoware-custom-choices'}['groups'][0];
+
+		return array( $group['state'], $group['operations'] );
 	}
 
 	private function classic_cart(): string {

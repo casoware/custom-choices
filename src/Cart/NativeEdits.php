@@ -29,12 +29,24 @@ final class NativeEdits {
 	) {}
 
 	public function register(): void {
+		add_filter( 'woocommerce_cart_item_is_purchasable', array( $this, 'keep_closed' ), PHP_INT_MAX, 3 );
 		add_filter( 'woocommerce_update_cart_validation', array( $this, 'skip_vanished' ), PHP_INT_MAX, 2 );
 		add_action( 'woocommerce_after_cart_item_quantity_update', array( $this, 'change_quantity' ), 10, 4 );
 		add_action( 'woocommerce_remove_cart_item', array( $this, 'keep' ), 10, 2 );
 		add_action( 'woocommerce_cart_item_removed', array( $this, 'remove' ), 10, 2 );
 		add_action( 'woocommerce_cart_item_restored', array( $this, 'restore' ), 10, 2 );
 		add_filter( 'woocommerce_cart_item_removed_notice_type', array( $this, 'silence' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * When a cart is loaded, WooCommerce drops the rows of products that cannot be bought now, for good. Of a group,
+	 * the rest would stay. The evaluation asks the same about every product and closes the checkout, until the product
+	 * is back or the shopper removes the group.
+	 *
+	 * @param mixed $row Of the cart.
+	 */
+	public function keep_closed( mixed $is_purchasable, mixed $key, mixed $row ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
+		return is_array( $row ) && null !== CartRows::group_of( $row ) ? true : $is_purchasable;
 	}
 
 	/**

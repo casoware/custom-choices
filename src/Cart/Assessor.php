@@ -121,7 +121,7 @@ final class Assessor {
 					continue;
 				}
 
-				$this->found[ $id ] = $this->assess( $cart, $group );
+				$this->found[ $id ] = $this->with_form( $cart, $group, $this->assess( $cart, $group ) );
 				$is_cheaper         = $is_cheaper || $this->found[ $id ]->is_reduced;
 			}
 
@@ -136,9 +136,18 @@ final class Assessor {
 
 		foreach ( $this->found as $id => $assessment ) {
 			if ( GroupState::Ok === $assessment->state && ! $this->prices->is_verified( (string) $id ) ) {
-				$this->found[ $id ] = new Assessment( GroupState::Blocked, Rejection::because( 'quote_changed', '', $assessment->offer ), $assessment->offer, is_off: true );
+				$this->found[ $id ] = new Assessment( GroupState::Blocked, Rejection::because( 'quote_changed', '', $assessment->offer ), $assessment->offer, is_off: true, has_form: $assessment->has_form );
 			}
 		}
+	}
+
+	/** A group that is in order under a definition has its form. For any other one it has to be looked up. */
+	private function with_form( WC_Cart $cart, Group $group, Assessment $found ): Assessment {
+		if ( GroupState::Blocked !== $found->state && '' !== (string) $found->offer?->plan?->revisions ) {
+			return $found;
+		}
+
+		return null !== $group->host_key && HostForm::is_shown( $this->quotes, (int) $cart->cart_contents[ $group->host_key ]['product_id'] ) ? $found : $found->without_form();
 	}
 
 	private function assess( WC_Cart $cart, Group $group ): Assessment {

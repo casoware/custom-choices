@@ -91,12 +91,16 @@ final readonly class Group {
 	 * @return list<string>
 	 */
 	public function operations(): array {
+		// Without a form there is nothing to choose again.
+		$replace = false === $this->assessment?->has_form ? array() : array( 'replace' );
+
 		return match ( true ) {
-			null === $this->host_key                  => array( 'remove' ),
-			GroupState::Changed === $this->state()    => array( 'replace', 'remove', 'accept' ),
+			null === $this->host_key                                         => array( 'remove' ),
+			GroupState::Changed === $this->state()                           => array( ...$replace, 'remove', 'accept' ),
+			array() === $replace && GroupState::Blocked === $this->state()   => array( 'remove' ),
 			// Another quantity can help when the stock is short.
-			$this->is_complete()                      => array( 'replace', 'quantity', 'remove' ),
-			default                                   => array( 'replace', 'remove' ),
+			$this->is_complete()                                             => array( ...$replace, 'quantity', 'remove' ),
+			default                                                          => array( ...$replace, 'remove' ),
 		};
 	}
 

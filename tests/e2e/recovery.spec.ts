@@ -253,6 +253,42 @@ for ( const kind of CARTS ) {
 			await cart.open( store );
 			await removeRest( page, cart );
 		} );
+
+		test( 'a group whose product is not sold now waits for it, or is removed', async ( {
+			page,
+			store,
+		} ) => {
+			const cart = new CartPage( page, kind );
+			const host = cart.row( 'Cab' );
+			const text =
+				'This product is not available at the moment. Please remove it from your cart, or try again later.';
+			await buyCable( page, store );
+			await page.goto( '/?add-to-cart=850' );
+			await store.patchCatalog( { 100: { salesMode: 'not_for_sale' } } );
+			await cart.open( store );
+			await expect( cart.error() ).toContainText( text );
+			await expect( host ).toContainText( text );
+			await expect(
+				page.getByRole( 'link', { name: /Reconfigure|Edit choices/ } )
+			).toHaveCount( 0 );
+
+			await store.patchCatalog( { 100: { salesMode: 'retail' } } );
+			await cart.open( store );
+			await expect(
+				host.getByRole( 'link', { name: 'Edit choices' } )
+			).toBeVisible();
+			await expect( cart.error() ).toHaveCount( 0 );
+			expect( await groups( page ) ).toMatchObject( [
+				{ version: 1, state: 'ok', subtotal: 12120 },
+			] );
+
+			await store.patchCatalog( { 100: { salesMode: 'not_for_sale' } } );
+			await cart.open( store );
+			await cart.remover( host ).click();
+			await expect( cart.rows() ).toHaveCount( 1 );
+			await expect( cart.error() ).toHaveCount( 0 );
+			await expect( cart.row( 'Demo Mat' ) ).toBeVisible();
+		} );
 	} );
 }
 

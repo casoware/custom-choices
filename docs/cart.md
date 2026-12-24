@@ -42,6 +42,8 @@ A configured product that waits in a cart is checked again with every page.
 
 All of this works without JavaScript in the shortcode pages.
 
+When the product itself cannot be configured now, because it is not for sale, its choices are paused or it is sold out and has no form, there is no "Reconfigure". The shopper reads that it is not available and can remove it. As soon as the product is back, everything in the cart is in order again.
+
 When a part is missing, for example because other code took its row out of the cart, the checkout is closed until the shopper chooses "Reconfigure", where all answers are still filled in, or "Remove". Without the main product there is nothing to configure, and "Remove" at any part removes what is left.
 
 ## Lost connections and several tabs
