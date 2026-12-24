@@ -38,6 +38,12 @@ export class Configurator {
 	private last = '';
 
 	/**
+	 * What the shopper wanted to buy before WooCommerce had found the variation of the chosen attributes. It looks for
+	 * it only after the page has opened, and may have to ask the shop. The press counts until the choices change.
+	 */
+	private early = '';
+
+	/**
 	 * @param root   Element of the configurator.
 	 * @param form   Of WooCommerce, around it.
 	 * @param config From the page.
@@ -107,6 +113,18 @@ export class Configurator {
 		return JSON.stringify( this.selection() );
 	}
 
+	/** What the shopper chose. The variation is not part of it, because it follows from the attributes. */
+	private choices(): string {
+		return JSON.stringify( {
+			...this.selection(),
+			variationId: undefined,
+		} );
+	}
+
+	private get hasVariation(): boolean {
+		return Boolean( this.selection().variationId );
+	}
+
 	private changed(): void {
 		this.view.openAsks();
 		const body = this.body();
@@ -117,6 +135,7 @@ export class Configurator {
 		}
 
 		this.last = body;
+		this.early = this.early === this.choices() ? this.early : '';
 		this.emit( 'changed', { selection: JSON.parse( body ) } );
 
 		if ( this.quote ) {
@@ -125,6 +144,10 @@ export class Configurator {
 
 		this.quote = null;
 		this.schedule();
+
+		if ( this.early !== '' && ! this.isSubmitting ) {
+			this.buy();
+		}
 	}
 
 	private schedule(): void {
@@ -269,18 +292,26 @@ export class Configurator {
 		this.view.showStatus( this.config.texts.busy );
 
 		try {
-			const quote = await this.settle();
+			this.early = this.hasVariation ? '' : this.choices();
+			let quote = await this.settle();
+
+			if ( ! quote && this.early !== '' ) {
+				this.early = '';
+				quote = await this.settle();
+			}
 
 			if ( ! quote ) {
 				// The shopper went on choosing. The next price tells what is open.
 				this.view.showStatus( '' );
 			} else if ( quote.valid ) {
+				this.early = '';
 				await this.commit( quote );
 			} else {
 				this.show( quote );
 				this.view.focusMessages();
 			}
 		} catch ( error ) {
+			this.early = '';
 			this.fail( error, () => this.buy() );
 		} finally {
 			this.isSubmitting = false;

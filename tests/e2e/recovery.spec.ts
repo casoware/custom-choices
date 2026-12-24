@@ -176,6 +176,71 @@ test(
 	}
 );
 
+test(
+	'a press before WooCommerce has found the variation is not lost',
+	{ tag: '@Q04' },
+	async ( { page, store } ) => {
+		await buyCable( page, store );
+		const [ group ] = await groups( page );
+		const quotes: unknown[] = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().endsWith( '/quote' ) ) {
+				quotes.push( request.postDataJSON().selection.variationId );
+			}
+		} );
+		await page.addInitScript( () =>
+			document.addEventListener( 'DOMContentLoaded', () =>
+				window.setTimeout( () =>
+					document
+						.querySelector< HTMLElement >(
+							'form.cart button[type="submit"]'
+						)
+						?.click()
+				)
+			)
+		);
+		await page.goto( `/product/cab/?cwchoice_edit=${ group?.id }` );
+		await expect( page ).toHaveURL( /cart\/$/ );
+		expect( quotes.at( 0 ) ).toBeFalsy();
+		expect( quotes.at( -1 ) ).toBe( 101 );
+		expect( await groups( page ) ).toMatchObject( [
+			{ id: group?.id, state: 'ok', subtotal: 12120 },
+		] );
+	}
+);
+
+test(
+	'an early press does not count for choices that the shopper makes after it',
+	{ tag: '@Q04' },
+	async ( { page, store } ) => {
+		await buyCable( page, store );
+		const before = await groups( page );
+		const asked: string[] = [];
+		page.on( 'request', ( request ) => asked.push( request.url() ) );
+		await page.addInitScript( () =>
+			document.addEventListener( 'DOMContentLoaded', () =>
+				window.setTimeout( () => {
+					const form = document.querySelector( 'form.cart' );
+					form?.querySelector< HTMLElement >(
+						'button[type="submit"]'
+					)?.click();
+					form?.querySelector< HTMLElement >(
+						'#cwchoice-100-sleeve'
+					)?.click();
+				} )
+			)
+		);
+		await page.goto( `/product/cab/?cwchoice_edit=${ before[ 0 ]?.id }` );
+		await expect( total( page ) ).not.toHaveText( '$121.20' );
+		await expect( status( page ) ).toHaveText( '' );
+		await expect( page ).toHaveURL( /cwchoice_edit/ );
+		expect(
+			asked.filter( ( url ) => url.includes( 'cart/extensions' ) )
+		).toEqual( [] );
+		expect( await groups( page ) ).toEqual( before );
+	}
+);
+
 /**
  * A part is gone. The answers are still there, so the shopper only has to confirm them.
  *
