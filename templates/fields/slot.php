@@ -5,7 +5,7 @@
  * @var array{
  *     id: string, path: string, name: string, state: string, label: string, help: string, required: bool, enabled: bool, reason: string, error: string,
  *     input: 'checkbox'|'radio', multiple: bool, is_empty: bool, limits: string, incentive: string,
- *     products: list<array{id: string, key: string, name: string, label: string, image: string, price: string, checked: bool, enabled: bool, reason: string, asks: list<array<string, mixed>>, details: array<string, mixed>|null}>,
+ *     products: list<array{id: string, key: string, name: string, label: string, image: string, price: string, instead: string, checked: bool, enabled: bool, reason: string, asks: list<array<string, mixed>>, details: array<string, mixed>|null}>,
  *     details: array<string, mixed>|null
  * } $view
  */
@@ -36,6 +36,9 @@ defined( 'ABSPATH' ) || exit;
 				<?php echo wp_kses_post( $cwchoice_product['image'] ); ?>
 				<span class="cwchoice-choice__name"><?php echo esc_html( $cwchoice_product['label'] ); ?></span>
 				<span class="cwchoice-price"><?php echo esc_html( $cwchoice_product['price'] ); ?></span>
+				<?php if ( '' !== $cwchoice_product['instead'] ) : ?>
+					<span class="cwchoice-hint"><?php echo esc_html( $cwchoice_product['instead'] ); ?></span>
+				<?php endif; ?>
 			</label>
 			<?php if ( '' !== $cwchoice_product['reason'] ) : ?>
 				<p class="cwchoice-reason"><?php echo esc_html( $cwchoice_product['reason'] ); ?></p>

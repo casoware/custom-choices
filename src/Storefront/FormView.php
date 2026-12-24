@@ -34,6 +34,7 @@ final readonly class FormView {
 	private NumberFormat $numbers;
 	private AddedProducts $added;
 	private Limits $limits;
+	private OffersText $offers;
 
 	/** @var array<string, string> Messages by path of the control that has the issue. */
 	private array $errors;
@@ -52,6 +53,7 @@ final readonly class FormView {
 		$this->decimals = $offer->plan->prices->decimals ?? wc_get_price_decimals();
 		$this->prices   = new PriceText( $this->decimals );
 		$this->numbers  = NumberFormat::of_shop();
+		$this->offers   = new OffersText( $this->prices );
 		$this->added    = new AddedProducts( $this->prices );
 		$this->limits   = new Limits( $this->numbers, $this->prices, $this->decimals );
 		$errors         = array();
@@ -281,11 +283,12 @@ final readonly class FormView {
 					'image'   => self::image( $product['imageId'] ),
 					/* translators: %s: price of one unit. */
 					'price'   => null === $price ? '' : ( 0 === $price ? $this->prices->extra( 0 ) : sprintf( __( '%s each', 'casoware-custom-choices' ), $this->prices->extra( $this->prices->displayed( $price, $product['variationId'] ?? $product['productId'] ) ) ) ),
+					'instead' => $this->offers->instead( $product ),
 					'checked' => $is_checked,
 					'enabled' => $product['enabled'] && $product['available'],
 					'reason'  => AddedProducts::reason( $product['reason'], array( $product ) ),
 					'asks'    => AddedProducts::of_product( $this->choice_name( $row_path, 'attributes' ) . "[$key]", self::id( $this->product_id, "$row_path/$key" ), $product, $is_checked, static fn( string $axis ): string => $is_checked && is_string( $choice->attributes->{$axis} ?? null ) ? $choice->attributes->{$axis} : '' ),
-					'details' => $control['multiple'] ? $this->details( $control, $row_path, $choice ) : null,
+					'details' => $control['multiple'] ? $this->details( $control, $row_path, $choice, array( $product ) ) : null,
 				);
 			}
 		}
@@ -298,7 +301,7 @@ final readonly class FormView {
 			'limits'    => $this->limits->of( $control ),
 			'is_empty'  => array() === $chosen,
 			'products'  => $rows,
-			'details'   => $control['multiple'] ? null : $this->details( $control, $path, $chosen[ $path ] ?? null ),
+			'details'   => $control['multiple'] ? null : $this->details( $control, $path, $chosen[ $path ] ?? null, $control['products'] ),
 			'incentive' => $this->incentive( $control['hostIncentive'] ),
 		);
 	}
@@ -306,11 +309,13 @@ final readonly class FormView {
 	/**
 	 * What belongs to one chosen product: its number and the questions about it.
 	 *
-	 * @param array<string, mixed> $control Of the slot.
+	 * @param array<string, mixed>       $control  Of the slot.
+	 * @param list<array<string, mixed>> $products That it can be.
 	 * @return array<string, mixed>
 	 */
-	private function details( array $control, string $path, ?object $choice ): array {
+	private function details( array $control, string $path, ?object $choice, array $products ): array {
 		$units = $control['units'] ?? null;
+		$own   = 'linked' === $control['link'] ? '' : $this->offers->own( $products );
 
 		return array(
 			'chosen'      => null !== $choice,
@@ -318,8 +323,10 @@ final readonly class FormView {
 				'id'    => self::id( $this->product_id, "$path/units" ),
 				'name'  => $this->choice_name( $path, 'units' ),
 				'value' => is_scalar( $choice->units ?? null ) ? (string) $choice->units : (string) $units['default'],
+				'text'  => OffersText::fixed( $units ),
 			),
-			'independent' => 'shopper' !== $control['link'] ? null : array(
+			'own'         => $own,
+			'independent' => 'shopper' !== $control['link'] || '' === $own ? null : array(
 				'id'      => self::id( $this->product_id, "$path/independent" ),
 				'name'    => $this->choice_name( $path, 'independent' ),
 				'checked' => true === ( $choice->independent ?? null ),
