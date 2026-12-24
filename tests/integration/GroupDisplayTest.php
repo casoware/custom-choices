@@ -99,11 +99,9 @@ final class GroupDisplayTest extends StoreTestCase {
 	 * @return array<string, array{Closure(self): mixed, Closure(self): mixed}>
 	 */
 	public static function closed_hosts(): array {
-		$patch = static fn( string $key, string $value ): Closure => static fn( self $test ): mixed => $test->patch_catalog( array( 100 => array( $key => $value ) ) );
-
 		return array(
-			'not for sale'           => array( $patch( 'salesMode', 'not_for_sale' ), $patch( 'salesMode', 'retail' ) ),
-			'not published'          => array( $patch( 'publication', 'draft' ), $patch( 'publication', 'publish' ) ),
+			'not for sale'           => array( self::patch( 'salesMode', 'not_for_sale' ), self::patch( 'salesMode', 'retail' ) ),
+			'not published'          => array( self::patch( 'publication', 'draft' ), self::patch( 'publication', 'publish' ) ),
 			'without a price'        => array(
 				static function (): void {
 					add_filter( 'woocommerce_product_variation_get_price', '__return_empty_string' );
@@ -117,6 +115,13 @@ final class GroupDisplayTest extends StoreTestCase {
 				static fn() => DefinitionStore::open()->resume( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version ),
 			),
 		);
+	}
+
+	/** @return Closure(self): void Changes the main product. */
+	private static function patch( string $key, string $value ): Closure {
+		return static function ( self $test ) use ( $key, $value ): void {
+			$test->patch_catalog( array( 100 => array( $key => $value ) ) );
+		};
 	}
 
 	/**

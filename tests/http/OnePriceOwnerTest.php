@@ -221,8 +221,11 @@ final class OnePriceOwnerTest extends HttpTestCase {
 		$this->assertSame( array( 'blocked', $before['id'], $before['version'] ), array( $during['state'], $during['id'], $during['version'] ) );
 		$this->assertSame( array( array( 'owner_conflict', self::REFUSAL ) ), array_map( static fn( array $issue ): array => array( $issue['error'], $issue['message'] ), $during['issues'] ) );
 		$this->assertSame( $rows, $this->rows( $shopper ) );
+		$this->assertSame( array( 'remove' ), $during['operations'], 'Its page has no form to choose again.' );
 
-		$this->assertStringContainsString( self::REFUSAL, $shopper->get( '/classic-cart/' )->body );
+		$cart = $shopper->get( '/classic-cart/' )->body;
+		$this->assertStringContainsString( self::REFUSAL . ' Please remove it from your cart, or try again later.', $cart );
+		$this->assertStringNotContainsString( 'Reconfigure', $cart );
 
 		foreach ( array(
 			'quantity' => array( 'quantity' => 2 ),

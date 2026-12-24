@@ -147,7 +147,10 @@ final class Assessor {
 			return $found;
 		}
 
-		return null !== $group->host_key && HostForm::is_shown( $this->quotes, (int) $cart->cart_contents[ $group->host_key ]['product_id'] ) ? $found : $found->without_form();
+		// Another plugin charges for the options of this product, whatever variation the shopper would take instead.
+		$is_owned = 'owner_conflict' === $found->reason?->code();
+
+		return null !== $group->host_key && ! $is_owned && HostForm::is_shown( $this->quotes, (int) $cart->cart_contents[ $group->host_key ]['product_id'] ) ? $found : $found->without_form();
 	}
 
 	private function assess( WC_Cart $cart, Group $group ): Assessment {
