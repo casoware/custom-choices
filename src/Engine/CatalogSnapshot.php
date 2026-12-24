@@ -57,10 +57,7 @@ final readonly class CatalogSnapshot {
 	 * Whether the product may be bought on its own. A parent limits what its variations permit.
 	 */
 	public function sells_standalone( Product $product ): bool {
-		$parent = $this->parent_of( $product );
-
-		return in_array( $product->sales_mode ?? SalesMode::Retail, SalesMode::STANDALONE, true )
-			&& ( null === $parent || in_array( $parent->sales_mode ?? SalesMode::Retail, SalesMode::STANDALONE, true ) );
+		return SalesMode::sells_standalone( $product->sales_mode, $this->parent_of( $product )?->sales_mode );
 	}
 
 	/**
@@ -68,9 +65,8 @@ final readonly class CatalogSnapshot {
 	 */
 	public function sells_as_component( Product $product ): bool {
 		$parent = $this->parent_of( $product );
-		$own    = $product->sales_mode ?? ( null === $parent ? SalesMode::Retail : null );
 
-		return ( null === $own || in_array( $own, SalesMode::COMPONENT, true ) ) && ( null === $parent || in_array( $parent->sales_mode ?? SalesMode::Retail, SalesMode::COMPONENT, true ) );
+		return SalesMode::sells_as_component( $product->sales_mode, $parent?->sales_mode, null !== $parent );
 	}
 
 	/**

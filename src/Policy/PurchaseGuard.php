@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Policy;
 
+use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Throwable;
 
@@ -103,7 +104,7 @@ final readonly class PurchaseGuard {
 
 	private function sales_refusal( int $product_id, int $variation_id ): ?string {
 		$ids   = array_values( array_filter( array( $product_id, $variation_id ) ) );
-		$modes = array_filter( array_map( static fn( int $id ): mixed => get_post_meta( $id, SnapshotBuilder::SALES_MODE, true ), $ids ) );
+		$modes = array_filter( array_map( static fn( int $id ): mixed => get_post_meta( $id, SalesModes::META, true ), $ids ) );
 
 		// Most products have no policy; they cost no further statement.
 		if ( array() === $modes ) {

@@ -7,7 +7,6 @@ namespace Casoware\CustomChoices\Catalog;
 use Casoware\CustomChoices\Engine\Catalog\Backorders;
 use Casoware\CustomChoices\Engine\Catalog\Product;
 use Casoware\CustomChoices\Engine\Catalog\ProductType;
-use Casoware\CustomChoices\Engine\Catalog\SalesMode;
 use Casoware\CustomChoices\Engine\Catalog\StockPool;
 use Casoware\CustomChoices\Engine\Catalog\StockStatus;
 use Casoware\CustomChoices\Engine\CatalogSnapshot;
@@ -23,9 +22,6 @@ use WC_Product_Variation;
  * amounts only on copies in the cart, so they never come back here.
  */
 final readonly class SnapshotBuilder {
-	/** Product metadata that holds a SalesMode. */
-	public const SALES_MODE = '_cwchoice_sales_mode';
-
 	private ProductRecords $records;
 
 	private ShopFacts $facts;
@@ -78,7 +74,7 @@ final readonly class SnapshotBuilder {
 			'publish' === $record->get_status(),
 			// Without a price WooCommerce refuses the sale as well. The evaluator reports that by its own name.
 			'' === (string) $record->get_price() || $record->is_purchasable(),
-			self::sales_mode( $id ),
+			SalesModes::own( $id ),
 			null === $active ? null : $prices->amounts[ $id ] ?? $active,
 			ProductType::Variable === $type ? null : ShopNumber::amount( $record->get_regular_price(), $decimals ),
 			null !== $active && $record->is_on_sale(),
@@ -117,15 +113,6 @@ final readonly class SnapshotBuilder {
 	 */
 	private static function own_sku( WC_Product $record ): string {
 		return trim( (string) $record->get_sku( 'edit' ) );
-	}
-
-	/**
-	 * A value that is not a mode closes every channel: it must not put a component on sale.
-	 */
-	private static function sales_mode( int $id ): ?SalesMode {
-		$mode = get_post_meta( $id, self::SALES_MODE, true );
-
-		return '' === $mode ? null : ( is_string( $mode ) ? SalesMode::tryFrom( $mode ) : null ) ?? SalesMode::Disabled;
 	}
 
 	/**

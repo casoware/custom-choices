@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Catalog\ProductResolver;
 use Casoware\CustomChoices\Catalog\ShopView;
+use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Catalog\Backorders;
@@ -296,7 +297,7 @@ final class SnapshotTest extends StoreTestCase {
 	}
 
 	public function test_a_policy_that_nobody_knows_closes_every_channel(): void {
-		update_post_meta( 300, SnapshotBuilder::SALES_MODE, 'Both ' );
+		update_post_meta( 300, SalesModes::META, 'Both ' );
 		$catalog = $this->view( 300, 201 )->catalog;
 		$this->assertSame( SalesMode::Disabled, $catalog->products[300]->sales_mode );
 		$this->assertSame( array( null, true, false ), array( $catalog->products[201]->sales_mode, $catalog->sells_as_component( $catalog->products[201] ), $catalog->sells_standalone( $catalog->products[201] ) ), 'The variation follows its parent.' );
