@@ -131,7 +131,9 @@ add_filter( 'wc_order_milestone_egg_enabled', '__return_false' );
 // Queued actions run when a test asks for it, never in the background of a page.
 add_filter( 'action_scheduler_allow_async_request_runner', '__return_false' );
 
-// The runner counts its time from the start of the process, and a whole suite runs in one.
+// The runner counts its time from the start of the process, and a whole suite runs in one. After a quarter of the limit
+// it would stop with the first action, because it expects the next ones to take as long as everything before.
+add_filter( 'action_scheduler_maximum_execution_time_likely_to_be_exceeded', '__return_false' );
 add_filter( 'action_scheduler_queue_runner_time_limit', static fn(): int => HOUR_IN_SECONDS );
 
 function run_actions(): int {
