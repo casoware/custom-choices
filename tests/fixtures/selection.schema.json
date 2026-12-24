@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Selection submitted by a shopper",
+  "type": "object",
+  "required": ["hostId", "quantity", "definitionRevision", "answers", "choices"],
+  "additionalProperties": false,
+  "properties": {
+    "hostId": { "type": "integer", "minimum": 1 },
+    "variationId": { "type": "integer", "minimum": 1 },
+    "attributes": { "$ref": "#/$defs/attributes" },
+    "quantity": { "type": "integer", "minimum": 1 },
+    "definitionRevision": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[1-9][0-9]*(\\+[A-Za-z][A-Za-z0-9_-]{0,63}@[1-9][0-9]*)*$" },
+    "answers": { "$ref": "#/$defs/answers" },
+    "bindingAttributes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/attributes" } },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["path", "productId", "units"], "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string" }, "productId": { "type": "integer", "minimum": 1 }, "variationId": { "type": "integer", "minimum": 1 },
+          "attributes": { "$ref": "#/$defs/attributes" }, "units": { "type": "integer", "minimum": 1 },
+          "independent": { "type": "boolean" }, "answers": { "$ref": "#/$defs/answers" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "answers": { "type": "object", "additionalProperties": { "type": ["string", "boolean", "array"], "items": { "type": "string" } } }
+  }
+}

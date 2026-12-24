@@ -1,0 +1,113 @@
+{
+  "about": "Canonical schema 1 definitions behind both vector files. `casePatches` holds RFC 6902 operations applied to the named definition for that case only.",
+  "definitions": {
+    "cable@7": {
+      "schemaVersion": 1, "id": "cable", "revision": 7, "preset": "fields",
+      "targets": {"include": [{"productId": 100}], "exclude": []},
+      "nodes": [
+        {"id": "length", "kind": "field", "type": "select", "label": "Length", "required": true, "options": [
+          {"id": "standard", "label": "Standard", "outcome": "base", "instruction": "Standard length"},
+          {"id": "long", "label": "Long", "outcome": "bindings", "bindings": [
+            {"role": "length", "productId": 600, "units": {"per": "host", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "virtual"}]}]},
+        {"id": "sleeve", "kind": "field", "type": "toggle", "label": "Sleeve", "required": false, "bindings": [
+          {"role": "sleeve", "productId": 601, "units": {"per": "host", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "installed"}]},
+        {"id": "label", "kind": "field", "type": "text", "label": "Label text", "required": false, "constraints": {"maxGraphemes": 12}, "bindings": [
+          {"role": "setup", "productId": 602, "units": {"per": "group", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "virtual"}]},
+        {"id": "offer", "kind": "slot", "label": "Add an adapter", "required": false, "source": {"products": [{"productId": 300}]},
+          "select": {"min": 0, "max": 1}, "units": {"per": "group", "min": 1, "max": 2, "step": 1, "default": 1},
+          "price": {"mode": "percentPayable", "basis": "active", "bps": 9000, "saleCap": true},
+          "hostIncentive": {"percentOffBps": 500}, "link": "linked", "fulfillment": "loose"}
+      ],
+      "rules": []
+    },
+    "kit@2": {
+      "schemaVersion": 1, "id": "kit", "revision": 2, "preset": "kit",
+      "targets": {"include": [{"productId": 400}], "exclude": []},
+      "package": {"mode": "assembled", "weight": "tare_plus_parts", "tareGrams": 100},
+      "nodes": [
+        {"id": "left", "kind": "slot", "label": "Left end", "required": true, "source": {"products": [{"productId": 200, "variationId": 201, "attributes": {"pa_end": "left"}}]},
+          "select": {"min": 1, "max": 1}, "units": {"per": "host", "min": 1, "max": 1, "step": 1, "default": 1}, "price": {"mode": "included"}, "link": "linked", "fulfillment": "installed"},
+        {"id": "right", "kind": "slot", "label": "Right end", "required": true, "source": {"products": [{"productId": 200, "variationId": 202, "attributes": {"pa_end": "right"}}]},
+          "select": {"min": 1, "max": 1}, "units": {"per": "host", "min": 1, "max": 1, "step": 1, "default": 1}, "price": {"mode": "included"}, "link": "linked", "fulfillment": "installed"},
+        {"id": "spare", "kind": "slot", "label": "Spare adapter", "required": false, "source": {"products": [{"productId": 300}]},
+          "select": {"min": 0, "max": 1}, "units": {"per": "host", "min": 1, "max": 2, "step": 1, "default": 1}, "price": {"mode": "catalog"}, "link": "linked", "fulfillment": "loose"}
+      ],
+      "rules": []
+    },
+    "guided@3": {
+      "schemaVersion": 1, "id": "guided", "revision": 3, "preset": "guided",
+      "targets": {"include": [{"productId": 500}], "exclude": []},
+      "nodes": [
+        {"id": "source", "kind": "field", "type": "radio", "label": "Source", "required": true, "options": [
+          {"id": "alpha", "label": "Alpha", "outcome": "base"}, {"id": "beta", "label": "Beta", "outcome": "base"}]},
+        {"id": "lead", "kind": "slot", "label": "Lead", "required": true, "source": {"products": [
+            {"productId": 200, "variationId": 201, "attributes": {"pa_end": "left"}},
+            {"productId": 200, "variationId": 202, "attributes": {"pa_end": "right"}},
+            {"productId": 203}]},
+          "select": {"min": 1, "max": 1}, "units": {"per": "host", "min": 1, "max": 1, "step": 1, "default": 1}, "price": {"mode": "included"}, "link": "linked", "fulfillment": "installed",
+          "children": [
+            {"id": "engraving", "kind": "field", "type": "text", "label": "Engraving", "required": false, "constraints": {"maxGraphemes": 20}, "bindings": [
+              {"role": "engraving", "productId": 603, "units": {"per": "group", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "virtual"}]}]},
+        {"id": "offer", "kind": "slot", "label": "Accessory", "required": false, "source": {"products": [{"productId": 300}]},
+          "select": {"min": 0, "max": 1}, "units": {"per": "group", "min": 1, "max": 2, "step": 1, "default": 1}, "price": {"mode": "catalog"}, "link": "linked", "fulfillment": "loose"}
+      ],
+      "rules": [
+        {"id": "lead-alpha", "when": {"eq": [{"field": "source"}, "alpha"]}, "then": [{"allowOnly": {"slot": "lead", "products": [201, 202]}}], "reason": "This source takes the narrow connector."},
+        {"id": "lead-beta", "when": {"eq": [{"field": "source"}, "beta"]}, "then": [{"allowOnly": {"slot": "lead", "products": [203]}}], "reason": "This source takes the wide connector."}
+      ]
+    },
+    "lamp@1": {
+      "schemaVersion": 1, "id": "lamp", "revision": 1, "preset": "fields",
+      "targets": {"include": [{"productId": 800}], "exclude": []},
+      "nodes": [
+        {"id": "mounting", "kind": "field", "type": "select", "label": "Mounting hardware", "required": true, "options": [
+          {"id": "none", "label": "None", "outcome": "none"},
+          {"id": "base", "label": "Base", "outcome": "base", "instruction": "Supplied bracket"},
+          {"id": "loose", "label": "Loose clip", "outcome": "bindings", "bindings": [
+            {"role": "clip", "productId": 810, "units": {"per": "host", "count": 1}, "price": {"mode": "fixed", "amount": 400}, "fulfillment": "loose"}]},
+          {"id": "fitted", "label": "Fitted clip", "outcome": "bindings", "bindings": [
+            {"role": "clip", "productId": 810, "units": {"per": "host", "count": 1}, "price": {"mode": "fixed", "amount": 1000}, "fulfillment": "installed"}]},
+          {"id": "split", "label": "Clip and fitting service", "outcome": "bindings", "bindings": [
+            {"role": "clip", "productId": 810, "units": {"per": "host", "count": 1}, "price": {"mode": "fixed", "amount": 400}, "fulfillment": "installed"},
+            {"role": "fit", "productId": 820, "units": {"per": "host", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "virtual"}]},
+          {"id": "legacy", "label": "Old bracket", "outcome": "none", "visible": false}]},
+        {"id": "shade", "kind": "field", "type": "select", "label": "Shade", "required": false, "options": [
+          {"id": "color", "label": "Colored shade", "outcome": "bindings", "bindings": [
+            {"role": "shade", "productId": 830, "variationId": 831, "attributes": {"pa_color": {"ask": true}}, "units": {"per": "host", "count": 1}, "price": {"mode": "catalog"}, "fulfillment": "loose"}]}]},
+        {"id": "card", "kind": "field", "type": "select", "label": "Gift card", "required": false, "options": [
+          {"id": "include", "label": "Include a card", "outcome": "bindings", "bindings": [
+            {"role": "card", "productId": 840, "units": {"per": "host", "count": 1}, "price": {"mode": "included"}, "fulfillment": "loose"}]}]}
+      ],
+      "rules": []
+    },
+    "mat@1": {
+      "schemaVersion": 1, "id": "mat", "revision": 1, "preset": "fields",
+      "targets": {"include": [{"productId": 850}], "exclude": []},
+      "nodes": [
+        {"id": "mounting", "kind": "field", "type": "select", "label": "Mounting hardware", "required": false, "options": [
+          {"id": "loose", "label": "Loose clip", "outcome": "bindings", "bindings": [
+            {"role": "clip", "productId": 810, "units": {"per": "host", "count": 1}, "price": {"mode": "fixed", "amount": 400}, "fulfillment": "loose"}]}]}
+      ],
+      "rules": []
+    }
+  },
+  "casePatches": {
+    "C08": [{"op": "replace", "path": "/nodes/3/link", "value": "independent"}],
+    "C09": [{"op": "replace", "path": "/nodes/3/price", "value": {"mode": "percentPayable", "basis": "regular", "bps": 9500, "saleCap": true}}],
+    "C10": [
+      {"op": "add", "path": "/nodes/-", "value": {"id": "serviceA", "kind": "field", "type": "toggle", "label": "Service A", "required": false, "bindings": [
+        {"role": "serviceA", "productId": 604, "units": {"per": "host", "count": 1}, "price": {"mode": "percentOfHost", "basis": "active", "bps": 1000}, "fulfillment": "virtual"}]}},
+      {"op": "add", "path": "/nodes/-", "value": {"id": "serviceB", "kind": "field", "type": "toggle", "label": "Service B", "required": false, "bindings": [
+        {"role": "serviceB", "productId": 605, "units": {"per": "host", "count": 1}, "price": {"mode": "percentOfHost", "basis": "active", "bps": 1000}, "fulfillment": "virtual"}]}}],
+    "C12": [{"op": "add", "path": "/rules/-", "value": {"id": "sleeve-black-only", "when": {"eq": [{"attribute": "pa_finish"}, "blue"]}, "then": [{"disable": {"field": "sleeve"}}], "reason": "The sleeve is made for the black cable only."}}],
+    "K06": [{"op": "replace", "path": "/nodes", "value": [{"id": "box", "kind": "box", "label": "Fill the box", "required": true, "fill": {"min": 3, "max": 3},
+      "source": {"products": [{"productId": 200, "variationId": 201, "attributes": {"pa_end": "left"}}, {"productId": 200, "variationId": 202, "attributes": {"pa_end": "right"}}]},
+      "price": {"mode": "included"}, "link": "linked", "fulfillment": "installed"}]}],
+    "K07": [{"op": "replace", "path": "/nodes", "value": [{"id": "box", "kind": "box", "label": "Fill the box", "required": true, "fill": {"min": 3, "max": 3},
+      "source": {"products": [{"productId": 200, "variationId": 201, "attributes": {"pa_end": "left"}}, {"productId": 200, "variationId": 202, "attributes": {"pa_end": "right"}}]},
+      "price": {"mode": "included"}, "link": "linked", "fulfillment": "installed"}]}],
+    "G03": [{"op": "add", "path": "/rules/-", "value": {"id": "alpha-needs-accessory", "when": {"eq": [{"field": "source"}, "alpha"]}, "then": [{"require": {"slot": "offer"}}], "reason": "Alpha needs an accessory."}}],
+    "G04": [{"op": "add", "path": "/rules/-", "value": {"id": "alpha-needs-accessory", "when": {"eq": [{"field": "source"}, "alpha"]}, "then": [{"require": {"slot": "offer"}}], "reason": "Alpha needs an accessory."}}],
+    "V33": [{"op": "replace", "path": "/nodes/1/options/0/bindings/0/attributes", "value": {"pa_color": "red"}}]
+  }
+}

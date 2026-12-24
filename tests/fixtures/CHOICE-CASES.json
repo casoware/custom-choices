@@ -1,0 +1,127 @@
+{
+  "version": 3,
+  "suite": "choice",
+  "usage": [
+    "Independent acceptance vectors. All catalog data is synthetic. Reset to the seed catalog before each case.",
+    "input is a full Selection (selection.schema.json). context holds harness arrangements, never customer input: catalogPatch is a shallow patch per product before the first action, existingDemand is demand from unrelated cart rows per stock owner, existingRetail is unrelated retail rows per product.",
+    "Definitions come from definitions.json, including its patch for the case ID.",
+    "Default action is one commit. commit:X names the request ID. restore reloads the cart from the session. undo restores the last removed group. edit patches answers of the open group; edit:X names the group committed as X. updateCatalog changes live products between actions. reorder starts from an empty cart.",
+    "expect is a partial assertion compared by key. error is the first issue in the evaluation order of SPEC section 2.2. A rejected commit adds no rows; a rejected later action leaves the cart as it was.",
+    "rows is [occurrence path, concrete product or variation ID, units, extended minor units] for each group. demand counts group units per quantity-managed stock owner. cartSubtotal and cartDemand include unrelated retail rows."
+  ],
+  "defaults": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "prices": "integer minor units, exclusive of tax",
+    "coupon": "none",
+    "backorders": false,
+    "quantity": "positive integer",
+    "shipping": "amounts exclude shipping",
+    "request": "commit once unless actions supplied",
+    "lines": "extended charge per occurrence, before coupons",
+    "demand": "group units by Woo stock owner, excludes unrelated cart stock",
+    "stock": "Numeric demand only for managed stock. For unmanaged stock enforce native availability without quantity reduction. Products are published and enabled unless stated. Component-only parts require an approved role."
+  },
+  "legacy": {
+    "about": "Synthetic source rows for the local dropdown importer. Options are [label, legacy amount as a decimal string or empty, visible]. Amounts are per host unit. Field IDs are strings longer than a JavaScript safe integer. approvedMapping is the reviewed mapping of a positive option to a binding; Base is an instruction.",
+    "globalScope": "confirmed_empty",
+    "groups": [
+      {
+        "host": "800",
+        "fieldId": "90000000000000027",
+        "required": true,
+        "default": 0,
+        "options": [
+          [
+            "Base",
+            "",
+            1
+          ],
+          [
+            "Loose",
+            "4.00",
+            1
+          ],
+          [
+            "Old",
+            "8.00",
+            0
+          ]
+        ],
+        "priceType": "quantity_based"
+      },
+      {
+        "host": "850",
+        "fieldId": "90000000000000027",
+        "required": false,
+        "default": "",
+        "options": [
+          [
+            "Base",
+            "0.00",
+            1
+          ],
+          [
+            "Loose",
+            "4.00",
+            1
+          ]
+        ],
+        "priceType": "quantity_based"
+      }
+    ],
+    "approvedMapping": {
+      "Loose": {
+        "role": "clip",
+        "productId": 810
+      }
+    }
+  },
+  "catalog": {
+    "800": {"sku":"DEMO-LAMP","type":"variable","attributes":{"pa_mount":["wall","desk"]},"manageStock":true,"stock":5,"owner":800,"status":"instock","salesMode":"retail","visibility":"visible"},
+    "801": {"sku":"","parent":800,"type":"variation","attributes":{"pa_mount":"*"},"active":3000,"regular":3000,"manageStock":"parent","owner":800,"status":"instock","salesMode":"inherit","visibility":"inherit"},
+    "810": {"sku":"DEMO-CLIP","type":"simple","active":700,"regular":700,"manageStock":true,"stock":3,"owner":810,"status":"instock","salesMode":"both","visibility":"visible"},
+    "820": {"sku":"DEMO-FIT","type":"simple","active":600,"regular":600,"virtual":true,"manageStock":false,"status":"instock","salesMode":"component_only","visibility":"hidden"},
+    "830": {"sku":"DEMO-SHADE","type":"variable","attributes":{"pa_color":["red","blue"]},"manageStock":false,"status":"instock","salesMode":"both","visibility":"visible"},
+    "831": {"sku":"","parent":830,"type":"variation","attributes":{"pa_color":"*"},"active":1200,"regular":1200,"manageStock":false,"status":"instock","salesMode":"inherit","visibility":"inherit"},
+    "840": {"sku":"DEMO-CARD","type":"simple","active":200,"regular":200,"manageStock":true,"stock":1,"owner":840,"status":"instock","salesMode":"component_only","visibility":"hidden"},
+    "850": {"sku":"DEMO-MAT","type":"simple","active":900,"regular":900,"manageStock":false,"status":"instock","salesMode":"retail","visibility":"visible"}
+  },
+  "cases": [
+    {"id":"V01","title":"Family SKU and wildcard, explicit none","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"rows":[["host",801,1,3000]],"lines":{"host":3000},"preCouponSubtotal":3000,"demand":{"800":1},"identity":{"host":{"skuSource":"family","effectiveSku":"DEMO-LAMP","attributes":{"pa_mount":"desk"}}},"recordedAnswers":{"mounting":{"outcome":"none"}}}},
+    {"id":"V02","title":"Native wildcard still requires an answer","input":{"hostId":800,"variationId":801,"attributes":{},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"error":"missing_attribute","path":"host","attribute":"pa_mount","addedRows":0}},
+    {"id":"V03","title":"Reject an option outside the native domain","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"floor"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"error":"invalid_attribute","path":"host","attribute":"pa_mount","addedRows":0}},
+    {"id":"V04","title":"Own SKU takes priority while shared inventory remains","context":{"catalogPatch":{"801":{"sku":"DEMO-LAMP-A"}}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"rows":[["host",801,1,3000]],"lines":{"host":3000},"preCouponSubtotal":3000,"demand":{"800":1},"identity":{"host":{"skuSource":"own","effectiveSku":"DEMO-LAMP-A"}}}},
+    {"id":"V05","title":"No raw SKU or family SKU","context":{"catalogPatch":{"800":{"sku":""}}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"error":"missing_sku","path":"host","addedRows":0}},
+    {"id":"V06","title":"Missing required answer","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{},"choices":[]},"expect":{"error":"required","path":"mounting","addedRows":0}},
+    {"id":"V07","title":"Production instruction survives checkout","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"base"},"choices":[]},"expect":{"rows":[["host",801,1,3000]],"lines":{"host":3000},"preCouponSubtotal":3000,"demand":{"800":1},"recordedAnswers":{"mounting":{"outcome":"base"},"shade":{"outcome":"omitted"}}}},
+    {"id":"V08","title":"Reject hidden selection","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"legacy"},"choices":[]},"expect":{"error":"hidden_option","path":"mounting","addedRows":0}},
+    {"id":"V09","title":"Exclusive alternatives","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":["none","fitted"]},"choices":[]},"expect":{"error":"multiple_answers","path":"mounting","addedRows":0}},
+    {"id":"V10","title":"Loose role retains separate retail pricing","context":{"existingRetail":{"810":1}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"loose"},"choices":[]},"expect":{"rows":[["host",801,2,6000],["clip",810,2,800]],"lines":{"host":6000,"clip":800},"preCouponSubtotal":6800,"demand":{"800":2,"810":2},"retailLineAmount":700,"cartSubtotal":7500,"cartDemand":{"800":2,"810":3}}},
+    {"id":"V11","title":"Installed price in a single line","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"fitted"},"choices":[]},"expect":{"rows":[["host",801,2,6000],["clip",810,2,2000]],"lines":{"host":6000,"clip":2000},"preCouponSubtotal":8000,"demand":{"800":2,"810":2},"fulfillment":{"clip":"installed"}}},
+    {"id":"V12","title":"Same charge split into two real items","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"split"},"choices":[]},"expect":{"rows":[["host",801,2,6000],["clip",810,2,800],["fit",820,2,1200]],"lines":{"host":6000,"clip":800,"fit":1200},"preCouponSubtotal":8000,"demand":{"800":2,"810":2},"fulfillment":{"clip":"installed","fit":"virtual"}}},
+    {"id":"V13","title":"Manual service outage rejects entire selection","context":{"catalogPatch":{"820":{"status":"outofstock"}}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"split"},"choices":[]},"expect":{"error":"out_of_stock","path":"fit","addedRows":0}},
+    {"id":"V14","title":"Stock is shared across retail and linked purchases","context":{"existingRetail":{"810":2}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"loose"},"choices":[]},"expect":{"error":"insufficient_stock","owner":810,"addedRows":0}},
+    {"id":"V15","title":"Child wildcard requires actual value","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none","shade":"color"},"choices":[]},"expect":{"error":"missing_attribute","path":"shade","attribute":"pa_color","addedRows":0}},
+    {"id":"V16","title":"Two upgrades with child attribute and manual status","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"fitted","shade":"color"},"choices":[],"bindingAttributes":{"shade":{"pa_color":"blue"}}},"expect":{"rows":[["host",801,1,3000],["clip",810,1,1000],["shade",831,1,1200]],"lines":{"host":3000,"clip":1000,"shade":1200},"preCouponSubtotal":5200,"demand":{"800":1,"810":1},"identity":{"shade":{"skuSource":"family","effectiveSku":"DEMO-SHADE","attributes":{"pa_color":"blue"}}}}},
+    {"id":"V17","title":"Manual out-of-stock blocks the selected variation","context":{"catalogPatch":{"831":{"status":"outofstock"}}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"fitted","shade":"color"},"choices":[],"bindingAttributes":{"shade":{"pa_color":"blue"}}},"expect":{"error":"out_of_stock","path":"shade","addedRows":0}},
+    {"id":"V18","title":"Zero amount still creates line and demand","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none","card":"include"},"choices":[]},"expect":{"rows":[["host",801,1,3000],["card",840,1,0]],"lines":{"host":3000,"card":0},"preCouponSubtotal":3000,"demand":{"800":1,"840":1}}},
+    {"id":"V19","title":"Included item cannot oversell","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"none","card":"include"},"choices":[]},"expect":{"error":"insufficient_stock","owner":840,"addedRows":0}},
+    {"id":"V20","title":"Two wildcard values survive restore, purchase and reorder","inputs":[{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},{"hostId":800,"variationId":801,"attributes":{"pa_mount":"wall"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]}],"actions":["commit:A","commit:B","restore","checkout","reorder"],"expect":{"groups":2,"rows":[["host",801,1,3000]],"linesPerGroup":{"host":3000},"preCouponSubtotal":6000,"demand":{"800":2},"attributeValues":["desk","wall"]}},
+    {"id":"V21","title":"Local IDs collide across hosts and numeric default zero survives","actions":["importDryRun"],"expect":{"groups":2,"keys":["800/local/90000000000000027","850/local/90000000000000027"],"defaultIndexes":[0,null],"disabledIndexes":[[2],[]],"globalTargets":0,"writes":0}},
+    {"id":"V22","title":"Changed option order invalidates the old mapping","actions":["importDryRun","approveImport",{"changeLegacy":"swap options 0 and 1 on host 800"},"applyImport"],"expect":{"error":"source_changed","writes":0}},
+    {"id":"V23","title":"Source already applied once","actions":["importDryRun","approveImport","applyImport","applyImport"],"expect":{"additionalDefinitions":0,"additionalBindings":0,"additionalCharges":0}},
+    {"id":"V24","title":"Host already has another active price owner","context":{"legacyStillCharging":true},"actions":["importDryRun","approveImport","applyImport","activate:800"],"expect":{"error":"owner_conflict","writes":0}},
+    {"id":"V25","title":"A default that points at a hidden option is reported, not replaced","context":{"legacyPatch":{"800":{"default":2}}},"actions":["importDryRun"],"expect":{"groups":2,"defaultIndexes":[null,null],"issues":[{"error":"invalid_default","path":"800/local/90000000000000027"}],"writes":0}},
+    {"id":"V26","title":"An option withdrawn after it was added blocks the cart","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"fitted"},"choices":[]},"actions":["commit",{"publishRevision":{"definition":"lamp","revision":2,"ops":[{"op":"add","path":"/nodes/0/options/3/visible","value":false}]}},"restore","checkout"],"expect":{"error":"hidden_option","path":"mounting","checkoutBlocked":true,"remainingGroupRows":2}},
+    {"id":"V27","title":"A wording change in a new revision does not disturb the cart","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"fitted"},"choices":[]},"actions":["commit",{"publishRevision":{"definition":"lamp","revision":2,"ops":[{"op":"replace","path":"/nodes/0/label","value":"Bracket"}]}},"restore","checkout"],"expect":{"rows":[["host",801,1,3000],["clip",810,1,1000]],"lines":{"host":3000,"clip":1000},"preCouponSubtotal":4000,"demand":{"800":1,"810":1},"definitionRevision":"lamp@2"}},
+    {"id":"V28","title":"Import reports negative host stock and never resets it","context":{"catalogPatch":{"800":{"stock":-2}}},"actions":["importDryRun"],"expect":{"groups":2,"hostStock":{"800":-2},"writes":0}},
+    {"id":"V29","title":"Negative host stock without backorders cannot be bought","context":{"catalogPatch":{"800":{"stock":-2}}},"input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none"},"choices":[]},"expect":{"error":"insufficient_stock","owner":800,"addedRows":0}},
+    {"id":"V30","title":"A global opt-out is recorded and creates no target","context":{"legacyPatch":{"800":{"excludeGlobal":true}}},"actions":["importDryRun"],"expect":{"groups":2,"optOuts":["800"],"globalTargets":0,"writes":0}},
+    {"id":"V31","title":"Hidden hosts are mapped as hidden and unpublished hosts are only reported","context":{"catalogPatch":{"800":{"visibility":"hidden"},"850":{"publication":"draft"}}},"actions":["importDryRun","approveImport","applyImport"],"expect":{"mappedHosts":["800"],"reportOnlyHosts":["850"],"visibilityChanges":0,"publicationChanges":0}},
+    {"id":"V32","title":"Editing one of two groups leaves the other as it was","inputs":[{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":2,"definitionRevision":"lamp@1","answers":{"mounting":"fitted"},"choices":[]},{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"fitted"},"choices":[]}],"actions":["commit:A","commit:B",{"edit:A":{"mounting":"none"}},"restore","checkout"],"expect":{"groups":2,"groupSubtotals":{"A":6000,"B":4000},"cartDemand":{"800":3,"810":1},"unchangedGroups":["B"]}},
+    {"id":"V33","title":"A merchant-fixed child attribute needs no question","input":{"hostId":800,"variationId":801,"attributes":{"pa_mount":"desk"},"quantity":1,"definitionRevision":"lamp@1","answers":{"mounting":"none","shade":"color"},"choices":[]},"expect":{"rows":[["host",801,1,3000],["shade",831,1,1200]],"lines":{"host":3000,"shade":1200},"preCouponSubtotal":4200,"demand":{"800":1},"identity":{"shade":{"skuSource":"family","effectiveSku":"DEMO-SHADE","attributes":{"pa_color":"red"}}}}},
+    {"id":"V34","title":"Offline price parity covers every visible selection","actions":["importParity"],"expect":{"cases":14,"sumMinorUnits":47700,"casesByHost":{"800":8,"850":6},"incomplete":false,"writes":0}},
+    {"id":"V35","title":"An unsupported charge type blocks only its own host","context":{"legacyPatch":{"850":{"priceType":"flat_fee"}}},"actions":["importDryRun"],"expect":{"mappedHosts":["800"],"blockedHosts":["850"],"issues":[{"error":"unsupported_price_type","path":"850/local/90000000000000027"}],"writes":0}}
+  ]
+}
