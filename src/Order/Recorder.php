@@ -58,7 +58,7 @@ final readonly class Recorder {
 			}
 		}
 
-		throw self::conflict( 'unknown' );
+		self::refuse( 'unknown' );
 	}
 
 	/**
@@ -80,7 +80,7 @@ final readonly class Recorder {
 			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own );
 
 			if ( null === $group || null === $plan || null === $totals ) {
-				throw self::conflict( $group_id );
+				self::refuse( $group_id );
 			}
 
 			$snapshots[] = Snapshot::of( $group, $plan, $totals, determine_locale() );
@@ -89,10 +89,13 @@ final readonly class Recorder {
 		$this->snapshots->replace( $order, $snapshots );
 	}
 
-	private static function conflict( string $group_id ): RouteException {
+	/**
+	 * @throws RouteException Always.
+	 */
+	private static function refuse( string $group_id ): never {
 		wc_get_logger()->error( "The items of the group $group_id in a new order are not those of its plan. Another extension changes the cart or the order.", array( 'source' => 'casoware-custom-choices' ) );
 
-		return new RouteException( 'cwchoice_cart_conflict', esc_html__( 'Your cart changed while the order was created. Please check your cart and try again.', 'casoware-custom-choices' ), 409 );
+		throw new RouteException( 'cwchoice_cart_conflict', esc_html__( 'Your cart changed while the order was created. Please check your cart and try again.', 'casoware-custom-choices' ), 409 );
 	}
 
 	/**
