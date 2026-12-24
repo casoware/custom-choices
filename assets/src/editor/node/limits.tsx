@@ -212,7 +212,7 @@ export function DefaultField( {
 						path={ at }
 						value={ textAt( node, 'default' ) }
 						empty={ __( 'None', 'casoware-custom-choices' ) }
-						options={ Object.fromEntries( options ) }
+						options={ options }
 						onChange={ chosen( 'default' ) }
 					/>
 				);

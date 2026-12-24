@@ -368,7 +368,10 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 		repriced > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
-				__( '%d with other prices', 'casoware-custom-choices' ),
+				__(
+					'%d with new or changed prices',
+					'casoware-custom-choices'
+				),
 				repriced
 			),
 		blocked > 0 &&
@@ -378,7 +381,7 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 				blocked
 			),
 		added + removed + repriced + blocked === 0 &&
-			__( 'no other prices', 'casoware-custom-choices' ),
+			__( 'prices stay the same', 'casoware-custom-choices' ),
 	].filter( Boolean );
 
 	return (

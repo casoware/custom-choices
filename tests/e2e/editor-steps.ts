@@ -31,6 +31,7 @@ const MOST_STOPS = 250;
 export function keyboard( page: Page ): Hands {
 	const reach = async ( target: Locator ) => {
 		await expect( target ).toBeVisible();
+		await expect( target ).toBeEnabled();
 
 		for ( let stop = 0; stop < MOST_STOPS; stop++ ) {
 			if (

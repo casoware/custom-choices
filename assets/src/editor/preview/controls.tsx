@@ -145,16 +145,15 @@ function Answer( {
 					{ ...common }
 					value={ typeof now === 'string' ? now : '' }
 					empty={ __( 'No choice', 'casoware-custom-choices' ) }
-					options={ Object.fromEntries(
-						options
-							.filter(
-								( { enabled, id } ) => enabled || id === now
-							)
-							.map( ( option ) => [
-								option.id,
-								priced( option.label, option.products ),
-							] )
-					) }
+					options={ options
+						.filter( ( { enabled, id } ) => enabled || id === now )
+						.map(
+							( option ) =>
+								[
+									option.id,
+									priced( option.label, option.products ),
+								] as const
+						) }
 					onChange={ ( next ) => write( next || null ) }
 				/>
 				{ questions }
@@ -255,9 +254,7 @@ const Axes = ( {
 				label={ `${ product.name }: ${ axis.replace( /^pa_/, '' ) }` }
 				value={ value[ axis ] ?? '' }
 				empty={ __( 'Choose…', 'casoware-custom-choices' ) }
-				options={ Object.fromEntries(
-					values.map( ( one ) => [ one, one ] )
-				) }
+				options={ values.map( ( one ) => [ one, one ] as const ) }
 				onChange={ ( next ) => {
 					const others = Object.entries( value ).filter(
 						( [ name ] ) => name !== axis
@@ -332,14 +329,15 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 					tip={ control.help || undefined }
 					value={ chosen[ 0 ] ? keyOf( chosen[ 0 ] ) : '' }
 					empty={ __( 'No choice', 'casoware-custom-choices' ) }
-					options={ Object.fromEntries(
-						products
-							.filter( ( { enabled = true } ) => enabled )
-							.map( ( product ) => [
-								keyOf( product ),
-								priced( product.name, [ product ] ),
-							] )
-					) }
+					options={ products
+						.filter( ( { enabled = true } ) => enabled )
+						.map(
+							( product ) =>
+								[
+									keyOf( product ),
+									priced( product.name, [ product ] ),
+								] as const
+						) }
 					onChange={ ( key ) => {
 						const product = products.find(
 							( one ) => keyOf( one ) === key

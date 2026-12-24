@@ -14,7 +14,7 @@ import { ApiError } from '../session/error';
 import { readContent } from '../session/session';
 import { moneyFormat } from '../settings';
 import { useCatalog, useOnChange } from '../parts/context';
-import { SelectField } from '../parts/fields';
+import { type Pair, SelectField } from '../parts/fields';
 import { dateText } from './dates';
 
 const DRAFT = 'draft';
@@ -86,15 +86,16 @@ export function Revisions( {
 
 	const documentOf = ( id: string ) =>
 		id === DRAFT ? draft : documents[ id ];
-	const names = Object.fromEntries( [
+	// The newest first, like the list.
+	const names: Pair[] = [
 		...( draft
-			? [ [ DRAFT, __( 'Draft', 'casoware-custom-choices' ) ] ]
+			? [ [ DRAFT, __( 'Draft', 'casoware-custom-choices' ) ] as const ]
 			: [] ),
-		...( list ?? [] ).map( ( one ) => [
-			String( one.revision ),
-			nameOf( one ),
-		] ),
-	] );
+		...( list ?? [] ).map(
+			( one ) => [ String( one.revision ), nameOf( one ) ] as const
+		),
+	];
+	const nameBy = new Map( names );
 	const before = documentOf( left );
 	const after = documentOf( right );
 	const picked = list?.find(
@@ -134,7 +135,9 @@ export function Revisions( {
 								'casoware-custom-choices'
 							) }
 							value={ left }
-							options={ without( names, DRAFT ) }
+							options={ names.filter(
+								( [ id ] ) => id !== DRAFT
+							) }
 							onChange={ setLeft }
 						/>
 						<SelectField
@@ -143,7 +146,9 @@ export function Revisions( {
 								'casoware-custom-choices'
 							) }
 							value={ right }
-							options={ without( names, left ) }
+							options={ names.filter(
+								( [ id ] ) => id !== left
+							) }
 							onChange={ setRight }
 						/>
 					</div>
@@ -154,8 +159,8 @@ export function Revisions( {
 								product: catalog.productName,
 								target: catalog.targetName,
 							} ) }
-							before={ names[ left ] ?? '' }
-							after={ names[ right ] ?? '' }
+							before={ nameBy.get( left ) ?? '' }
+							after={ nameBy.get( right ) ?? '' }
 						/>
 					) : (
 						right !== '' &&
@@ -208,14 +213,6 @@ export function Revisions( {
 		</Modal>
 	);
 }
-
-const without = ( names: Record< string, string >, key: string ) =>
-	Object.fromEntries(
-		Object.entries( names )
-			.filter( ( [ name ] ) => name !== key )
-			// Numbers come first in an object, so the order is the one of the list.
-			.reverse()
-	);
 
 const nameOf = ( { revision, author, createdAt, isPublished }: Revision ) =>
 	[

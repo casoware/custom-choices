@@ -164,15 +164,15 @@ export function SelectField( {
 }: Common & {
 	value: string;
 	/** Labels by value, or groups of them. */
-	options: Record< string, string > | OptionGroup[];
+	options: Options | OptionGroup[];
 	onChange: ( value: string ) => void;
 	/** Label of no value. Without it, one is there only while the document has none. */
 	empty?: string | undefined;
 } ) {
-	const groups = Array.isArray( options )
-		? options
-		: [ { label: '', options } ];
-	const isKnown = groups.some( ( group ) => value in group.options );
+	const groups = isGrouped( options ) ? options : [ { label: '', options } ];
+	const isKnown = groups.some( ( group ) =>
+		entriesOf( group.options ).some( ( [ key ] ) => key === value )
+	);
 
 	return (
 		<Field { ...common }>
@@ -192,7 +192,7 @@ export function SelectField( {
 						</option>
 					) }
 					{ groups.map( ( group ) => {
-						const items = Object.entries( group.options ).map(
+						const items = entriesOf( group.options ).map(
 							( [ key, text ] ) => (
 								<option key={ key } value={ key }>
 									{ text }
@@ -213,9 +213,23 @@ export function SelectField( {
 	);
 }
 
+/** Labels by value. Pairs keep their order; an object puts values that are numbers first. */
+type Options = Record< string, string > | readonly Pair[];
+export type Pair = readonly [ value: string | number, label: string ];
+
+const entriesOf = ( options: Options ) =>
+	Array.isArray( options )
+		? options.map( ( [ key, text ] ) => [ String( key ), text ] as const )
+		: Object.entries( options );
+
+const isGrouped = (
+	options: Options | OptionGroup[]
+): options is OptionGroup[] =>
+	Array.isArray( options ) && options.some( ( one ) => 'label' in one );
+
 export interface OptionGroup {
 	label: string;
-	options: Record< string, string >;
+	options: Options;
 }
 
 export function CheckField( {

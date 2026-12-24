@@ -8,7 +8,6 @@ import {
 	mouse,
 	opened,
 	panel,
-	pick,
 	saved,
 	SCREEN,
 	type Stored,
@@ -68,10 +67,16 @@ for ( const way of [ 'the mouse', 'the keyboard alone' ] ) {
 		const form = page.locator( 'form.cart' );
 		await hands.choose( form.locator( '#pa_finish' ), 'Black' );
 		await hands.choose( form.getByLabel( /^Length/ ), 'Long (+ $9.00)' );
-		await hands.press( form.getByLabel( /^Sleeve/ ) );
-		await hands.type( form.getByLabel( /^Label text/ ), 'BENCH' );
-		await hands.press( form.getByLabel( /^Adapter/ ).first() );
-		await hands.type( form.getByRole( 'spinbutton' ).last(), '2' );
+		await hands.press( form.getByRole( 'checkbox', { name: /^Sleeve/ } ) );
+		await hands.type(
+			form.getByRole( 'textbox', { name: 'Label text' } ),
+			'BENCH'
+		);
+		await hands.press( form.getByRole( 'checkbox', { name: /^Adapter/ } ) );
+		await hands.type(
+			form.getByRole( 'spinbutton', { name: 'Cab quantity' } ),
+			'2'
+		);
 		await expect( form.locator( '[data-cwchoice-total]' ) ).toHaveText(
 			'$121.20'
 		);
@@ -80,10 +85,11 @@ for ( const way of [ 'the mouse', 'the keyboard alone' ] ) {
 			'Added to your cart.'
 		);
 		expect( await rows( page ) ).toEqual( [
-			'8000',
+			'7600',
 			'1800',
 			'600',
 			'500',
+			'1620',
 		] );
 	} );
 }
@@ -126,10 +132,13 @@ test( 'parts that the screen does not know stay as they are', async ( {
 	);
 	await open( page, 'guided' );
 	await expect(
-		page.getByText( /parts that this screen cannot edit yet/ )
+		page
+			.locator( '#cwchoice-editor' )
+			.getByText( /parts that this screen cannot edit yet/ )
 	).toBeVisible();
-	const { label: name } = before.nodes[ 0 ];
-	await outline( page ).getByRole( 'button', { name } ).click();
+	await outline( page )
+		.getByRole( 'button', { name: /^Source/ } )
+		.click();
 	await label( page ).fill( 'Another label' );
 	await saved( page );
 
@@ -198,6 +207,7 @@ test( 'changes are saved after a pause, and nobody leaves without a warning befo
 		await new Promise< void >( ( go ) => held.push( go ) );
 		await route.continue();
 	} );
+	await label( page ).press( 'End' );
 	await label( page ).pressSequentially( ' of silk' );
 	await expect( page.locator( '.cwchoice-save' ) ).not.toHaveText( 'Saved' );
 	await page.goto( SCREEN ).catch( () => undefined );
@@ -273,12 +283,14 @@ test( 'an old revision is compared in words and published again', async ( {
 	await page
 		.getByRole( 'dialog' )
 		.last()
-		.getByRole( 'button', { name: 'Publish', exact: true } )
+		.getByRole( 'button', { name: 'Roll back' } )
 		.click();
 	await expect( page.getByRole( 'dialog' ) ).toBeHidden();
 
 	await page.goto( '/product/cab/' );
-	await expect( page.getByLabel( /^Sleeve/ ) ).toBeVisible();
+	await expect(
+		page.getByRole( 'checkbox', { name: /^Sleeve/ } )
+	).toBeVisible();
 } );
 
 test( 'no serious accessibility finding on any part of the screen', async ( {

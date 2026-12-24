@@ -169,7 +169,7 @@ function Choices( {
 				label={ label }
 				hideLabel
 				value={ value === 0 ? '' : String( value ) }
-				options={ Object.fromEntries( items ) }
+				options={ items }
 				onChange={ ( next ) =>
 					onChange(
 						items.find(

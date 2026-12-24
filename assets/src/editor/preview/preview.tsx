@@ -404,8 +404,8 @@ function HostFields( {
 					<SelectField
 						label={ __( 'Variation', 'casoware-custom-choices' ) }
 						value={ String( host.variationId ?? '' ) }
-						options={ Object.fromEntries(
-							variations.map( ( one ) => [ one.id, one.name ] )
+						options={ variations.map(
+							( one ) => [ String( one.id ), one.name ] as const
 						) }
 						onChange={ ( id ) =>
 							onChange( {
