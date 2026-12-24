@@ -64,6 +64,7 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `parts/details.php` | Quantity and questions of a chosen product |
 | `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
 | `parts/removed.php` | Answers that the form had to remove, with the reasons |
+| `elsewhere.php` | What a product page shows when [the form is on another page](placement.md) |
 
 Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.
 

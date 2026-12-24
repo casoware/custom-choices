@@ -17,15 +17,17 @@ final class Uninstaller {
 
 	/**
 	 * @param list<string> $capabilities Removed from every role that has them.
+	 * @param list<string> $indexes      Keys of post metadata that can be made again from the content.
 	 */
-	public static function run( array $capabilities ): void {
-		Database::on_every_site( static fn() => self::clean_site( $capabilities ) );
+	public static function run( array $capabilities, array $indexes ): void {
+		Database::on_every_site( static fn() => self::clean_site( $capabilities, $indexes ) );
 	}
 
 	/**
 	 * @param list<string> $capabilities
+	 * @param list<string> $indexes
 	 */
-	private static function clean_site( array $capabilities ): void {
+	private static function clean_site( array $capabilities, array $indexes ): void {
 		$settings = get_option( self::SETTINGS );
 
 		if ( ! is_array( $settings ) || true !== ( $settings[ self::DELETE ] ?? null ) ) {
@@ -43,6 +45,8 @@ final class Uninstaller {
 				$role->remove_cap( $capability );
 			}
 		}
+
+		array_map( delete_post_meta_by_key( ... ), $indexes );
 
 		// The settings go last, so that an interrupted removal can be repeated.
 		delete_option( Migrator::OPTION );

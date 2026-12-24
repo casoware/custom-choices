@@ -58,6 +58,8 @@ nav:
   - Accessories and offers: accessories.md
   - Component-only products: component-only.md
   - Fields: fields.md
+  - Placing the form: placement.md
+  - Cart and checkout: cart.md
   - Orders: orders.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md

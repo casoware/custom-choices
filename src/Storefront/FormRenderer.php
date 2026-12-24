@@ -25,11 +25,6 @@ use WP_HTML_Tag_Processor;
 final class FormRenderer {
 	private const HANDLE = 'cwchoice-configurator';
 
-	private const TYPES = array( 'simple', 'variable' );
-
-	/** @var array<int, true> Products whose form is on the page. */
-	private array $shown = array();
-
 	/** @var array<int, FormState> By product. */
 	private array $states = array();
 
@@ -41,6 +36,7 @@ final class FormRenderer {
 		private readonly GroupCart $groups,
 		private readonly Reviews $reviews,
 		private readonly FormHandler $handler,
+		private readonly Placement $placement,
 	) {
 		$this->dependents = new Dependents( $quotes );
 	}
@@ -65,11 +61,10 @@ final class FormRenderer {
 	public function render(): void {
 		$product = $GLOBALS['product'] ?? null;
 
-		if ( ! $product instanceof WC_Product || isset( $this->shown[ $product->get_id() ] ) || ! $this->is_in_form( $product ) ) {
+		if ( ! $product instanceof WC_Product || ! $this->placement->is_here( $product ) || ! $this->placement->claim( $product->get_id() ) ) {
 			return;
 		}
 
-		$this->shown[ $product->get_id() ] = true;
 		self::enqueue();
 		$this->show( $product, $this->state( $product ) );
 	}
@@ -78,7 +73,7 @@ final class FormRenderer {
 	public function prepare_page(): void {
 		$product = is_product() ? wc_get_product( get_queried_object_id() ) : null;
 
-		if ( $product instanceof WC_Product && $this->is_in_form( $product ) ) {
+		if ( ( $product instanceof WC_Product && $this->placement->is_here( $product ) ) || ( is_singular() && array() !== FormPlaces::products( get_queried_object_id() ) ) ) {
 			self::enqueue();
 		}
 	}
@@ -100,7 +95,7 @@ final class FormRenderer {
 		$submission = $this->handler->read( $fields );
 		$product    = wc_get_product( $submission->host_id() );
 
-		if ( ! $product instanceof WC_Product || 'publish' !== $product->get_status() || post_password_required( $product->get_id() ) || null === $this->placement( $product ) ) {
+		if ( ! $product instanceof WC_Product || 'publish' !== $product->get_status() || post_password_required( $product->get_id() ) || null === $this->placement->of( $product ) ) {
 			wp_die( '', '', array( 'response' => 404 ) );
 		}
 
@@ -217,6 +212,7 @@ final class FormRenderer {
 						'cwchoice_group'               => (string) $state->group,
 						'cwchoice_version'             => null === $state->group ? '' : (string) $state->version,
 						'cwchoice_review'              => $state->token,
+						FormHandler::PLACED            => $this->placement->is_placing( $id ) ? '1' : '',
 						// What was left out has to be looked at first.
 						'cwchoice_quote'               => '' === $state->token || null !== $state->refused ? '' : (string) $state->offer->plan?->quote_fingerprint,
 					),
@@ -253,22 +249,17 @@ final class FormRenderer {
 		);
 	}
 
-	/** Whether the choices of a product belong into its add form. The merchant can place them elsewhere. */
-	private function is_in_form( WC_Product $product ): bool {
-		return in_array( $product->get_type(), self::TYPES, true ) && 'form' === $this->placement( $product );
-	}
-
-	private function placement( WC_Product $product ): ?string {
-		return $this->quotes->placement( $product->get_id(), $product->is_type( 'variable' ) ? array_map( intval( ... ), $product->get_children() ) : array() );
-	}
-
 	private function offer( Submission $submission, ?string $group ): Offer {
 		return $this->quotes->quote( $submission->json(), $group );
 	}
 
 	/** The build that this page was asked to show, or null for an ordinary page. */
 	private function requested( mixed $product ): ?FormState {
-		return self::has_request() && $product instanceof WC_Product && is_product() && get_queried_object_id() === $product->get_id() ? $this->state( $product ) : null;
+		return self::has_request() && $product instanceof WC_Product && ( $this->placement->is_placing( $product->get_id() ) || self::is_page_of( $product->get_id() ) ) ? $this->state( $product ) : null;
+	}
+
+	private static function is_page_of( int $product_id ): bool {
+		return is_product() && get_queried_object_id() === $product_id;
 	}
 
 	private static function has_request(): bool {
@@ -292,12 +283,17 @@ final class FormRenderer {
 				return $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'] );
 			}
 
-			return $this->fresh( $product_id, array( __( 'Your choices are no longer stored. Please choose again.', 'casoware-custom-choices' ) ) );
+			return $review && ! self::is_page_of( $product_id ) ? $this->fresh( $product_id ) : $this->fresh( $product_id, array( __( 'Your choices are no longer stored. Please choose again.', 'casoware-custom-choices' ) ) );
 		}
 
 		if ( null !== WC()->cart && '' !== $edit ) {
 			$group      = $this->groups->groups()[ $edit ] ?? null;
 			$submission = null === $group ? Submission::none() : Submission::from_json( $group->selection );
+
+			// Another form on the page can be the one that is meant.
+			if ( null !== $group && $product_id !== $submission->host_id() && ! self::is_page_of( $product_id ) ) {
+				return $this->fresh( $product_id );
+			}
 
 			return null === $group || $product_id !== $submission->host_id()
 				? $this->fresh( $product_id, Rejection::because( 'group_gone' )->messages() )

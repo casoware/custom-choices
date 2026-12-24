@@ -7,6 +7,7 @@ module.exports = {
 	entry: {
 		configurator: './assets/src/configurator/index.ts',
 		editor: './assets/src/editor/index.tsx',
+		'block/index': './assets/src/block/index.ts',
 	},
 	output: {
 		...defaultConfig.output,

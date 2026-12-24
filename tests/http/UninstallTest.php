@@ -41,6 +41,7 @@ final class UninstallTest extends HttpTestCase {
 		$order->update_meta_data( '_cwchoice_snapshot_1', 'kept' );
 		$order->save();
 		update_post_meta( 300, '_cwchoice_sales_mode', 'both' );
+		add_post_meta( 300, '_cwchoice_form_of', 100 );
 		get_role( 'editor' )?->add_cap( 'cwchoice_fulfill' );
 		Worker::run( 'create_definition', array( 'cable@7' ) );
 		Worker::run( 'set_settings', array( array( 'delete_on_uninstall' => true ) ) );
@@ -60,6 +61,7 @@ final class UninstallTest extends HttpTestCase {
 		$this->assertSame( 'kept', wc_get_order( $order->get_id() )->get_meta( '_cwchoice_snapshot_1' ) );
 		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_items() );
 		$this->assertSame( 'both', get_post_meta( 300, '_cwchoice_sales_mode', true ) );
+		$this->assertSame( '', get_post_meta( 300, '_cwchoice_form_of', true ) );
 	}
 
 	public function test_each_site_of_a_network_has_its_own_tables_and_its_own_choice(): void {

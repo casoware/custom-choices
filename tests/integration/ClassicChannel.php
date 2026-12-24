@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormRenderer;
+use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Tests\Support\Form;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Closure;
@@ -87,15 +88,7 @@ final class ClassicChannel implements Channel {
 		);
 		$GLOBALS['product'] = wc_get_product( $product_id );
 
-		// The renderer lives as long as a page.
-		foreach ( $GLOBALS['wp_filter']['woocommerce_before_add_to_cart_button']->callbacks as $callbacks ) {
-			foreach ( $callbacks as $callback ) {
-				if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof FormRenderer ) {
-					( new ReflectionProperty( FormRenderer::class, 'shown' ) )->setValue( $callback['function'][0], array() );
-					( new ReflectionProperty( FormRenderer::class, 'states' ) )->setValue( $callback['function'][0], array() );
-				}
-			}
-		}
+		self::new_page();
 
 		if ( ! $GLOBALS['product'] instanceof WC_Product ) {
 			throw new RuntimeException( "No product $product_id" );
@@ -109,6 +102,23 @@ final class ClassicChannel implements Channel {
 		wp_reset_query(); // phpcs:ignore WordPress.WP.DiscouragedFunctions -- As above.
 
 		return Form::read( $html );
+	}
+
+	/** The renderer and the placement live as long as a page. */
+	public static function new_page(): void {
+		foreach ( array( 'woocommerce_before_add_to_cart_button', 'wc_get_template' ) as $hook ) {
+			foreach ( $GLOBALS['wp_filter'][ $hook ]->callbacks as $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$owner = is_array( $callback['function'] ) ? $callback['function'][0] : null;
+
+					if ( $owner instanceof FormRenderer ) {
+						( new ReflectionProperty( FormRenderer::class, 'states' ) )->setValue( $owner, array() );
+					} elseif ( $owner instanceof Placement ) {
+						( new ReflectionProperty( Placement::class, 'claimed' ) )->setValue( $owner, array() );
+					}
+				}
+			}
+		}
 	}
 
 	/**

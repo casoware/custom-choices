@@ -21,6 +21,9 @@ final readonly class FormHandler {
 	public const REVIEW = 'cwchoice_review';
 	public const EDIT   = 'cwchoice_edit';
 
+	/** Field of a form that the merchant placed by hand. The shopper stays on its page. */
+	public const PLACED = 'cwchoice_placed';
+
 	public function __construct(
 		private QuoteService $quotes,
 		private QuoteLimit $limit,
@@ -92,7 +95,7 @@ final readonly class FormHandler {
 			);
 
 			if ( $outcome->is_done() ) {
-				return self::finish( $submission, null !== $group );
+				return self::finish( $submission, null !== $group, self::page( $submission, $fields ) );
 			}
 
 			$messages = $outcome->rejection->messages();
@@ -106,11 +109,11 @@ final readonly class FormHandler {
 
 		$token = $this->reviews->keep( $submission, $group, $version, $messages );
 
-		return add_query_arg( self::REVIEW, $token, (string) get_permalink( $submission->host_id() ) ) . '#' . FormView::id( $submission->host_id(), 'messages' );
+		return add_query_arg( self::REVIEW, $token, self::page( $submission, $fields ) ) . '#' . FormView::id( $submission->host_id(), 'messages' );
 	}
 
 	/** As after an add of WooCommerce itself. An edit started in the cart and ends there. */
-	private static function finish( Submission $submission, bool $is_edit ): string {
+	private static function finish( Submission $submission, bool $is_edit, string $page ): string {
 		if ( $is_edit ) {
 			wc_add_notice( esc_html__( 'Your cart was updated.', 'casoware-custom-choices' ) );
 			return wc_get_cart_url();
@@ -125,7 +128,16 @@ final readonly class FormHandler {
 			return $url;
 		}
 
-		return 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ) ? wc_get_cart_url() : (string) get_permalink( $submission->host_id() );
+		return 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ) ? wc_get_cart_url() : $page;
+	}
+
+	/**
+	 * The page with the form.
+	 *
+	 * @param array<mixed> $fields
+	 */
+	private static function page( Submission $submission, array $fields ): string {
+		return '1' === self::text( $fields, self::PLACED ) ? remove_query_arg( array( self::REVIEW, self::EDIT ) ) : (string) get_permalink( $submission->host_id() );
 	}
 
 	/**

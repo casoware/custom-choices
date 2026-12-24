@@ -267,6 +267,22 @@ add_action(
 				use_product_page( (string) $request['kind'] );
 				return array();
 			},
+			'page'         => static function ( WP_REST_Request $request ): array {
+				$content = array( 'post_content' => (string) $request['content'] );
+				$id      = null === $request['product']
+					? wp_insert_post(
+						wp_slash(
+							$content + array(
+								'post_type'   => 'page',
+								'post_status' => 'publish',
+								'post_name'   => (string) $request['slug'],
+								'post_title'  => ucfirst( (string) $request['slug'] ),
+							)
+						)
+					)
+					: wp_update_post( wp_slash( $content + array( 'ID' => (int) $request['product'] ) ) );
+				return array( 'id' => $id );
+			},
 			'definition'   => static function ( WP_REST_Request $request ): array {
 				spl_autoload_register(
 					static function ( string $name ): void {
@@ -278,7 +294,7 @@ add_action(
 				if ( is_array( $request['nodes'] ) ) {
 					DefinitionStore::publish_next( (string) $request['key'], array_intersect_key( get_object_vars( json_decode( $request->get_body() ) ), array_flip( array( 'nodes', 'rules' ) ) ) );
 				} else {
-					DefinitionStore::publish( (string) $request['key'] );
+					DefinitionStore::publish( (string) $request['key'], null === $request['placement'] ? array() : array( 'placement' => (string) $request['placement'] ) );
 				}
 				return array();
 			},

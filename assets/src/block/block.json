@@ -1,0 +1,27 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "casoware-custom-choices/configurator",
+	"title": "Product configurator",
+	"category": "woocommerce-product-elements",
+	"icon": "forms",
+	"description": "The form of a product with its choices, quantity and button, for products whose form is placed by hand.",
+	"keywords": [ "options", "configure", "add to cart" ],
+	"textdomain": "casoware-custom-choices",
+	"attributes": {
+		"productId": {
+			"type": "integer",
+			"default": 0
+		}
+	},
+	"usesContext": [ "postId", "postType" ],
+	"supports": {
+		"html": false,
+		"align": [ "wide" ],
+		"spacing": {
+			"margin": true,
+			"padding": true
+		}
+	},
+	"editorScript": "file:./index.js"
+}

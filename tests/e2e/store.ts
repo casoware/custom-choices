@@ -92,10 +92,32 @@ export class Store {
 
 	/**
 	 * Publish a definition of tests/fixtures/definitions.json.
-	 * @param key Such as `cable@7`.
+	 * @param key       Such as `cable@7`.
+	 * @param placement Where the merchant wants the form.
 	 */
-	async publish( key: string ): Promise< void > {
-		await this.call( 'POST', 'definition', { key } );
+	async publish(
+		key: string,
+		placement?: 'form' | 'manual'
+	): Promise< void > {
+		await this.call( 'POST', 'definition', { key, placement } );
+	}
+
+	/**
+	 * Publish a page.
+	 * @param slug    Its address; the title is the same word.
+	 * @param content As the editor stores it.
+	 */
+	async addPage( slug: string, content: string ): Promise< void > {
+		await this.call( 'POST', 'page', { slug, content } );
+	}
+
+	/**
+	 * Write the description of a product.
+	 * @param product
+	 * @param content As the editor stores it.
+	 */
+	async describe( product: number, content: string ): Promise< void > {
+		await this.call( 'POST', 'page', { product, content } );
 	}
 
 	/**

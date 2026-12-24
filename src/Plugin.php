@@ -51,9 +51,13 @@ use Casoware\CustomChoices\Storage\Usage;
 use Casoware\CustomChoices\StoreApi\CartExtension;
 use Casoware\CustomChoices\StoreApi\OrderLinks;
 use Casoware\CustomChoices\Storefront\ArchiveButtons;
+use Casoware\CustomChoices\Storefront\Block;
 use Casoware\CustomChoices\Storefront\FormHandler;
+use Casoware\CustomChoices\Storefront\FormPlaces;
 use Casoware\CustomChoices\Storefront\FormRenderer;
+use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Storefront\Reviews;
+use Casoware\CustomChoices\Storefront\Shortcode;
 
 /**
  * The one place that creates and connects the objects of the plugin.
@@ -112,10 +116,15 @@ final class Plugin {
 		$limit      = new QuoteLimit( $limits );
 		$operations = new Operations( $groups, $limits );
 		$reviews    = new Reviews();
+		$placement  = new Placement( $quotes );
 		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
 
 		$form->register();
-		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form ) )->register();
+		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement ) )->register();
+		$placement->register();
+		( new FormPlaces() )->register();
+		( new Shortcode( $placement ) )->register();
+		( new Block( $placement ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
 		( new ArchiveButtons( $quotes ) )->register();
