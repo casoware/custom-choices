@@ -25,6 +25,9 @@
 			<directory suffix="Test.php">tests/http</directory>
 		</testsuite>
 	</testsuites>
+	<extensions>
+		<bootstrap class="Casoware\CustomChoices\Tests\Support\VectorReport"/>
+	</extensions>
 	<!-- Notices, warnings and deprecations count when they come from the plugin or its tests. -->
 	<source restrictNotices="true" restrictWarnings="true" ignoreIndirectDeprecations="true">
 		<include>

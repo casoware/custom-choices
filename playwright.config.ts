@@ -10,7 +10,7 @@ export default defineConfig( {
 	fullyParallel: false,
 	forbidOnly: !! process.env.CI,
 	retries: 0,
-	reporter: 'line',
+	reporter: 'list',
 	timeout: 60_000,
 	expect: { timeout: 15_000 },
 	use: {
