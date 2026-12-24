@@ -10,6 +10,7 @@
 #
 # Slots 0 to 5 can run side by side. CWCHOICE_SLOT sets the default slot, otherwise it is 0.
 # --zip installs a built plugin instead of the checkout. --force removes a slot of another checkout.
+# Without --zip, "up" needs the compiled scripts: npm ci && npm run build.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -64,6 +65,16 @@ download() {
 	project cp "$file" "cli:/tmp/$(basename "$archive" | sed -E 's/\.[0-9][0-9.]*\.zip$//').zip"
 }
 
+# The store runs the checkout as it is, so every entry of webpack.config.js has to be compiled already.
+require_build() {
+	local entries entry
+	entries="$(sed -nE "/^\tentry: \{/,/^\t\},/s#^\t\t'?([A-Za-z0-9_/-]+)'?:.*#\1#p" "$root/webpack.config.js")"
+	[[ -n "$entries" ]] || die "no entry found in webpack.config.js"
+	for entry in $entries; do
+		[[ -f "$root/build/$entry.asset.php" ]] || die "build/$entry.asset.php is missing; compile the scripts first: npm ci && npm run build"
+	done
+}
+
 remove() {
 	# "compose down" leaves the container of an interrupted "browser" command, which then holds the network.
 	local running
@@ -80,6 +91,7 @@ up() {
 	one_of --theme "$theme" classic block
 	one_of --storage "$storage" hpos legacy
 	[[ -z "$zip" || -f "$zip" ]] || die "no such file: $zip"
+	[[ -n "$zip" ]] || require_build
 
 	mkdir -p "$state_home" "$root/test-results"
 	exec 9>"$state.lock"
