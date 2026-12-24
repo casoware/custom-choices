@@ -174,25 +174,26 @@ final class ImportTest extends HttpTestCase {
 		$this->assertSame( array( '13.00', '13.00' ), $this->subtotals() );
 	}
 
-	/** Nobody can refuse that. The rows of a definition keep the amounts of their plan, whatever others add to them. */
-	public function test_dropdowns_that_are_saved_again_after_the_switch_charge_nothing_beside_the_definition(): void {
+	/** The product has two owners again. Neither sells it, and the cart from before is paid for when one of them is gone. */
+	public function test_dropdowns_that_are_saved_again_after_the_switch_stop_the_sale_until_they_are_gone(): void {
 		$this->use_double( 'price_owner' );
 		$this->assertTrue( Worker::run( 'switch_import', array( 'activate', 850 ) ) );
+		$before = $this->shopper();
+		$this->add_with_definition( $before );
 		$row = array_column( Vectors::get( 'V21' )->legacy['groups'], null, 'host' )['850'];
 		ImportStore::put( 850, array( ImportStore::group( $row, array( 'default' => '1' ) ) ) );
-		Log::clear();
 
-		$both = $this->shopper();
-		$this->add_with_definition( $both );
-		$this->assertNotSame( array(), Log::read( 'price-owner' ), 'The other plugin wanted 4.00 for its own option.' );
-		$this->assertSame( array( 900, 400 ), $this->prices( $both ) );
-		$this->assertSame( 200, $this->checkout( $both )->status );
+		$this->assertSame( array( 900, 400 ), $this->prices( $before ), 'The other plugin adds nothing to what the definition says.' );
+		$this->assertSame( 409, $this->checkout( $before )->status );
+		$next = $this->shopper();
+		$this->add_with_dropdown( $next );
+		$this->assertSame( array(), $this->prices( $next ) );
+		$this->assertSame( array(), $this->subtotals() );
+
+		wp_cache_flush();
+		delete_post_meta( 850, ImportStore::LEGACY );
+		$this->assertSame( 200, $this->checkout( $before )->status );
 		$this->assertSame( array( '13.00' ), $this->subtotals() );
-
-		// An add without the definition has only the option of the other plugin.
-		$alone = $this->shopper();
-		$this->add_with_dropdown( $alone );
-		$this->assertSame( array( 1300 ), $this->prices( $alone ) );
 	}
 
 	/** Parts are created one after the other, here and in the editor. */
