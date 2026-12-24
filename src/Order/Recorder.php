@@ -22,9 +22,22 @@ use WC_Order_Item_Product;
  *
  * The plan is the one that the checkout just confirmed and that the rows of the cart were charged with. When items
  * and plan do not say the same, there is no order: a receipt that names other goods or amounts than were paid is
- * worse than a checkout that has to be repeated.
+ * worse than a checkout that has to be repeated. The cart makes sure that a row has the amount of the plan, less the
+ * tax that WooCommerce takes out of it; here an item has to have the amounts of its row, after coupons too.
  */
 final readonly class Recorder {
+	/** What an item takes over from its row: property of the item => key of the row. */
+	private const AMOUNTS = array(
+		'subtotal' => 'line_subtotal',
+		'total'    => 'line_total',
+	);
+
+	private const TAXES = array(
+		'subtotal_tax' => 'line_subtotal_tax',
+		'total_tax'    => 'line_tax',
+		'taxes'        => 'line_tax_data',
+	);
+
 	public function __construct(
 		private GroupCart $cart,
 		private SnapshotRepository $snapshots,
@@ -34,8 +47,8 @@ final readonly class Recorder {
 		add_action( 'woocommerce_checkout_create_order_line_item', array( $this, 'mark' ), 10, 3 );
 
 		// After other extensions have changed the order.
-		add_action( 'woocommerce_checkout_create_order', array( $this, 'record' ), PHP_INT_MAX );
-		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( $this, 'record' ), PHP_INT_MAX );
+		add_action( 'woocommerce_checkout_create_order', array( $this, 'record_classic' ), PHP_INT_MAX );
+		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( $this, 'record_store_api' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -62,9 +75,28 @@ final readonly class Recorder {
 	}
 
 	/**
+	 * @throws RouteException See record().
+	 */
+	public function record_classic( WC_Order $order ): void {
+		$this->record( $order, self::AMOUNTS + self::TAXES );
+	}
+
+	/**
+	 * The Store API calculates the taxes of the items again, from their totals and the address of the order. The rows
+	 * of the cart can differ from that by a rounding step.
+	 *
+	 * @throws RouteException See record().
+	 */
+	public function record_store_api( WC_Order $order ): void {
+		$this->record( $order, self::AMOUNTS );
+	}
+
+	/**
+	 * @param array<string, string> $copied What the items still have from the rows of the cart, see AMOUNTS.
+	 *
 	 * @throws RouteException When the order is not what the customer agreed to. Both checkouts show the message.
 	 */
-	public function record( WC_Order $order ): void {
+	private function record( WC_Order $order, array $copied ): void {
 		$items     = $this->snapshots->items( $order );
 		$groups    = array() === $items ? array() : $this->cart->groups();
 		$snapshots = array();
@@ -77,7 +109,7 @@ final readonly class Recorder {
 			}
 
 			$plan   = $group?->assessment?->offer?->plan;
-			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own );
+			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own, $copied );
 
 			if ( null === $group || null === $plan || null === $totals ) {
 				self::refuse( $group_id );
@@ -101,12 +133,14 @@ final readonly class Recorder {
 	/**
 	 * What WooCommerce charged for each line of the plan.
 	 *
-	 * @param array<string, WC_Order_Item_Product> $items By path.
+	 * @param array<string, WC_Order_Item_Product> $items  By path.
+	 * @param array<string, string>                $copied See AMOUNTS.
 	 * @return array<string, array<string, mixed>>|null By path. Null when an item is not what the plan says.
 	 */
-	private static function totals( Group $group, Plan $plan, array $items ): ?array {
+	private static function totals( Group $group, Plan $plan, array $items, array $copied ): ?array {
 		$totals   = array();
 		$decimals = $plan->prices->decimals;
+		$keys     = array_flip( $group->paths );
 
 		foreach ( $plan->lines as $line ) {
 			if ( $line->independent ) {
@@ -114,16 +148,16 @@ final readonly class Recorder {
 			}
 
 			$item = $items[ $line->path ] ?? null;
+			$row  = WC()->cart->cart_contents[ $keys[ $line->path ] ?? '' ] ?? null;
 
-			if ( null === $item || $item->get_product_id() !== $line->product->product_id || $item->get_variation_id() !== (int) $line->product->variation_id
+			if ( null === $item || null === $row || ! self::has_amounts_of( $item, $row, $copied ) || $item->get_product_id() !== $line->product->product_id || $item->get_variation_id() !== (int) $line->product->variation_id
 				|| (float) $item->get_quantity() !== (float) $line->units || ( $group->amounts[ $line->path ] ?? null ) !== $line->amount ) {
 				return null;
 			}
 
 			$charged = self::charged( $item, $decimals );
 
-			// With prices that include tax, the amount without it depends on where the customer lives.
-			if ( null === $charged || ( ! $plan->prices->tax_included && $charged['subtotal'] !== $line->amount ) ) {
+			if ( null === $charged ) {
 				return null;
 			}
 
@@ -131,6 +165,28 @@ final readonly class Recorder {
 		}
 
 		return count( $totals ) === count( $items ) ? $totals : null;
+	}
+
+	/**
+	 * Whether the amounts of an item are those that WooCommerce calculated for its row. WooCommerce rounds them once, to
+	 * wc_get_rounding_precision() decimals, when it puts them into an item; so does this, and there is no other tolerance.
+	 *
+	 * @param array<string, mixed>  $row    Of the cart.
+	 * @param array<string, string> $copied See AMOUNTS.
+	 */
+	private static function has_amounts_of( WC_Order_Item_Product $item, array $row, array $copied ): bool {
+		$fresh = new WC_Order_Item_Product();
+		$fresh->set_props( array_map( static fn( string $key ): mixed => $row[ $key ] ?? '', self::AMOUNTS + self::TAXES ) );
+
+		foreach ( array_keys( $copied ) as $name ) {
+			$amounts = array_map( static fn( WC_Order_Item_Product $of ): array => map_deep( (array) $of->{"get_$name"}( 'edit' ), 'floatval' ), array( $item, $fresh ) );
+
+			if ( $amounts[0] !== $amounts[1] ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

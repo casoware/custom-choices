@@ -23,7 +23,7 @@ use WP_Error;
 
 /** What an order keeps of the groups in the cart, through both checkouts, and what people see of it. */
 final class OrderTest extends StoreTestCase {
-	private const CHANNELS = array( 'classic checkout', 'Store API' );
+	use PlacesOrders;
 
 	/**
 	 * Totals of the vector, up to the amounts in the database.
@@ -85,13 +85,6 @@ final class OrderTest extends StoreTestCase {
 		}
 
 		return $sets;
-	}
-
-	/**
-	 * @return array<string, array{string}>
-	 */
-	public static function channels(): array {
-		return array_combine( self::CHANNELS, array_map( static fn( string $channel ): array => array( $channel ), self::CHANNELS ) );
 	}
 
 	/** One definition for the cable, and one for the whole store that finds it too. */
@@ -181,7 +174,7 @@ final class OrderTest extends StoreTestCase {
 	/** The Store API creates a draft before it checks the address, and writes it again from the changed cart. */
 	public function test_a_rebuilt_draft_describes_the_cart_of_today(): void {
 		list( $cable, $lamp ) = $this->two_groups();
-		$this->assertStringContainsString( 'city', strtolower( $this->submit( 'Store API', 'cod', '' ) ) );
+		$this->assertStringContainsString( 'city', strtolower( $this->submit( 'Store API', 'cod', array( 'city' => '' ) ) ) );
 		$this->next_request();
 
 		$draft = wc_get_orders( array( 'status' => 'checkout-draft' ) )[0];
@@ -579,47 +572,6 @@ final class OrderTest extends StoreTestCase {
 		$declared = FeaturesUtil::get_compatible_features_for_plugin( 'casoware-custom-choices/casoware-custom-choices.php' )['compatible'];
 
 		$this->assertSame( array(), array_diff( array( 'custom_order_tables', 'cart_checkout_blocks' ), $declared ) );
-	}
-
-	/** Submit the cart and read the order from the database. */
-	private function place( string $channel, string $payment = 'cod' ): WC_Order {
-		$this->assertSame( '', $this->submit( $channel, $payment ) );
-		wp_cache_flush();
-		$orders = $this->placed_orders();
-
-		return end( $orders );
-	}
-
-	/**
-	 * @return string The message to the shopper. Empty when the order was placed.
-	 */
-	private function submit( string $channel, string $payment, string $city = 'Springfield' ): string {
-		if ( 'Store API' !== $channel ) {
-			$answer = $this->submit_classic_checkout( $payment, array( 'billing_city' => $city ) );
-
-			return 'success' === $answer['result'] ? '' : trim( html_entity_decode( wp_strip_all_tags( $answer['messages'] ) ) );
-		}
-
-		$address = array(
-			'first_name' => 'Alex',
-			'last_name'  => 'Example',
-			'address_1'  => '100 Example Street',
-			'city'       => $city,
-			'state'      => 'IL',
-			'postcode'   => '62701',
-			'country'    => 'US',
-		);
-		$placed  = $this->rest(
-			'POST',
-			'/wc/store/v1/checkout',
-			array(
-				'billing_address'  => $address + array( 'email' => 'alex@shop.test' ),
-				'shipping_address' => $address,
-				'payment_method'   => $payment,
-			)
-		);
-
-		return 200 === $placed->get_status() ? '' : (string) $placed->get_data()['message'];
 	}
 
 	/**
