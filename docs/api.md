@@ -102,7 +102,27 @@ Every change sends the `lockVersion` of the definition that you have read. When 
 
 ### Checks
 
-Publishing, rolling back and resuming check the document, the other definitions of the same products, and every product behind a choice. A problem is answered with 422: `issues` lists what is wrong and where, and `problems` names the products that do not fit, also those for whose options another plugin charges (`owner_conflict`). `validate` says the same beforehand. Its first part also has `warnings`, each with `code` and `message`: what tax classes and coupons of the shop will do with the choices. They keep nothing from being published. Both `validate` and `impact` look at some of the products at a time: send `next` as `cursor` until it is `null`, and for `impact` also the `basis` of the first part.
+Publishing, rolling back and resuming check the document, the other definitions of the same products, and every product behind a choice. A problem is answered with 422: `issues` lists what is wrong and where, and `problems` names the products that do not fit, also those for whose options another plugin charges (`owner_conflict`). `validate` says the same beforehand. Its first part also has `warnings`, each with `code` and `message`: what tax classes and coupons of the shop will do with the choices. They keep nothing from being published. Both `validate` and `impact` look at some of the products at a time: send `next` as `cursor` until it is `null`, and for `impact` also the `basis` of the first part. `validate` also says how many products it has `checked` so far, of how many (`total`).
+
+### Many products
+
+Every product is checked before a definition is in force. A request works on that for about ten seconds. In most shops that is enough, and the answer is 200 with the definition. When there are more products, `publish`, `rollback` and `status` answer 202, and nothing has changed in the shop yet:
+
+```json
+{
+    "message": "4,200 of 25,000 products are checked, and nothing has changed in the shop yet. Send the same request again to go on.",
+    "checked": 4200,
+    "total": 25000,
+    "issues": [],
+    "problems": []
+}
+```
+
+Send the same request again, with the same body, until the answer is not 202. In the end the definition is in force (200), or refused with one of the errors above. `issues` and `problems` have what was found so far, so you need not wait for the refusal. After 100 problems it comes at once.
+
+- What was checked stays on the server. It counts for the same user, definition, draft, `lockVersion` and operation, and is deleted 15 minutes after the last request. Whoever stops asking changes nothing.
+- Products and other definitions can change meanwhile. The last requests compare every product with what was checked, and check again those that are different now. `checked` stays at `total` for that time. Stock and the amount of a price do not count.
+- When an answer got lost, send the request again. When the lost answer was the last one, you get 409 with `stale_revision`, because the definition is already in force: read it to be sure.
 
 ### Preview
 

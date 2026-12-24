@@ -70,6 +70,8 @@ The preview beside the settings is a working form of the draft. Choose a variati
 
 Press **Publish**. The form is on the product page now, and every part becomes a row of its own in the cart and the order.
 
+A definition for thousands of products takes a while, because each of them is checked. The dialog says how many are done. Keep it open: the shop changes only at the end, all at once. **Cancel** stops the check and leaves the shop as it is, and so does closing the tab.
+
 ![The product page with the choices, the prices and the total](images/first-product.png)
 
 ## Later
