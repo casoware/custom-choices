@@ -169,6 +169,16 @@ final class EvaluatorTest extends TestCase {
 		$this->assertSame( array( 'product_unavailable host' ), $codes( 100, 'published' ), 'A variation needs its parent' );
 	}
 
+	/** Two products with one SKU: neither is what the SKU says, and the family SKU does not repair it. */
+	public function test_a_sku_that_is_used_twice_names_nothing(): void {
+		$shared = array( 'is_sku_unique' => false );
+
+		$this->assertSame( array( 'missing_sku offer' ), Workbench::codes( Workbench::plan( 'C01', products: array( 300 => $shared ) ) ) );
+		$this->assertSame( array( 'missing_sku host' ), Workbench::codes( Workbench::plan( 'C01', products: array( 101 => $shared + array( 'own_sku' => 'TWICE' ) ) ) ) );
+		$this->assertSame( array(), Workbench::codes( Workbench::plan( 'C01', products: array( 100 => $shared ) ) ), 'A variation with its own SKU does not use the one of its family' );
+		$this->assertSame( array( 'missing_sku host' ), Workbench::codes( Workbench::plan( 'C01', products: array( 100 => $shared, 101 => array( 'own_sku' => '' ) ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short.
+	}
+
 	/**
 	 * @param list<string>          $codes
 	 * @param array<string, mixed>  $product

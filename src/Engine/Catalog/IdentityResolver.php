@@ -75,8 +75,9 @@ final readonly class IdentityResolver {
 		}
 
 		$family = $parent->own_sku ?? '';
+		$source = '' === $product->own_sku && null !== $parent ? $parent : $product;
 
-		if ( '' === $product->own_sku && '' === $family ) {
+		if ( '' === $source->own_sku || ! $source->is_sku_unique ) {
 			return array( new Issue( IssueCode::MissingSku, $path ) );
 		}
 
@@ -101,13 +102,22 @@ final readonly class IdentityResolver {
 	 * @param array<string, string> $values On every axis.
 	 */
 	private static function is_match( Product $variation, Product $parent, array $values ): bool {
+		return array() === $parent->variations ? self::covers( $variation->attributes, $values ) : self::first_match( $parent, $values ) === $variation->id;
+	}
+
+	/**
+	 * The variation that the shop finds: the first one that has each value or accepts any.
+	 *
+	 * @param array<string, string> $values On every axis.
+	 */
+	public static function first_match( Product $parent, array $values ): ?int {
 		foreach ( $parent->variations as $id => $attributes ) {
 			if ( self::covers( $attributes, $values ) ) {
-				return $id === $variation->id;
+				return $id;
 			}
 		}
 
-		return array() === $parent->variations && self::covers( $variation->attributes, $values );
+		return null;
 	}
 
 	/**

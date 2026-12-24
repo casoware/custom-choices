@@ -22,6 +22,7 @@ final readonly class Product {
 	 * @param array<int, array<string, string|null>>   $variations     Of a variable product: attributes of its enabled variations by ID, in the
 	 *                                                                 order in which the shop looks for a match. Empty when that order is not known.
 	 * @param int|null                                 $grams          Weight, null when it has none.
+	 * @param bool                                     $is_sku_unique  False when another product has the same own SKU, which then names neither.
 	 */
 	public function __construct(
 		public int $id,
@@ -45,6 +46,7 @@ final readonly class Product {
 		public ?int $grams = null,
 		public string $tax_class = '',
 		public ?int $image_id = null,
+		public bool $is_sku_unique = true,
 	) {}
 
 	public function quantity_mode(): QuantityMode {

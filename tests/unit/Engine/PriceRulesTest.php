@@ -189,11 +189,13 @@ final class PriceRulesTest extends TestCase {
 			Workbench::plan( 'C01', catalog: array( 600 => array( 'active' => 901 ) ) ),
 			Workbench::plan( 'C01', prices: new PriceContext( 'EUR', 2 ) ),
 			Workbench::plan( 'C01', prices: new PriceContext( 'USD', 2, true ) ),
+			Workbench::plan( 'C01', prices: new PriceContext( 'USD', 2, true, tax_exempt: true ) ),
 			Workbench::plan( 'C01', prices: new PriceContext( 'USD', 2, name: 'trade' ) ),
 		);
 
 		$this->assertSame( array_fill( 0, count( $plans ), array() ), array_map( Workbench::codes( ... ), $plans ) );
 		$this->assertCount( count( $plans ), array_unique( array_column( $plans, 'quote_fingerprint' ) ) );
+		$this->assertSame( $plans[0]->quote_fingerprint, Workbench::plan( 'C01', prices: new PriceContext( 'USD', 2, tax_exempt: true ) )->quote_fingerprint, 'Amounts without tax mean the same for a customer who pays none' );
 		$this->assertCount( 3, array_unique( array_column( $plans, 'fingerprint' ) ), 'Quantity and answers have a meaning; revision, prices and currency do not change it' );
 	}
 
