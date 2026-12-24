@@ -57,7 +57,7 @@ The store answers as `http://shop.test` inside its own network. Users are `admin
 | Suite | Base | Use it for |
 |---|---|---|
 | `integration` | `StoreTestCase` | Everything that one PHP process can show. Each test runs in a transaction that is rolled back; `next_request()`, `rest()`, `capture()` and `submit_classic_checkout()` stand in for web requests. |
-| `http` | `HttpTestCase` | Parallel requests, nonces, cookies, redirects and killed processes. The store is restored before each class. |
+| `http` | `HttpTestCase` | Parallel requests, nonces, cookies, redirects and killed processes. The store is restored before each class. `Worker` runs a method of `Tasks` in a PHP process of its own, for code that no page reaches yet. |
 | `e2e` | `test` from `tests/e2e/store.ts` | What needs a browser. The store is restored before each test. |
 
 Tag the tests of a gate with `#[Group( 'Q01' )]` and `{ tag: '@Q01' }`. The doubles in `tests/doubles/` are off until a test switches them on; `store.php` lists them. A test fails when the plugin sends a request to another system or causes a PHP error.
@@ -84,6 +84,13 @@ Each folder under `src/` is a module with its own namespace. A module uses only 
 - When WooCommerce is missing, too old or loaded late: no fatal error, nothing that needs it is registered, and one notice says what to do.
 - Declare compatibility with a WooCommerce feature only after it has been tested.
 - Use WordPress and WooCommerce APIs; reach orders only through WooCommerce CRUD.
+
+### Stored data
+
+- All statements go through `Storage\Database`, which prepares them and turns every failure into an exception. Texts of people need its `insert()` or `update()`.
+- A change of the tables is a new step in `Storage\Schema` with the next number. A released step never changes, every step can run twice, and a new table joins `Schema::TABLES`.
+- Every change of a definition compares its lock version in the statement that writes. A published revision is never changed or deleted.
+- Work that only one process may do at a time holds a lease of `Storage\Leases`. A holder cannot take the same lease again.
 
 ### Names, text and security
 

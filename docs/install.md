@@ -34,4 +34,4 @@ Once releases exist, the plugin checks them through WordPress's own update syste
 
 ## Remove
 
-Deactivate and delete the plugin on the **Plugins** screen. The two capabilities stay on the administrator and shop manager roles.
+Deactivate and delete the plugin on the **Plugins** screen. Its database tables stay, and so do the two capabilities of the administrator and shop manager roles, so nothing is lost when you install it again. Orders and products are never changed.
