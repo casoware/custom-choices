@@ -25,6 +25,7 @@ CI runs these on every pull request.
 | `CWCHOICE_PHP=8.4 bin/composer check` | The same on PHP 8.4 (or 8.5); the default is 8.3 |
 | `bin/composer integration`, `bin/composer http`, `npm run e2e` | The suites that need a [test store](#test-stores) |
 | `npm run check` | ESLint, Stylelint, type check, Vitest, build, size limit |
+| `node tests/fixtures/verify.cjs` | Checks the [test vectors](#schemas-node-kinds-and-test-vectors); needs Node and nothing installed |
 | `bin/build-zip.sh` | Builds `dist/casoware-custom-choices.zip` from committed files |
 | `pip install -r docs/requirements.txt && mkdocs build --strict` | Documentation site |
 
@@ -62,6 +63,39 @@ The store answers as `http://shop.test` inside its own network. Users are `admin
 | `e2e` | `test` from `tests/e2e/store.ts` | What needs a browser. The store is restored before each test. |
 
 Tag the tests of a gate with `#[Group( 'Q01' )]` and `{ tag: '@Q01' }`. The doubles in `tests/doubles/` are off until a test switches them on; `store.php` lists them. A test fails when the plugin sends a request to another system or causes a PHP error.
+
+## Schemas, node kinds and test vectors
+
+`schemas/` describes the two documents that the engine reads: a definition, and the selection of a shopper. Both files ship with the plugin, which does not load them: the readers in `src/Engine/Validation/` enforce in PHP what the schemas say, and more, and `SchemaAgreementTest` compares the two.
+
+`tests/fixtures/` holds the test vectors, which are worked examples with the result that each one must have:
+
+| File | Holds |
+|---|---|
+| `BUILDER-CASES.json`, `CHOICE-CASES.json` | The vectors with what is expected of each, and the products that they use |
+| `definitions.json` | The definitions of the vectors, and the changes that single vectors make to them |
+| `definition.schema.json`, `selection.schema.json` | Copies of the files in `schemas/`; a unit test fails when they differ |
+| `coverage.json` | Which tests run which vector |
+| `verify.cjs` | The checker |
+
+The checker validates the definitions and selections against the schemas. For most vectors it also works out the result with a small calculation of its own and compares it with the expected one; it lists the other vectors as runtime only. Its calculation shares no code with the plugin, so the two have to agree. Keep it that way.
+
+To add a vector:
+
+1. Add the case to one of the two case files under the next free ID of its series, and any new definition to `definitions.json`.
+2. Add the ID to the list at the end of `verify.cjs`, and raise the number of vectors in `tests/unit/CoverageTest.php`.
+3. Add its entry to `coverage.json` and write the tests that the entry names. A vector whose `milestone` is listed in `finished` needs a test in `tests/integration/` or `tests/http/`.
+4. Run the checker. Its calculation knows only what the vectors have needed so far: teach it first when yours needs more, such as another rule operator or node kind.
+
+Never change a vector or the checker to make a test pass.
+
+A node kind is a class in `src/Engine/Node/` that implements `NodeType`: how its nodes are written in a definition and how they are evaluated. To add one:
+
+1. Write the class, and a subclass of `Definition\Node` when no existing one holds its data.
+2. Register it in `NodeKinds::built_in()`. The evaluator needs no change; `tests/unit/Support/RatingType.php` is a small example.
+3. Add the kind, its types and any new property to both copies of the definition schema.
+4. Give it a template in `templates/fields/`, and teach `Storefront\FormView` its values if they differ from those of the existing kinds.
+5. Add a vector that uses it.
 
 ## Code rules
 
