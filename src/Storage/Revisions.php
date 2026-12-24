@@ -26,6 +26,32 @@ final readonly class Revisions {
 			return null;
 		}
 
+		return self::read( $definition_id, $revision, $row );
+	}
+
+	/**
+	 * The published revision of every definition that is in force.
+	 *
+	 * @return list<Definition> In the order in which definitions apply: by priority, then by key.
+	 * @throws StorageFailure When a document is not the one that was published.
+	 */
+	public function in_force(): array {
+		return array_map(
+			static fn( array $row ): Definition => self::read( (int) $row['definition_id'], (int) $row['revision'], $row ),
+			$this->database->rows(
+				'SELECT r.definition_id, r.revision, r.document, r.content_hash FROM %i d JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision
+				WHERE d.status = %s ORDER BY d.priority, d.definition_key',
+				Database::table( 'definitions' ),
+				Database::table( 'revisions' ),
+				DefinitionStatus::Published->value
+			)
+		);
+	}
+
+	/**
+	 * @param array<string, string|null> $row
+	 */
+	private static function read( int $definition_id, int $revision, array $row ): Definition {
 		if ( hash( 'sha256', (string) $row['document'] ) !== $row['content_hash'] ) {
 			throw new StorageFailure( sprintf( 'Revision %d of definition %d is damaged.', (int) $revision, (int) $definition_id ) );
 		}

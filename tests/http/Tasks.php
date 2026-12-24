@@ -172,6 +172,17 @@ final class Tasks {
 		return array_values( array_filter( $GLOBALS['wpdb']->get_col( 'SHOW TABLES' ), static fn( string $table ): bool => str_contains( $table, "_{$site_id}_cwchoice_" ) ) );
 	}
 
+	/** Change a product as the administration does. */
+	public static function change_product( int $id, string $price, int $stock, string $sku ): bool {
+		$product = wc_get_product( $id );
+		$product->set_regular_price( $price );
+		$product->set_sale_price( '' );
+		$product->set_stock_quantity( $stock );
+		$product->set_sku( $sku );
+
+		return $id === $product->save();
+	}
+
 	public static function create_definition( string $fixture ): int {
 		return DefinitionStore::publish( $fixture )->id;
 	}

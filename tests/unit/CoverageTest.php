@@ -22,7 +22,7 @@ final class CoverageTest extends TestCase {
 
 	/**
 	 * @param list<string>                                                $finished
-	 * @param array<string, array{milestone: string, tests: list<string>}> $vectors
+	 * @param array<string, array{milestone: string, tests: list<string>, parts?: list<string>}> $vectors
 	 */
 	#[DataProvider( 'manifests' )]
 	public function test_gaps_are_reported( array $finished, array $vectors, ?string $problem ): void {
@@ -31,11 +31,11 @@ final class CoverageTest extends TestCase {
 			'vectors'  => $vectors,
 		);
 
-		$this->assertSame( null === $problem ? array() : array( $problem ), Coverage::problems( $manifest, array( 'C01' ), self::ROOT ) );
+		$this->assertSame( null === $problem ? array() : array( $problem ), Coverage::problems( $manifest, isset( $vectors['V01'] ) ? array( 'V01' ) : array( 'C01' ), self::ROOT ) );
 	}
 
 	/**
-	 * @return array<string, array{list<string>, array<string, array{milestone: string, tests: list<string>}>, string|null}>
+	 * @return array<string, array{list<string>, array<string, array{milestone: string, tests: list<string>, parts?: list<string>}>, string|null}>
 	 */
 	public static function manifests(): array {
 		$entry = static fn( string $milestone, string ...$tests ): array => array(
@@ -43,11 +43,15 @@ final class CoverageTest extends TestCase {
 			'tests'     => array_values( $tests ),
 		);
 		$self  = 'tests/unit/CoverageTest.php';
+		$store = 'tests/integration/CatalogVectorsTest.php::test_a_vector_with_products_of_the_store';
 
 		return array(
 			'waiting for its milestone'     => array( array(), array( 'C01' => $entry( 'M1' ) ), null ),
-			'finished with a test'          => array( array( 'M1' ), array( 'C01' => $entry( 'M1', "$self::test_gaps_are_reported" ) ), null ),
-			'finished without a test'       => array( array( 'M1' ), array( 'C01' => $entry( 'M1' ) ), 'C01 has no test although M1 is finished' ),
+			'finished with a test'          => array( array( 'M1' ), array( 'V01' => $entry( 'M1', "$self::test_gaps_are_reported", $store ) ), null ),
+			'finished without a test'       => array( array( 'M1' ), array( 'C01' => $entry( 'M1' ) ), 'C01 has no test in a store although M1 is finished' ),
+			'finished outside a store'      => array( array( 'M1' ), array( 'C01' => $entry( 'M1', "$self::test_gaps_are_reported" ) ), 'C01 has no test in a store although M1 is finished' ),
+			'finished in part'              => array( array( 'M1' ), array( 'V01' => $entry( 'M1' ) + array( 'parts' => array( $store ) ) ), 'V01 has no test in a store although M1 is finished' ),
+			'a part that does not exist'    => array( array(), array( 'C01' => $entry( 'M1' ) + array( 'parts' => array( "$self::test_a" ) ) ), "C01 is not run by $self::test_a" ),
 			'missing'                       => array( array(), array(), 'C01 is missing' ),
 			'unknown'                       => array(
 				array(),

@@ -11,7 +11,10 @@ final class Coverage {
 	private const MILESTONES = array( 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7' );
 
 	/**
-	 * @param array{finished: list<string>, vectors: array<string, array{milestone: string, tests: list<string>}>} $manifest
+	 * A finished milestone needs a test inside a store for each of its vectors: under tests/integration or tests/http.
+	 * Tests that run only a part of a vector are listed as `parts` and finish nothing.
+	 *
+	 * @param array{finished: list<string>, vectors: array<string, array{milestone: string, tests: list<string>, parts?: list<string>}>} $manifest
 	 * @param list<string> $ids  Of all vectors.
 	 * @param string       $root Folder that the paths of the tests start from.
 	 * @return list<string>
@@ -36,11 +39,11 @@ final class Coverage {
 				$problems[] = "$id has no milestone";
 			}
 
-			if ( array() === $entry['tests'] && in_array( $entry['milestone'], $manifest['finished'], true ) ) {
-				$problems[] = "$id has no test although {$entry['milestone']} is finished";
+			if ( in_array( $entry['milestone'], $manifest['finished'], true ) && array() === array_filter( $entry['tests'], self::is_in_a_store( ... ) ) ) {
+				$problems[] = "$id has no test in a store although {$entry['milestone']} is finished";
 			}
 
-			foreach ( $entry['tests'] as $test ) {
+			foreach ( array( ...$entry['tests'], ...$entry['parts'] ?? array() ) as $test ) {
 				if ( ! self::runs( $id, $test, $root ) ) {
 					$problems[] = "$id is not run by $test";
 				}
@@ -48,6 +51,10 @@ final class Coverage {
 		}
 
 		return $problems;
+	}
+
+	private static function is_in_a_store( string $test ): bool {
+		return str_starts_with( $test, 'tests/integration/' ) || str_starts_with( $test, 'tests/http/' );
 	}
 
 	/**
