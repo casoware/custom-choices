@@ -93,9 +93,13 @@ final class Leases {
 		}
 	}
 
-	/** Remove the leases of processes that died. */
-	public function delete_expired(): int {
-		return $this->database()->run( 'DELETE FROM %i WHERE expires_at < %s', Database::table( 'locks' ), Database::date( Clock::now() ) );
+	/**
+	 * Remove the leases of processes that died.
+	 *
+	 * @param int $most See Requests::delete_expired().
+	 */
+	public function delete_expired( int $most ): int {
+		return $this->database()->run( 'DELETE FROM %i WHERE expires_at < %s ORDER BY expires_at LIMIT %d', Database::table( 'locks' ), Database::date( Clock::now() ), $most );
 	}
 
 	/**

@@ -16,7 +16,14 @@ final readonly class Maintenance {
 	/** One part of the index. The next one is an action of its own, so that none runs long. */
 	public const INDEX = 'cwchoice_index';
 
+	/** Goes on with the removal, after a part of it or after a failure. */
+	public const SWEEP = 'cwchoice_sweep';
+
 	private const GROUP = 'casoware-custom-choices';
+
+	/** Rows of one statement, and statements of one action. */
+	private const ROWS  = 1000;
+	private const STEPS = 20;
 
 	public function __construct(
 		private Migrator $migrator,
@@ -42,15 +49,53 @@ final readonly class Maintenance {
 		}
 
 		add_action( self::CLEANUP, array( $this, 'clean_up' ) );
+		add_action( self::SWEEP, array( $this, 'remove_expired' ) );
 		add_action( self::INDEX, array( $this, 'rebuild_index' ) );
 		add_action( 'action_scheduler_ensure_recurring_actions', array( self::class, 'schedule' ) );
 		add_filter( 'wpmu_drop_tables', array( self::class, 'add_tables' ) );
+
+		// WooCommerce has just given the cart of the guest to the customer.
+		add_action( 'woocommerce_guest_session_to_user_id', array( $this, 'follow_login' ), 10, 2 );
 	}
 
 	public function clean_up(): void {
-		$this->requests->delete_expired();
-		$this->leases->delete_expired();
 		$this->start_index();
+		$this->remove_expired();
+	}
+
+	/** Remove requests and leases that have expired. What is left after a while is for the next action. */
+	public function remove_expired(): void {
+		$next = null;
+
+		foreach ( array( $this->requests->delete_expired( ... ), $this->leases->delete_expired( ... ) ) as $delete ) {
+			try {
+				$steps = self::STEPS;
+
+				while ( self::ROWS === $delete( self::ROWS ) ) {
+					if ( 0 === --$steps ) {
+						$next ??= 0;
+						break;
+					}
+				}
+			} catch ( StorageFailure $error ) {
+				$next = HOUR_IN_SECONDS;
+				wc_get_logger()->error( 'Expired rows could not be removed: ' . $error->getMessage(), array( 'source' => self::GROUP ) );
+			}
+		}
+
+		if ( null !== $next ) {
+			as_unschedule_all_actions( self::SWEEP, array(), self::GROUP );
+			as_schedule_single_action( Clock::now()->getTimestamp() + $next, self::SWEEP, array(), self::GROUP );
+		}
+	}
+
+	/** A login must not fail because of this. */
+	public function follow_login( mixed $guest_id, mixed $user_id ): void {
+		try {
+			$this->requests->move( Requests::session_hash( (string) $guest_id ), Requests::session_hash( (string) $user_id ) );
+		} catch ( StorageFailure $error ) {
+			wc_get_logger()->error( 'The cart operations of a guest were not found again after the login: ' . $error->getMessage(), array( 'source' => self::GROUP ) );
+		}
 	}
 
 	public function start_index(): void {
@@ -82,6 +127,7 @@ final readonly class Maintenance {
 	public static function unschedule(): void {
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( self::CLEANUP, array(), self::GROUP );
+			as_unschedule_all_actions( self::SWEEP, array(), self::GROUP );
 			as_unschedule_all_actions( self::INDEX );
 		}
 	}

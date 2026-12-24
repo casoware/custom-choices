@@ -36,17 +36,31 @@ final class GroupGraph {
 	}
 
 	/**
-	 * Rows that an edit left behind: of an older version of a group that is complete without them. A saved cart that
-	 * is merged at login brings them back.
+	 * Rows that a saved cart brings back when it is merged at login, although the cart has them already: those of an
+	 * older version of a group that is complete without them, and those of a group that the same request had put into
+	 * the cart before the shopper logged out.
 	 *
 	 * @param array<string, array<string, mixed>> $contents Of the cart.
 	 * @return list<string> Cart keys.
 	 */
 	public static function outdated( array $contents ): array {
 		$outdated = array();
+		$seen     = array();
 
-		foreach ( self::read( $contents ) as $group ) {
-			if ( null === $group->host_key || $group->is_complete() ) {
+		// WooCommerce puts the rows of the saved cart first.
+		foreach ( array_reverse( self::read( $contents ) ) as $group ) {
+			if ( null === $group->host_key ) {
+				continue;
+			}
+
+			if ( $group->is_complete() ) {
+				$submission = "$group->request $group->selection";
+
+				if ( '' !== $group->request && isset( $seen[ $submission ] ) ) {
+					array_push( $outdated, ...array_map( strval( ... ), array_keys( $group->paths ) ) );
+				}
+
+				$seen[ $submission ] = true;
 				continue;
 			}
 

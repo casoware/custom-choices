@@ -55,6 +55,11 @@ final readonly class Operations {
 		private RateLimits $limits,
 	) {}
 
+	/** The version that an edit of a group has to name now. Null when it is not in the cart. */
+	public function version_of( string $group_id ): ?int {
+		return ( GroupGraph::read( StoredCart::cart()->cart_contents )[ $group_id ] ?? null )?->version;
+	}
+
 	/**
 	 * @param array<mixed> $input `op` and the fields of that operation, and nothing else. The selection is JSON text:
 	 *                            decoded to arrays, an empty object could not be told from an empty list.

@@ -21,8 +21,8 @@ use WC_Cart;
  * The only way to change a group in the cart. Every channel comes here with what the shopper asked for.
  *
  * Each operation validates the whole result first. Then, alone in the session, it makes sure that no other request
- * has changed the cart, changes it in memory, stores it with one write and notes the request as done. Whatever goes
- * wrong before that write leaves the cart as it was.
+ * has changed the cart, changes it in memory, and stores it together with the note that the request is done. Whatever
+ * goes wrong before that leaves the cart as it was.
  *
  * A request ID stands for one operation. The same request again gets the result of the first attempt; a client uses
  * a new ID when the shopper asks for something else.
@@ -265,17 +265,22 @@ final readonly class GroupCart {
 							$edit ?? throw $refusal,
 							$request->group_id,
 							$request->request_id,
-							function () use ( $confirm ): void {
+							function () use ( $confirm, $operation, $request ): void {
 								$confirm();
-								$this->stored->write();
+								$this->stored->write( fn() => $this->finish( $operation, $request ) );
 							}
 						);
 					} catch ( Throwable $error ) {
 						$this->requests->failed( $request );
+
+						// Something without a lease, such as a checkout, has changed the cart just now.
+						if ( $is_current && 'cart_conflict' === Rejection::from( $error )->code() && ! $this->stored->is_current() ) {
+							$this->stored->reload();
+						}
+
 						throw $error;
 					}
 
-					$this->finish( $operation, $request );
 					$this->assessor->note( $request->group_id, null === $edit->accepted ? $edit->offer : null );
 
 					return new Outcome( $this->assessor->group( $cart, $request->group_id ) );
@@ -299,14 +304,24 @@ final readonly class GroupCart {
 		$group = GroupGraph::read( $cart->cart_contents )[ $request->group_id ] ?? null;
 
 		if ( RequestState::Pending === $request->state ) {
-			// An attempt that died can have stored the cart just before.
-			$is_stored = $request->is_interrupted && ( 'remove' === $operation ? null === $group : $request->request_id === $group?->request );
+			// Without transactions, an attempt that died can have stored the cart just before.
+			$is_stored = match ( $operation ) {
+				'remove' => $request->is_interrupted && null === $group,
+				// No other request puts a group with this ID into the cart. It can have been edited since.
+				'add'    => null !== $group,
+				default  => $request->request_id === $group?->request,
+			};
 
 			if ( ! $is_stored ) {
 				return null;
 			}
 
-			$this->finish( $operation, $request );
+			try {
+				$this->finish( $operation, $request );
+			} catch ( StorageFailure $error ) {
+				// The group is in the cart, and the next replay finds it there.
+				self::log( $error );
+			}
 		} elseif ( null === $group && ( 'remove' !== $operation || RequestState::Removed === $request->state ) ) {
 			throw Rejection::because( 'group_gone' );
 		}
@@ -314,17 +329,12 @@ final readonly class GroupCart {
 		return new Outcome( null === $group ? null : $this->assessor->group( $cart, $group->id ), null, true );
 	}
 
-	/** The cart is stored. A failure here is not one of the operation: a replay finds the group in the cart. */
 	private function finish( string $operation, Request $request ): void {
-		try {
-			if ( 'remove' === $operation ) {
-				$this->requests->group_removed( $request->session_hash, $request->group_id );
-			}
-
-			$this->requests->done( $request );
-		} catch ( StorageFailure $error ) {
-			self::log( $error );
+		if ( 'remove' === $operation ) {
+			$this->requests->group_removed( $request->session_hash, $request->group_id );
 		}
+
+		$this->requests->done( $request );
 	}
 
 	/**

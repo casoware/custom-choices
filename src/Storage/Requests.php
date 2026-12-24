@@ -77,33 +77,63 @@ final readonly class Requests {
 		return $request;
 	}
 
-	/** The cart with the result is stored. */
+	/**
+	 * The cart with the result is stored, in the same transaction.
+	 *
+	 * @throws Refused With cart_conflict when the request is not open in this session any more: the shopper has logged
+	 *                 in since, and the cart now belongs to the customer.
+	 */
 	public function done( Request $request ): void {
-		$this->record( $request, RequestState::Done );
+		if ( 0 === $this->record( $request, RequestState::Done ) ) {
+			Refused::because( IssueCode::CartConflict );
+		}
 	}
 
-	/** Nothing of the operation is left in the cart. */
+	/** Nothing of this attempt is left in the cart. Another attempt of the same request can have been done since. */
 	public function failed( Request $request ): void {
-		$this->record( $request, RequestState::Failed );
+		$this->database->run(
+			'UPDATE %i SET state = %s WHERE session_hash = %s AND request_id = %s AND state = %s',
+			Database::table( 'requests' ),
+			RequestState::Failed->value,
+			$request->session_hash,
+			$request->request_id,
+			RequestState::Pending->value
+		);
 	}
 
-	/** The group left the cart of the session. A replay of what created or changed it must not bring it back. */
+	/**
+	 * The group left the cart of the session. A replay of what created or changed it must not bring it back, also when
+	 * that attempt died before it could say that it was done.
+	 */
 	public function group_removed( string $session_hash, string $group_id ): void {
 		$this->database->run(
-			'UPDATE %i SET state = %s WHERE session_hash = %s AND group_id = %s AND state = %s',
+			'UPDATE %i SET state = %s WHERE session_hash = %s AND group_id = %s AND state IN (%s, %s)',
 			Database::table( 'requests' ),
 			RequestState::Removed->value,
 			$session_hash,
 			$group_id,
-			RequestState::Done->value
+			RequestState::Done->value,
+			RequestState::Pending->value
 		);
 	}
 
-	public function delete_expired(): int {
-		return $this->database->run( 'DELETE FROM %i WHERE expires_at < %s', Database::table( 'requests' ), Database::date( Clock::now() ) );
+	/**
+	 * The cart went from one session to another, as at a login. A request whose answer was lost before is still the
+	 * same request afterwards.
+	 */
+	public function move( string $from_session_hash, string $to_session_hash ): void {
+		$this->database->run( 'UPDATE IGNORE %i SET session_hash = %s WHERE session_hash = %s', Database::table( 'requests' ), $to_session_hash, $from_session_hash );
 	}
 
-	private function record( Request $request, RequestState $state ): void {
-		$this->database->run( 'UPDATE %i SET state = %s WHERE session_hash = %s AND request_id = %s', Database::table( 'requests' ), $state->value, $request->session_hash, $request->request_id );
+	/**
+	 * @param int $most Rows, so that the table is never locked for long.
+	 * @return int How many were removed.
+	 */
+	public function delete_expired( int $most ): int {
+		return $this->database->run( 'DELETE FROM %i WHERE expires_at < %s ORDER BY expires_at LIMIT %d', Database::table( 'requests' ), Database::date( Clock::now() ), $most );
+	}
+
+	private function record( Request $request, RequestState $state ): int {
+		return $this->database->run( 'UPDATE %i SET state = %s WHERE session_hash = %s AND request_id = %s', Database::table( 'requests' ), $state->value, $request->session_hash, $request->request_id );
 	}
 }

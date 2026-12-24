@@ -124,7 +124,7 @@ final class Plugin {
 		$context = new ChildAddContext();
 		$guard   = new PurchaseGuard( $context, $quotes );
 		$prices  = new RowPrices();
-		$stored  = new StoredCart( $leases );
+		$stored  = new StoredCart( $leases, $database );
 		$writer  = new GroupWriter( $context, $prices );
 		$checks  = new Assessor( $quotes, $writer, $prices, $guard );
 		$groups  = new GroupCart( $quotes, $requests, $stored, $writer, $checks );

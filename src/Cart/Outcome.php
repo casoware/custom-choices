@@ -29,6 +29,14 @@ final readonly class Outcome {
 		return new self( null, Rejection::because( $code, $path ) );
 	}
 
+	/**
+	 * Whether the refusal says nothing about the request itself. An earlier attempt can have been carried out, or can
+	 * still be running, so whoever tries again has to send the same request ID.
+	 */
+	public function is_undecided(): bool {
+		return in_array( $this->rejection?->code(), array( 'lease_busy', 'rate_limited', 'commit_failed' ), true );
+	}
+
 	/** @phpstan-assert-if-false !null $this->rejection */
 	public function is_done(): bool {
 		return null === $this->rejection;

@@ -26,7 +26,7 @@ final class LeasesTest extends StoreTestCase {
 	protected function tearDown(): void {
 		// Leases do not take part in the transaction of the test.
 		$this->fix_clock( '2100-01-01' );
-		$this->leases->delete_expired();
+		$this->leases->delete_expired( 1000 );
 		parent::tearDown();
 	}
 

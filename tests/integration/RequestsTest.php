@@ -53,6 +53,42 @@ final class RequestsTest extends StoreTestCase {
 		$this->assertTrue( $this->begin()->is_interrupted );
 	}
 
+	/** The attempt that failed can be older than the one that worked, when its lease had expired. */
+	public function test_a_late_failure_does_not_undo_what_is_done(): void {
+		$slow = $this->begin();
+		$this->requests->done( $this->begin() );
+		$this->requests->failed( $slow );
+		$this->assertSame( RequestState::Done, $this->begin()->state );
+	}
+
+	/** Also when the attempt died before it could say that it was done. */
+	public function test_a_group_that_was_removed_does_not_come_back(): void {
+		$this->begin();
+		$this->requests->group_removed( $this->session, $this->group );
+		$this->assertSame( RequestState::Removed, $this->begin()->state );
+	}
+
+	public function test_requests_follow_the_cart_to_the_customer(): void {
+		$guest    = $this->session;
+		$customer = Requests::session_hash( '7' );
+		$open     = $this->begin();
+
+		// The customer has used the same ID before. Their own request stays as it is.
+		$this->session = $customer;
+		$this->requests->done( $this->begin( 'other input' ) );
+		$this->requests->begin( $guest, 'another-request', hash( 'sha256', 'input' ), $this->group );
+		do_action( 'woocommerce_guest_session_to_user_id', 't_guest', '7' );
+
+		$this->assertSame( RequestState::Done, $this->begin( 'other input' )->state );
+		$this->assertTrue( $this->requests->begin( $customer, 'another-request', hash( 'sha256', 'input' ), $this->group )->is_interrupted );
+
+		// The attempt that the login overtook writes nothing: its cart is gone.
+		$this->requests->move( $guest, Requests::session_hash( '8' ) );
+		$this->expectException( Refused::class );
+		$this->expectExceptionMessage( IssueCode::CartConflict->value );
+		$this->requests->done( $open );
+	}
+
 	public function test_another_input_under_the_same_id_is_a_conflict(): void {
 		$request = $this->begin();
 
