@@ -34,11 +34,13 @@ final readonly class PurchaseGuard {
 	}
 
 	/**
+	 * WooCommerce passes on what a client sent, such as no quantity at all.
+	 *
 	 * @param mixed $data Of the new row.
 	 * @return mixed
 	 * @throws Denial When the product may not be bought like this.
 	 */
-	public function guard_add( mixed $data, int|string $product_id, int|string $variation_id = 0, int|float|string $quantity = 1 ): mixed {
+	public function guard_add( mixed $data, mixed $product_id, mixed $variation_id = 0, mixed $quantity = 1 ): mixed {
 		if ( is_array( $data ) && array_key_exists( 'cwchoice', $data ) ) {
 			if ( $this->context->permits( $data['cwchoice'], (int) $product_id, (int) $variation_id, (float) $quantity ) ) {
 				return $data;
@@ -59,7 +61,7 @@ final readonly class PurchaseGuard {
 	/**
 	 * The same for callers that only ask whether they may add.
 	 */
-	public function validate( mixed $passed, int|string $product_id, int|float|string $quantity = 1, int|string $variation_id = 0 ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
+	public function validate( mixed $passed, mixed $product_id, mixed $quantity = 1, mixed $variation_id = 0 ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
 		$refusal = $passed ? $this->refusal( (int) $product_id, (int) $variation_id ) : null;
 
 		if ( null === $refusal ) {

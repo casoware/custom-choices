@@ -74,14 +74,28 @@ final class GroupCartTest extends StoreTestCase {
 	}
 
 	public function test_a_session_that_is_not_stored_fails_the_commit(): void {
-		$table   = $GLOBALS['wpdb']->prefix . 'woocommerce_sessions';
-		$break   = static fn( string $query ): string => str_starts_with( ltrim( $query ), 'INSERT' ) && str_contains( $query, $table ) ? 'DO 0' : $query;
+		$group = LiveCart::add( Selections::lamp() );
+		LiveCart::groups()->remove( 'request-remove', $group->id, 1 );
+		$group = LiveCart::add( Selections::cable() );
+		WC()->cart->add_to_cart( 300, 1 );
+		$before = $this->everything();
+
+		$table    = $GLOBALS['wpdb']->prefix . 'woocommerce_sessions';
+		$break    = static fn( string $query ): string => ! str_starts_with( ltrim( $query ), 'SELECT' ) && str_contains( $query, $table ) ? 'DO 0' : $query;
 		add_filter( 'query', $break );
-		$outcome = LiveCart::groups()->add( 'request-unstored', Selections::lamp(), LiveCart::fingerprint( Selections::lamp() ) );
+		$outcomes = array(
+			LiveCart::groups()->add( 'request-add', Selections::lamp(), LiveCart::fingerprint( Selections::lamp() ) ),
+			LiveCart::groups()->drop( 'request-drop', $group->id, 1, 'offer' ),
+			LiveCart::groups()->remove( 'request-gone', $group->id, 1 ),
+		);
 		remove_filter( 'query', $break );
 
-		$this->assertSame( 'commit_failed', $outcome->rejection?->code() );
-		$this->assertSame( array(), WC()->cart->get_cart() );
+		foreach ( $outcomes as $outcome ) {
+			$this->assertSame( 'commit_failed', $outcome->rejection?->code() );
+		}
+
+		$this->assertSame( $before, $this->everything() );
+		$this->assertTrue( LiveCart::groups()->drop( 'request-drop', $group->id, 1, 'offer' )->is_done() );
 	}
 
 	/** 3 units of 43.33 with 5% off are 123.49, which three equal unit prices in cents cannot give. */
@@ -98,6 +112,18 @@ final class GroupCartTest extends StoreTestCase {
 
 		$this->assertSame( 12349 + 2700 + 900 + 500 + 1620, LiveCart::minor( WC()->cart->get_subtotal() ) );
 		$this->assertSame( 43.33, (float) wc_get_product( 101 )->get_price(), 'The shared product keeps its price' );
+	}
+
+	/** An extension that changes the price of every product has done so before the plan was made. */
+	public function test_a_price_filter_of_another_extension_counts_once(): void {
+		add_filter( 'woocommerce_product_variation_get_price', static fn( mixed $price ): float => (float) $price + 5 );
+		$quoted = LiveCart::quotes()->quote( Selections::lamp() )->plan?->subtotal;
+		$group  = LiveCart::add( Selections::lamp() );
+		$this->next_request();
+		WC()->cart->calculate_totals();
+
+		$this->assertSame( array( $quoted, $quoted ), array( $group->subtotal(), LiveCart::minor( WC()->cart->get_subtotal() ) ) );
+		$this->assertSame( array(), $this->checkout_errors() );
 	}
 
 	public function test_prices_that_contain_tax_are_charged_as_shown(): void {

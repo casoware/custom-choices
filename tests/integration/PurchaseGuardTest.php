@@ -71,6 +71,9 @@ final class PurchaseGuardTest extends StoreTestCase {
 			$this->assertIsString( WC()->cart->add_to_cart( $id ) );
 		}
 
+		// A client may leave out the quantity.
+		$this->assertSame( 201, $this->rest( 'POST', '/wc/store/v1/cart/add-item', array( 'id' => 300 ) )->get_status() );
+		$this->assertSame( 422, $this->rest( 'POST', '/wc/store/v1/cart/add-item', array( 'id' => 101 ) )->get_status() );
 		$this->assertSame( array(), wc_get_notices( 'error' ) );
 		$this->assertArrayNotHasKey( 'cwchoice', array_values( WC()->cart->get_cart() )[0] );
 	}
