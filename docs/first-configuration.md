@@ -46,7 +46,7 @@ Add a choice of the type **Products**, label *Add an adapter*, and pick the adap
 
 ![The settings of the accessory: products, units, price and discount](images/first-products.png)
 
-The price stays connected to the catalog. When the adapter goes on sale, so does the offer.
+The price stays connected to the catalog. When the adapter goes on sale, so does the offer. [Accessories and offers](accessories.md) explains the other settings.
 
 ## 5. Add a rule
 
