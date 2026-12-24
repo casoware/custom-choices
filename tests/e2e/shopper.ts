@@ -124,6 +124,8 @@ export async function fillCheckoutBlock( page: Page ): Promise< void > {
  */
 export async function logIn( page: Page, login: string ): Promise< void > {
 	await page.goto( '/wp-login.php' );
+	// The page moves the focus to the name a moment after it loaded. A password that is typed then lands there.
+	await expect( page.locator( '#user_login' ) ).toBeFocused();
 	await page.locator( '#user_login' ).fill( login );
 	await page.locator( '#user_pass' ).fill( login );
 	await page.locator( '#wp-submit' ).click();
