@@ -29,6 +29,16 @@ Set them up in the [editor](first-configuration.md). The names in `code style` b
 
 These parts have no answer: `section` and `heading` for titles, `paragraph` for text, `image`, `separator`, and `html`. HTML is limited to what WordPress allows in posts. Shortcodes are not run. The label of an image is its alternative text.
 
+## What every field can have
+
+| Setting | In the form |
+|---|---|
+| `label` | The name of the field |
+| `help` | Text below it. Options have their own. |
+| `required` | The label ends with "(required)". Without an answer, nothing is added to the cart, whatever sends the request. |
+| `default` | Chosen when the form is shown for the first time |
+| `placeholder` | For typed answers: text in the empty field |
+
 ## Limits of an answer
 
 | Constraint | For | Meaning |
@@ -54,7 +64,7 @@ Shoppers write numbers with the separators of the prices of the shop, **WooComme
 | `1.250` | 1.25 | 1250 |
 | `1250` | 1250 | 1250 |
 
-- Separators between thousands may be left out. Where they are used, they have to be in the right places.
+- Separators between thousands may be left out. Where they are used, they have to be in the right places. A point that is in no such place, in a shop that uses points there, is read as the decimal point.
 - The routes and the Store API do not know the separators of the shop. They take decimals with a point and without anything between thousands, always as text: `"1250.5"`.
 - The form shows numbers without separators between thousands when it comes back.
 

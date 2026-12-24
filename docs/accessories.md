@@ -2,6 +2,8 @@
 
 A product can offer others to go with it: an adapter for a cable, or a case for a device. The shopper ticks one, and both are in the cart with one click. The merchant decides what the accessory costs there, whether it makes the main product cheaper, and whether it belongs to the main product.
 
+In the [editor](first-configuration.md), an offer is a choice of the type **Products**.
+
 ## Tied to the main product, or an item of its own
 
 | | Tied (`linked`) | An item of its own (`independent`) |
