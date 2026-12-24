@@ -16,9 +16,17 @@ wp core is-installed 2>/dev/null ||
 installed plugin woocommerce || wp plugin install /tmp/woocommerce.zip
 wp plugin is-active woocommerce || wp plugin activate woocommerce
 
+# After its activation WooCommerce redirects the next admin request to its wizard. That would end the command below
+# without an error and without a theme.
+wp transient delete _wc_activation_redirect
+
 if [[ "$CWCHOICE_THEME" == classic ]]; then theme=storefront; else theme=twentytwentyfive; fi
 # The archive replaces the copy that WordPress ships, so that the version is the pinned one.
 wp theme install "/tmp/$theme.zip" --force --activate
+[[ "$(wp option get stylesheet)" == "$theme" ]] || {
+	echo "The theme $theme is not active." >&2
+	exit 1
+}
 
 for archive in /tmp/plugin-check.zip /tmp/casoware-custom-choices.zip; do
 	[[ ! -f "$archive" ]] || wp plugin install "$archive" --force
