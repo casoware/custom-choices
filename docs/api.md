@@ -36,7 +36,7 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
 
 Answers are text, `true` or `false`, or a list of option IDs. Numbers and amounts are text with a decimal point, such as `"1250.5"`, whatever the shop shows; see [Fields](fields.md#numbers).
 
-A choice can say `"independent": true` where the merchant leaves it to the shopper whether an accessory becomes [an item of its own](accessories.md): the control has `link` with the value `shopper`. `aloneAmount` of a product is its unit price in that case, and `null` when it cannot be bought alone. `unitAmount` is the price of the offer. Asking for a part as an item of its own that has to stay with the main product is refused with `linked_item` or `component_only_detach`.
+A choice can say `"independent": true` where the merchant leaves it to the shopper whether an accessory becomes [an item of its own](accessories.md): the control has `link` with the value `shopper`. `aloneAmount` of a product is its unit price in that case, and `null` when it cannot be bought alone. `unitAmount` is the price of the offer. Asking for a part as an item of its own that has to stay with the main product is refused with `linked_item` or `component_only_detach`. A product that has required choices of its own is refused with `required_choices`; it is bought on its own page.
 
 A selection that cannot be bought is answered with the status of its first issue, such as 422, and with the same parts. Add `groupId` when the selection replaces a product in the cart, so that its stock counts as free. Logged-in customers send the header `X-WP-Nonce`.
 
