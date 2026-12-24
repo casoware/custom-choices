@@ -40,7 +40,7 @@ final class DefinitionsView {
 					'count' => $item->products,
 					'more'  => $item->has_more,
 				),
-				'lastChangeBy' => self::user( $item->state->stored->updated_by ?: $item->state->stored->owner ), // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means nobody known.
+				'lastChangeBy' => self::user( $item->state->stored->updated_by ),
 			),
 			$page->items
 		);
