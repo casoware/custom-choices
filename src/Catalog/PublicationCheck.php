@@ -140,7 +140,26 @@ final readonly class PublicationCheck {
 	 * @return list<ProductProblem> With the role or the node as path.
 	 */
 	public function parts( Definition $definition ): array {
-		$catalog  = $this->catalog->build( ProductResolver::offered( array( $definition ) ) )->catalog;
+		return $this->parts_of( array( $definition ) )[0];
+	}
+
+	/**
+	 * The same for many definitions. It takes as many statements as for one.
+	 *
+	 * @template K of array-key
+	 * @param array<K, Definition> $definitions
+	 * @return array<K, list<ProductProblem>> By the same key.
+	 */
+	public function parts_of( array $definitions ): array {
+		$catalog = $this->catalog->build( ProductResolver::offered( array_values( $definitions ) ) )->catalog;
+
+		return array_map( static fn( Definition $definition ): array => self::parts_in( $catalog, $definition ), $definitions );
+	}
+
+	/**
+	 * @return list<ProductProblem>
+	 */
+	private static function parts_in( CatalogSnapshot $catalog, Definition $definition ): array {
 		$problems = array();
 
 		foreach ( $definition->all_nodes() as $node ) {

@@ -11,7 +11,8 @@ namespace Casoware\CustomChoices\Admin;
 final class LibraryPage {
 	public const SLUG = 'casoware-custom-choices';
 
-	private const CAPABILITY = 'cwchoice_manage';
+	/** To write and publish definitions. */
+	public const CAPABILITY = 'cwchoice_manage';
 
 	private const HANDLE = 'cwchoice-editor';
 

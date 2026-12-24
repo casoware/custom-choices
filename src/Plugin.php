@@ -7,7 +7,10 @@ namespace Casoware\CustomChoices;
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Admin\ProductModes;
+use Casoware\CustomChoices\Admin\ProductNotices;
 use Casoware\CustomChoices\Admin\ProductTab;
+use Casoware\CustomChoices\Admin\ProductUses;
+use Casoware\CustomChoices\Admin\ProductWatch;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -15,6 +18,7 @@ use Casoware\CustomChoices\Cart\NativeEdits;
 use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
+use Casoware\CustomChoices\Catalog\BrokenDefinitions;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
 use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\ProductUsage;
@@ -159,13 +163,19 @@ final class Plugin {
 		$catalog     = new SnapshotBuilder( $database );
 		$revisions   = new Revisions( $database );
 		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
-		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog, $quotes ) );
+		$check       = new PublicationCheck( $database, $catalog, $quotes );
+		$publisher   = new Publisher( $database, $definitions, $check );
+		$search      = new LibrarySearch( $database );
+		$usage       = new ProductUsage( $database );
+		$watch       = new ProductWatch( new BrokenDefinitions( $database, $definitions, $check ) );
 
-		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
-		( new ProductsRoutes( new ProductSearch( $database ), new ProductUsage( $database ) ) )->register();
+		( new DefinitionsRoutes( $definitions, $revisions, $search, $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
+		( new ProductsRoutes( new ProductSearch( $database ), $usage ) )->register();
 		( new LibraryPage() )->register();
-		( new ProductTab() )->register();
+		( new ProductTab( new ProductUses( $usage ) ) )->register();
 		( new ProductModes() )->register();
+		$watch->register();
+		( new ProductNotices( $watch, $search ) )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */

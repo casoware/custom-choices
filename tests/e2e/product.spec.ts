@@ -188,3 +188,105 @@ test( 'a product starts new definitions for itself', async ( {
 	).toBeVisible();
 	expect( page.url() ).toContain( 'template=accessories&product=500' );
 } );
+
+test( 'whoever harms a published definition is asked before, and told after', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	const tab = await openTab( page, 601 );
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Published choices need this product',
+	} );
+	const update = page.getByRole( 'button', { name: 'Update', exact: true } );
+
+	// No, after all.
+	await tab.getByLabel( 'Sales channels' ).selectOption( 'Retail only' );
+	await update.click();
+	await expect( dialog ).toContainText( 'On: Cab · Sleeve' );
+	await expect( dialog ).toContainText( 'not be approved as a part' );
+	await expect(
+		dialog.getByRole( 'button', { name: 'Go back' } )
+	).toBeFocused();
+	expect( await violationsIn( page, '.cwchoice-dialog' ) ).toEqual( [] );
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( update ).toBeEnabled();
+
+	// A harmless change is saved at once.
+	await tab
+		.getByLabel( 'Sales channels' )
+		.selectOption( 'Both: also allow in configurations' );
+	await update.click();
+	await expect( page.getByText( /^Product updated/ ) ).toBeVisible();
+
+	// The link to the trash asks too.
+	await page.getByRole( 'link', { name: 'Move to Trash' } ).click();
+	await expect( dialog ).toContainText( 'It will be gone' );
+	await dialog
+		.getByRole( 'button', { name: 'Move to Trash anyway' } )
+		.click();
+	await expect(
+		page.getByText( /^1 product moved to the Trash/ )
+	).toBeVisible();
+	const notice = page.locator( '.notice' ).filter( {
+		hasText: 'Published choices need products that no longer fit.',
+	} );
+	await expect( notice ).toContainText( 'Sleeve Blk: it is gone' );
+	await page.getByRole( 'link', { name: 'Undo' } ).click();
+	await expect( notice ).toHaveCount( 0 );
+} );
+
+test( 'a quick edit and the list of products say what they broke', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await page.goto( '/wp-admin/edit.php?post_type=product&s=SLEEVE' );
+	const row = page.locator( '#post-601' );
+	await row.hover();
+	await row.getByRole( 'button', { name: /^Quick edit/ } ).click();
+	const form = page.locator( '#edit-601' );
+	await form.locator( 'select[name="_status"]' ).selectOption( 'draft' );
+	await form.getByRole( 'button', { name: 'Update' } ).click();
+	await expect( row ).toContainText( 'Breaks published choices' );
+} );
+
+test( 'a variation that is needed is not removed by accident', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'kit@2' );
+	const native: string[] = [];
+	page.on( 'dialog', ( question ) => {
+		native.push( question.message() );
+		void question.dismiss();
+	} );
+	await openTab( page, 200 );
+	const variation = await openVariation( page, 201 );
+	await variation.getByLabel( 'Sales channels' ).selectOption( 'Disabled' );
+	await page.getByRole( 'button', { name: 'Save changes' } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	await expect( dialog ).toContainText( 'not be approved as a part' );
+	await dialog.getByRole( 'button', { name: 'Go back' } ).click();
+
+	await variation.getByRole( 'link', { name: 'Remove' } ).click();
+	await expect( dialog ).toContainText( 'It will be gone' );
+	expect( native ).toEqual( [] );
+	await dialog.getByRole( 'button', { name: 'Remove anyway' } ).click();
+	// Now WooCommerce asks its own question.
+	await expect
+		.poll( () => native.at( -1 ) )
+		.toMatch( /remove this variation/ );
+
+	await variation.getByLabel( 'Sales channels' ).selectOption( 'Disabled' );
+	await page.getByRole( 'button', { name: 'Save changes' } ).click();
+	await dialog.getByRole( 'button', { name: 'Save anyway' } ).click();
+	await expect(
+		( await openVariation( page, 201 ) ).getByLabel( 'Sales channels' )
+	).toHaveValue( 'disabled' );
+	await page.reload();
+	await expect(
+		page.locator( '.notice' ).filter( { hasText: 'Published choices' } )
+	).toBeVisible();
+} );

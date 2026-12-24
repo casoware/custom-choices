@@ -1,8 +1,12 @@
+import type { Uses } from './consequences';
+
 /** What PHP prints for the product screen. */
 interface Settings {
 	productId: number;
 	/** The library; its address takes `definition`, `template` and the filters. */
 	pageUrl: string;
+	/** What the published definitions need of this product. */
+	uses: Uses;
 }
 
 declare global {

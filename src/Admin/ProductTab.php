@@ -12,12 +12,12 @@ use WP_Screen;
  * it is used as a part. The script draws the lists and gets them from the REST routes, which check the capability again.
  */
 final class ProductTab {
-	private const CAPABILITY = 'cwchoice_manage';
-
 	private const HANDLE = 'cwchoice-product';
 
 	/** Between the variations and "Advanced". */
 	private const PRIORITY = 65;
+
+	public function __construct( private readonly ProductUses $uses ) {}
 
 	public function register(): void {
 		add_filter( 'woocommerce_product_data_tabs', array( $this, 'add' ) );
@@ -51,7 +51,7 @@ final class ProductTab {
 		ProductModes::render( $post->ID );
 		echo '</div>';
 
-		if ( ! current_user_can( self::CAPABILITY ) ) {
+		if ( ! current_user_can( LibraryPage::CAPABILITY ) ) {
 			echo '</div>';
 			return;
 		}
@@ -83,6 +83,7 @@ final class ProductTab {
 				array(
 					'productId' => $post->ID,
 					'pageUrl'   => admin_url( 'admin.php?page=' . LibraryPage::SLUG ),
+					'uses'      => $this->uses->in_force( $post->ID ),
 				),
 				JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES
 			) . ';',

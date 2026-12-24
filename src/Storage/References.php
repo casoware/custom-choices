@@ -71,6 +71,29 @@ final readonly class References {
 	}
 
 	/**
+	 * The definitions in force that offer or add one of these products or variations.
+	 *
+	 * @param non-empty-list<int> $ids   Also of products that are gone.
+	 * @param int                 $limit So many at most.
+	 * @return list<string> Their keys, sorted.
+	 */
+	public function needing( array $ids, int $limit ): array {
+		$rows = $this->database->rows(
+			'SELECT DISTINCT d.definition_key FROM %i r JOIN %i d ON d.id = r.definition_id AND d.published_revision = r.revision
+			WHERE d.status = %s AND r.kind IN (%s, %s) AND r.occurrence NOT LIKE %s AND r.object_id IN (%d' . str_repeat( ', %d', count( $ids ) - 1 ) . ') ORDER BY d.definition_key LIMIT %d',
+			Database::table( 'refs' ),
+			Database::table( 'definitions' ),
+			DefinitionStatus::Published->value,
+			ReferenceKind::Product->value,
+			ReferenceKind::Variation->value,
+			'targets/%',
+			...array( ...$ids, $limit )
+		);
+
+		return array_map( strval( ... ), array_column( $rows, 'definition_key' ) );
+	}
+
+	/**
 	 * The scopes of the published definitions, each with the revision that is in force.
 	 *
 	 * Of a definition whose document is damaged, the list has every scope that is still known: the one of the index, else
