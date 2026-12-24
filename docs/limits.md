@@ -2,7 +2,7 @@
 
 ## Status
 
-The plugin is in development. It has no screens for staff yet, so choices cannot be set up without code. Orders do not show yet which items belong together.
+The plugin is in development. There is no screen to set up choices yet, so that needs code.
 
 ## Compatibility
 
@@ -12,7 +12,7 @@ The plugin is in development. It has no screens for staff yet, so choices cannot
 | WordPress | 7.1 | 7.2 |
 | WooCommerce | 11.3 | 11.4 |
 
-The plugin does not yet declare compatibility with High-Performance Order Storage or with the Cart and Checkout blocks, so WooCommerce may list it as untested with those features. The declarations follow once tests on a running store pass.
+The plugin is compatible with High-Performance Order Storage, with the older storage of orders as posts, and with the Cart and Checkout blocks as well as the shortcode pages. Its tests place orders in stores of each kind.
 
 ## Products
 

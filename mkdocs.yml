@@ -52,6 +52,7 @@ exclude_docs: |
 nav:
   - Overview: index.md
   - Install and update: install.md
+  - Orders: orders.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md
   - Extend: extend.md

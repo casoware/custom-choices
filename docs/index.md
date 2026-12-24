@@ -12,11 +12,13 @@ Product options, accessories, kits and guided builds for WooCommerce, in which e
 - Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the Add to Cart + Options block: lists, yes or no, short texts, and products to add.
 - Updates the price after every change. Without JavaScript, the first press of the button shows the price and the second one buys.
 - Puts every paid or supplied choice into the cart as a product of its own, tied to the main product. An edit, a new quantity or a removal applies to all of them together.
+- Records in each order what was chosen and charged, and shows it to the customer and the staff even after products change or go.
 - On activation, gives administrators and shop managers the capabilities `cwchoice_manage` and `cwchoice_fulfill`. Nothing uses them yet.
 
 ## Where to go next
 
 - [Install and update](install.md)
+- [Orders](orders.md)
 - [Limits and compatibility](limits.md)
 - [Interfaces for shops with their own frontend](api.md)
 - [Extend](extend.md)
