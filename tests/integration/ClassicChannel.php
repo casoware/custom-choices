@@ -38,7 +38,7 @@ final class ClassicChannel implements Channel {
 		$given  = json_decode( $selection );
 		$fields = array_diff_key( $this->show( $given->hostId )->fields(), array( 'cwchoice' => true ) );
 
-		$sent   = Form::fields_of( $given ) + $fields;
+		$sent = Form::fields_of( $given ) + $fields;
 
 		$this->toggles[ $name ] = $sent['cwchoice']['toggles'] ?? array();
 		$this->pages[ $name ]   = $this->submit( $sent );

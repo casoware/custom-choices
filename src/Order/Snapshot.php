@@ -166,10 +166,21 @@ final readonly class Snapshot {
 			array() !== $answer['labels']          => implode( ', ', $answer['labels'] ),
 			true === $value                        => __( 'Yes', 'casoware-custom-choices' ),
 			false === $value                       => __( 'No', 'casoware-custom-choices' ),
-			'amount' === $answer['type']           => html_entity_decode( wp_strip_all_tags( wc_price( (float) $value, array( 'currency' => $this->data['currency'] ) ) ), ENT_QUOTES, 'UTF-8' ),
+			'amount' === $answer['type']           => $this->money( (string) $value ),
 			'number' === $answer['type']           => str_replace( '.', wc_get_price_decimal_separator(), (string) $value ),
 			default                                => implode( ', ', (array) $value ),
 		};
+	}
+
+	/** The way the shop writes prices, with the currency and the decimals of the purchase. */
+	private function money( string $amount ): string {
+		$format = array( 'currency' => $this->data['currency'] );
+
+		if ( isset( $this->data['decimals'] ) ) {
+			$format['decimals'] = $this->data['decimals'];
+		}
+
+		return html_entity_decode( wp_strip_all_tags( wc_price( (float) $amount, $format ) ), ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

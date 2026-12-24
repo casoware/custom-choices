@@ -410,6 +410,104 @@ final class OrderTest extends StoreTestCase {
 		}
 	}
 
+	/** People read answers, not what a computer stores. */
+	public function test_every_type_of_answer_is_shown_in_words(): void {
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		update_option( 'woocommerce_price_thousand_sep', '.' );
+		update_option( 'woocommerce_currency_pos', 'right_space' );
+
+		$options = '"options": [{"id": "a", "label": "Navy blue", "outcome": "none", "code": "NB-1", "instruction": "Dye twice"}, {"id": "b", "label": "Salt & pepper", "outcome": "none"}, {"id": "c", "label": "Sand", "outcome": "none"}]';
+		$field   = static fn( string $type, string $more = '' ): string => "{\"id\": \"$type\", \"kind\": \"field\", \"type\": \"$type\", \"label\": \"The $type\"$more}";
+		$amount  = ', "bindings": [{"role": "tip", "productId": 604, "units": {"per": "group", "count": 1}, "price": {"mode": "answer"}, "fulfillment": "virtual"}]';
+		$display = static fn( string $type, string $more ): string => "{\"id\": \"$type\", \"kind\": \"display\", \"type\": \"$type\", \"label\": \"Shown $type\", $more}";
+		$nodes   = array_map(
+			json_decode( ... ),
+			array(
+				$display( 'heading', '"content": "Nobody answers this"' ),
+				$display( 'image', '"imageId": 7' ),
+				$field( 'text' ),
+				$field( 'textarea', ', "privacy": "private"' ),
+				$field( 'email' ),
+				$field( 'url' ),
+				$field( 'number' ),
+				$field( 'amount', $amount ),
+				$field( 'toggle' ),
+				$field( 'select', ", $options" ),
+				$field( 'radio', ", $options" ),
+				$field( 'swatch', ', ' . str_replace( '"label": "Navy blue"', '"label": "Navy blue", "color": "#000080"', $options ) ),
+				$field( 'checkboxes', ", $options" ),
+				$field( 'multiselect', ", $options" ),
+				$field( 'images', ", $options" ),
+			)
+		);
+		$answers = array(
+			'text'        => 'For <Ann> & co',
+			'textarea'    => "First line\nSecond line",
+			'email'       => 'ann@shop.test',
+			'url'         => 'https://shop.test/a?b=1&c=2',
+			'number'      => '-1234.5',
+			'amount'      => '1234.5',
+			'toggle'      => false,
+			'swatch'      => 'a',
+			'radio'       => 'b',
+			'checkboxes'  => array( 'c', 'a' ),
+			'multiselect' => array( 'b' ),
+			'images'      => array( 'a', 'b', 'c' ),
+		);
+		$shown   = array(
+			'text'        => 'For <Ann> & co',
+			'email'       => 'ann@shop.test',
+			'url'         => 'https://shop.test/a?b=1&c=2',
+			'number'      => '-1234,5',
+			'amount'      => '1.234,50 $',
+			'toggle'      => 'No',
+			'radio'       => 'Salt & pepper',
+			'swatch'      => 'Navy blue',
+			'checkboxes'  => 'Navy blue, Sand',
+			'multiselect' => 'Salt & pepper',
+			'images'      => 'Navy blue, Salt & pepper, Sand',
+		);
+
+		DefinitionStore::publish( 'cable@7', array( 'nodes' => $nodes ) );
+		$selection = array( 'answers' => $answers ) + json_decode( Selections::cable( 1, has_offer: false ), true );
+		$group     = LiveCart::add( (string) wp_json_encode( $selection ) );
+		$this->next_request();
+		$order    = $this->place( 'Store API' );
+		$snapshot = $this->snapshot( $order, $group->id );
+		// The shop changes its prices later; what was agreed stays exact.
+		update_option( 'woocommerce_price_num_decimals', '0' );
+
+		$this->assertSame( array( 'text', 'textarea', 'email', 'url', 'number', 'amount', 'toggle', 'select', 'radio', 'swatch', 'checkboxes', 'multiselect', 'images' ), array_column( $snapshot->answers(), 'path' ), 'Display nodes are not recorded' );
+		$staff = $this->staff_screen( $order );
+
+		foreach ( array(
+			'page'       => $this->page( $order ),
+			'HTML email' => $this->email( $order ),
+			'text email' => $this->email( $order, true ),
+			'staff'      => $staff,
+		) as $place => $html ) {
+			$text = str_replace( "\u{A0}", ' ', 'text email' === $place ? (string) preg_replace( '/\s+/u', ' ', $html ) : self::text( $html ) );
+
+			foreach ( $shown as $type => $words ) {
+				$this->assertStringContainsString( "The $type: $words", $text, $place );
+			}
+
+			$this->assertStringNotContainsString( '#000080', $text, $place );
+			$this->assertStringNotContainsString( 'Shown', $text, $place );
+
+			if ( 'staff' !== $place ) {
+				$this->assertStringNotContainsString( 'Second line', $text, $place );
+				$this->assertStringNotContainsString( 'NB-1', $text, $place );
+				$this->assertStringNotContainsString( 'The select', $text, $place );
+			}
+		}
+
+		$this->assertMatchesRegularExpression( '~First line<br />\s*Second line~', $staff );
+		$this->assertStringContainsString( 'First line Second line (private)', self::text( $staff ) );
+		$this->assertStringContainsString( 'Navy blue, Sand (NB-1, Dye twice)', self::text( $staff ) );
+		$this->assertStringContainsString( 'The select: not answered', self::text( $staff ) );
+	}
+
 	/** Saving the items of an order must not store what is only shown. */
 	public function test_staff_can_save_the_items_without_storing_the_answers(): void {
 		DefinitionStore::publish( 'cable@7' );
@@ -649,7 +747,8 @@ final class OrderTest extends StoreTestCase {
 		$email         = WC()->mailer()->emails[ $type ];
 		$email->object = wc_get_order( $order->get_id() );
 
-		return $is_plain ? $email->get_content_plain() : $email->style_inline( $email->get_content_html() );
+		// WooCommerce takes the markup and the entities out of a plain email before it sends it.
+		return $is_plain ? (string) preg_replace( $email->plain_search, $email->plain_replace, wp_strip_all_tags( $email->get_content_plain() ) ) : $email->style_inline( $email->get_content_html() );
 	}
 
 	private function staff_screen( WC_Order $order ): string {
