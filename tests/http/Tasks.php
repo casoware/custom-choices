@@ -5,12 +5,14 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Http;
 
 use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Import\ImportRefused;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\Schema;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Visit;
 
@@ -209,6 +211,27 @@ final class Tasks {
 		);
 	}
 
+	/** Activate an imported product, or roll it back: `true`, `false`, or the reason of the refusal. */
+	public static function switch_import( string $way, int $host_id ): bool|string {
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+
+		try {
+			return 'activate' === $way ? ImportStore::open()->activate( $host_id, true ) : ImportStore::open()->roll_back( $host_id, true );
+		} catch ( ImportRefused $refused ) {
+			return $refused->problems[0]->reason;
+		}
+	}
+
+	/**
+	 * Do the same and die at a statement that writes and contains this text.
+	 *
+	 * @param bool $after Whether that statement is still carried out.
+	 */
+	public static function switch_import_and_die( string $way, int $host_id, string $text, bool $after ): void {
+		self::die_before( $text, $after );
+		self::switch_import( $way, $host_id );
+	}
+
 	/** Change a product as the administration does. */
 	public static function change_product( int $id, string $price, int $stock, string $sku ): bool {
 		$product = wc_get_product( $id );
@@ -260,14 +283,20 @@ final class Tasks {
 		return array_values( array_filter( Schema::TABLES, static fn( string $table ): bool => in_array( Database::table( $table ), $existing, true ) ) );
 	}
 
-	/** Die when a statement that writes contains this text. */
-	private static function die_before( string $text ): void {
+	/** Die when a statement that writes contains this text, or at the one after it. */
+	private static function die_before( string $text, bool $after = false ): void {
+		$is_next = false;
+
 		add_filter(
 			'query',
-			static function ( string $query ) use ( $text ): string {
-				if ( ! str_starts_with( ltrim( $query ), 'SELECT' ) && str_contains( $query, $text ) ) {
+			static function ( string $query ) use ( $text, $after, &$is_next ): string {
+				$is_met = ! str_starts_with( ltrim( $query ), 'SELECT' ) && str_contains( $query, $text );
+
+				if ( $is_next || ( $is_met && ! $after ) ) {
 					self::die();
 				}
+
+				$is_next = $is_met;
 
 				return $query;
 			}

@@ -1,0 +1,469 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Import;
+
+use Casoware\CustomChoices\Catalog\ProductProblem;
+use Casoware\CustomChoices\Catalog\Publisher;
+use Casoware\CustomChoices\Catalog\UnfitProducts;
+use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Engine\InvalidInput;
+use Casoware\CustomChoices\Engine\Issue;
+use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Definitions;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\Refused;
+use Casoware\CustomChoices\Storage\Revisions;
+use Casoware\CustomChoices\Storage\StorageFailure;
+use Casoware\CustomChoices\Storage\StoredDefinition;
+use stdClass;
+use Throwable;
+
+/**
+ * Hands the options of one product over from the old dropdowns to its definition, and back.
+ *
+ * At every moment exactly one of the two charges. The row with the old dropdowns gets another key, which takes it away
+ * from whoever reads the old one, and its text is never read, decoded or written again: going back gives the same
+ * bytes. That and the publication are one transaction, so a process that dies in between leaves everything as it was.
+ *
+ * What a transaction cannot cover is written down before it: the record says that a switch is under way, and an action
+ * is scheduled that looks at the product a minute later. settle() then finishes or undoes what it finds, and removes
+ * what caches still hold from before.
+ *
+ * The caller holds the lease of the product for every method.
+ */
+final readonly class Switchover {
+	/** Action that settles a product. */
+	public const SETTLE = 'cwchoice_import_settle';
+
+	private const GROUP = 'casoware-custom-choices';
+
+	/** Longer than a switch takes. */
+	private const SETTLE_AFTER = 60;
+
+	private const ACTIVATE  = 'activate';
+	private const ROLL_BACK = 'roll_back';
+
+	private OpenCarts $carts;
+
+	public function __construct(
+		private Database $database,
+		private Definitions $definitions,
+		private Publisher $publisher,
+		private Records $records,
+	) {
+		$this->carts = new OpenCarts( $database );
+	}
+
+	/**
+	 * Put the definition in force for the product and the old dropdowns aside.
+	 *
+	 * @param PlannedHost|null $planned       Made just now. Null when the product is not in the source any more.
+	 * @param list<Problem>    $scope         Why the declared scope does not allow a switch.
+	 * @param bool             $accepts_carts Whether the user knows about the open carts.
+	 * @return bool False when it was done before.
+	 * @throws ImportRefused  When anything is not as it was approved, or somebody else would still charge.
+	 * @throws StorageFailure When the database fails. Nothing has changed then.
+	 */
+	public function activate( int $host_id, ?PlannedHost $planned, array $scope, bool $accepts_carts ): bool {
+		$this->settle( $host_id );
+		$state = $this->state( $host_id );
+		$path  = (string) $host_id;
+
+		if ( HostState::ACTIVE === $state->status() ) {
+			return false;
+		}
+
+		$refusals = array(
+			array( HostState::CONFLICT === $state->status(), IssueCode::OwnerConflict, 'dropdowns_again' ),
+			array( HostState::PAUSED === $state->status(), IssueCode::StaleRevision, 'paused' ),
+			array( ! $state->record->is_applied() || null === $state->definition, IssueCode::StaleRevision, 'not_applied' ),
+			array( ( $state->record->approval['digest'] ?? null ) !== $planned?->digest, IssueCode::SourceChanged, 'changed_since_approval' ),
+			array( DefinitionStatus::Trashed === $state->definition?->status, IssueCode::StaleRevision, 'definition_trashed' ),
+			array( null !== $state->definition && self::content_hash( $state->definition->draft ) !== ( $state->record->applied['document'] ?? null ), IssueCode::SourceChanged, 'draft_changed' ),
+		);
+
+		foreach ( $refusals as list( $applies, $error, $reason ) ) {
+			if ( $applies ) {
+				ImportRefused::because( $error, $path, $reason );
+			}
+		}
+
+		ImportRefused::throw_if( $scope );
+
+		if ( array() !== $planned?->global_ids ) {
+			ImportRefused::because( IssueCode::OwnerConflict, $path, 'global_group' );
+		}
+
+		$this->require_transactions( $path );
+		$this->ask_about_carts( $host_id, $accepts_carts );
+
+		$this->carry_out(
+			$state,
+			self::ACTIVATE,
+			function () use ( $host_id, $planned ): void {
+				$this->put_aside( $host_id, $planned );
+			}
+		);
+
+		return true;
+	}
+
+	/**
+	 * Take the definition out of force for the product and give it its old dropdowns back, byte by byte.
+	 *
+	 * @return bool False when there is nothing to go back to.
+	 * @throws ImportRefused  When the old dropdowns are not the ones that were put aside, or the way back would leave two owners.
+	 * @throws StorageFailure When the database fails. Nothing has changed then.
+	 */
+	public function roll_back( int $host_id, bool $accepts_carts ): bool {
+		$this->settle( $host_id );
+		$state = $this->state( $host_id );
+
+		if ( ! $state->is_switched() ) {
+			return false;
+		}
+
+		$this->check_way_back( $state );
+		$this->require_transactions( (string) $host_id );
+		$this->ask_about_carts( $host_id, $accepts_carts );
+
+		$this->carry_out(
+			$state,
+			self::ROLL_BACK,
+			function () use ( $host_id ): void {
+				$state = $this->records->locked( $host_id );
+				$this->check_way_back( $state );
+
+				if ( null !== $state->definition ) {
+					$this->retire( $state->definition );
+				}
+
+				$this->bring_back( $state );
+				$this->records->write(
+					$state->record->with(
+						'rolled_back',
+						array(
+							'active'  => null,
+							'pending' => null,
+						)
+					)
+				);
+			}
+		);
+
+		return true;
+	}
+
+	/**
+	 * Finish or undo a switch that was interrupted, and forget what caches hold. It can run at any time and any number
+	 * of times.
+	 *
+	 * The old dropdowns win when both are there: they are what was charged before, and nobody has seen the switch end.
+	 */
+	public function settle( int $host_id ): void {
+		$state = $this->state( $host_id );
+
+		if ( null !== $state->record->pending ) {
+			$this->database->atomically(
+				function () use ( $host_id ): void {
+					$state     = $this->records->locked( $host_id );
+					$is_moving = array() !== $state->backup && ! $state->is_published();
+					$event     = self::ROLL_BACK === $state->record->pending ? 'roll_back_interrupted' : 'activation_interrupted';
+					$active    = $state->record->active;
+
+					if ( array() !== $state->legacy && $state->is_published() && null !== $state->definition ) {
+						$this->retire( $state->definition );
+						$active = null;
+					} elseif ( $is_moving && array() === $state->legacy ) {
+						// The definition is out of force already, so this is the second half of the way back.
+						$this->bring_back( $state );
+						$active = null;
+						$event  = 'rolled_back';
+					} elseif ( array() !== $state->backup ) {
+						$active ??= array( 'backup' => hash( 'sha256', $state->backup[0]['text'] ) );
+						$event    = self::ACTIVATE === $state->record->pending ? 'activated' : $event;
+					}
+
+					$this->records->write(
+						$state->record->with(
+							$event,
+							array(
+								'active'  => $active,
+								'pending' => null,
+							)
+						)
+					);
+				}
+			);
+		}
+
+		self::forget( $host_id );
+	}
+
+	/**
+	 * Settle the product a little later, when everything that ran beside the switch has ended.
+	 *
+	 * Not as a "unique" action: some versions of Action Scheduler then drop the action for a second product.
+	 *
+	 * @throws StorageFailure When nothing was scheduled, so that nobody starts what may never be settled.
+	 */
+	public static function schedule( int $host_id ): void {
+		if ( 0 === as_schedule_single_action( Clock::now()->getTimestamp() + self::SETTLE_AFTER, self::SETTLE, array( $host_id ), self::GROUP ) ) {
+			throw new StorageFailure( 'The check after the switch could not be scheduled.' );
+		}
+	}
+
+	/** Hash of a document whatever its revision and its products. */
+	public static function content_hash( string $json ): ?string {
+		$document = json_decode( $json, false );
+
+		if ( ! $document instanceof stdClass ) {
+			return null;
+		}
+
+		unset( $document->revision );
+
+		return Json::hash( Json::normalize( DocumentBuilder::with_host( $document, null ) ) );
+	}
+
+	/**
+	 * Write down what is about to happen, do it, and look at the result.
+	 *
+	 * @param callable(): void $work In one transaction. It ends with a record that has no pending operation.
+	 */
+	private function carry_out( HostState $before, string $operation, callable $work ): void {
+		$host_id = $before->record->host_id;
+		$failure = null;
+
+		self::schedule( $host_id );
+		$this->records->write( $before->record->with( null, array( 'pending' => $operation ) ) );
+
+		try {
+			$this->database->atomically( $work( ... ) );
+		} catch ( Throwable $error ) {
+			$failure = $error;
+		}
+
+		// After a failure the record still says that something is pending.
+		$this->settle( $host_id );
+
+		if ( null !== $failure ) {
+			throw self::refusal( $failure, $host_id ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+		}
+
+		$expected = self::ACTIVATE === $operation ? HostState::ACTIVE === $this->state( $host_id )->status() : ! $this->state( $host_id )->is_switched();
+
+		if ( ! $expected ) {
+			ImportRefused::because( IssueCode::CommitFailed, (string) $host_id, 'not_stored' );
+		}
+	}
+
+	/**
+	 * The switch itself, inside the transaction. It looks at everything again, now that nobody else can change it.
+	 */
+	private function put_aside( int $host_id, PlannedHost $planned ): void {
+		$state = $this->records->locked( $host_id );
+		$found = array() === $state->legacy ? null : hash( 'sha256', $state->legacy[0]['text'] );
+
+		if ( $found !== $planned->stored_digest || count( $state->legacy ) > 1 || $state->is_switched() || null === $state->definition || null === $planned->document || self::ACTIVATE !== $state->record->pending ) {
+			ImportRefused::because( IssueCode::SourceChanged, (string) $host_id, 'changed_since_approval' );
+		}
+
+		$key       = $state->definition->key;
+		$draft     = $this->definitions->save_draft( $key, $state->definition->lock_version, $state->definition->title, Json::canonical( DocumentBuilder::with_host( $planned->document, $host_id ) ) );
+		$published = $this->publisher->publish( $key, $draft->lock_version, $draft->published_revision );
+
+		foreach ( $state->legacy as $row ) {
+			// WordPress reconnects silently, which would lose the publication. The row moves only when that is there.
+			$moved = $this->database->run(
+				'UPDATE %i SET meta_key = %s WHERE meta_id = %d AND post_id = %d AND meta_key = %s
+				AND EXISTS ( SELECT 1 FROM %i WHERE definition_key = %s AND status = %s AND published_revision = %d )',
+				Database::store_table( 'postmeta' ),
+				Records::BACKUP,
+				$row['id'],
+				$host_id,
+				StoreReader::GROUPS,
+				Database::table( 'definitions' ),
+				$key,
+				DefinitionStatus::Published->value,
+				(int) $published->published_revision
+			);
+
+			if ( 1 !== $moved ) {
+				throw new StorageFailure( 'The old dropdowns could not be put aside.' );
+			}
+		}
+
+		self::forget( $host_id );
+
+		// Now ask as another plugin would. A filter or a second place can still answer.
+		if ( ! in_array( get_post_meta( $host_id, StoreReader::GROUPS, true ), array( '', array(), false ), true ) ) {
+			ImportRefused::because( IssueCode::OwnerConflict, (string) $host_id, 'still_served' );
+		}
+
+		$this->records->write(
+			$state->record->with(
+				'activated',
+				array(
+					'active'  => array( 'backup' => $found ),
+					'pending' => null,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Give the row its old key. Empty rows that were written in the meantime make room for it.
+	 */
+	private function bring_back( HostState $state ): void {
+		$postmeta = Database::store_table( 'postmeta' );
+
+		foreach ( $state->empty as $row ) {
+			$this->database->run( 'DELETE FROM %i WHERE meta_id = %d AND meta_key = %s', $postmeta, $row['id'], StoreReader::GROUPS );
+		}
+
+		foreach ( $state->backup as $row ) {
+			$moved = $this->database->run(
+				'UPDATE %i SET meta_key = %s WHERE meta_id = %d AND meta_key = %s AND NOT EXISTS ( SELECT 1 FROM %i WHERE definition_key = %s AND status = %s )',
+				$postmeta,
+				StoreReader::GROUPS,
+				$row['id'],
+				Records::BACKUP,
+				Database::table( 'definitions' ),
+				DocumentBuilder::key( $state->record->host_id ),
+				DefinitionStatus::Published->value
+			);
+
+			if ( 1 !== $moved ) {
+				throw new StorageFailure( 'The old dropdowns could not be brought back.' );
+			}
+		}
+	}
+
+	/**
+	 * Take the definition out of force, and leave nothing that would sell the options again when somebody resumes it:
+	 * its last revision is for no product. Carts and orders name the revision that they were made with, which stays.
+	 */
+	private function retire( StoredDefinition $stored ): void {
+		if ( ! in_array( $stored->status, array( DefinitionStatus::Published, DefinitionStatus::Paused ), true ) || null === $stored->published_revision ) {
+			return;
+		}
+
+		$document = ( new Revisions( $this->database ) )->get( $stored->id, $stored->published_revision );
+		$now      = $stored;
+
+		try {
+			$now = $this->definitions->save_draft( $stored->key, $stored->lock_version, $stored->title, self::for_nobody( null === $document ? $stored->draft : $document->canonical_json() ) );
+			$now = $this->definitions->publish( $stored->key, $now->lock_version, $now->published_revision );
+		} catch ( InvalidInput ) {
+			$now = $this->definitions->find( $stored->key ) ?? $now; // Rules have changed since. Out of force is what counts.
+		}
+
+		if ( DefinitionStatus::Published === $now->status ) {
+			$now = $this->definitions->pause( $stored->key, $now->lock_version );
+		}
+
+		$this->definitions->save_draft( $stored->key, $now->lock_version, $stored->title, self::for_nobody( $stored->draft ) );
+	}
+
+	private static function for_nobody( string $json ): string {
+		$document = Json::decode( $json, null, 128 );
+
+		if ( ! $document instanceof stdClass ) {
+			throw new StorageFailure( 'The definition cannot be read.' );
+		}
+
+		unset( $document->revision );
+
+		return Json::canonical( DocumentBuilder::with_host( $document, null ) );
+	}
+
+	/**
+	 * @throws ImportRefused When going back would lose something or leave two owners.
+	 */
+	private function check_way_back( HostState $state ): void {
+		$expected = $state->record->active['backup'] ?? null;
+		$found    = array() === $state->backup ? null : hash( 'sha256', $state->backup[0]['text'] );
+		$refusals = array(
+			array( array() !== $state->legacy, IssueCode::OwnerConflict, 'dropdowns_again' ),
+			array( count( $state->backup ) > 1 || ( null !== $state->record->active && $expected !== $found ), IssueCode::SourceChanged, 'backup_changed' ),
+			array( $this->has_other_products( $state ), IssueCode::OwnerConflict, 'other_products' ),
+		);
+
+		foreach ( $refusals as list( $applies, $error, $reason ) ) {
+			if ( $applies ) {
+				ImportRefused::because( $error, (string) $state->record->host_id, $reason );
+			}
+		}
+	}
+
+	/** Whether the definition is in force for more than this product. Those would lose their options. */
+	private function has_other_products( HostState $state ): bool {
+		if ( ! $state->is_published() || null === $state->definition?->published_revision ) {
+			return false;
+		}
+
+		$document = ( new Revisions( $this->database ) )->get( $state->definition->id, $state->definition->published_revision );
+
+		foreach ( $document->include ?? array() as $target ) {
+			if ( $target->product_id !== $state->record->host_id ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @throws ImportRefused With the number of carts, unless the user knows about them.
+	 */
+	private function ask_about_carts( int $host_id, bool $accepts_carts ): void {
+		$count = $accepts_carts ? 0 : $this->carts->with_product( $host_id );
+
+		if ( $count > 0 ) {
+			ImportRefused::throw_if( array( new Problem( IssueCode::CartConflict, (string) $host_id, 'open_carts', number: $count ) ) );
+		}
+	}
+
+	/** Without transactions half a switch could stay. */
+	private function require_transactions( string $path ): void {
+		$tables  = array( Database::store_table( 'postmeta' ), Database::table( 'definitions' ), Database::table( 'revisions' ) );
+		$engines = array_column( $this->database->rows( 'SELECT ENGINE AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ( %s, %s, %s )', ...$tables ), 'name' );
+		$is_off  = defined( 'WC_USE_TRANSACTIONS' ) && true !== constant( 'WC_USE_TRANSACTIONS' );
+
+		if ( $is_off || count( $tables ) !== count( $engines ) || array( 'InnoDB' ) !== array_values( array_unique( $engines ) ) ) {
+			ImportRefused::because( IssueCode::CommitFailed, $path, 'no_transactions' );
+		}
+	}
+
+	private function state( int $host_id ): HostState {
+		return $this->records->states( array( $host_id ) )[ $host_id ];
+	}
+
+	/** Everything that WordPress and WooCommerce may remember about the product. */
+	private static function forget( int $host_id ): void {
+		wp_cache_delete( $host_id, 'post_meta' );
+		clean_post_cache( $host_id );
+		wc_delete_product_transients( $host_id );
+	}
+
+	/** Reasons that the user can do something about, in the form of the import. Anything else is a failure. */
+	private static function refusal( Throwable $error, int $host_id ): Throwable {
+		$path     = (string) $host_id;
+		$problems = match ( true ) {
+			$error instanceof UnfitProducts => array(
+				...array_map( static fn( ProductProblem $problem ): Problem => new Problem( $problem->issue->error, $path, 'product_not_ready', number: $problem->product_id ), $error->problems ),
+				...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $path ), $error->issues ),
+			),
+			$error instanceof InvalidInput  => array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $path ), $error->issues ),
+			$error instanceof Refused       => array( new Problem( $error->error, $path, 'definition_changed' ) ),
+			default                         => array(),
+		};
+
+		return array() === $problems ? $error : new ImportRefused( $problems );
+	}
+}

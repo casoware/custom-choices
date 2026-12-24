@@ -7,7 +7,10 @@ namespace Casoware\CustomChoices\Tests\Support;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
+use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Import\Decision;
+use Casoware\CustomChoices\Import\DocumentBuilder;
+use Casoware\CustomChoices\Import\GroupReader;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Storage\Leases;
 
@@ -144,5 +147,26 @@ final class ImportStore {
 		$importer->apply( array( $host_id ) );
 
 		return $importer;
+	}
+
+	/**
+	 * What a shopper sends for an imported product: the option at this index, or none.
+	 *
+	 * @param array<string, string> $attributes Of the variation.
+	 */
+	public static function selection( int $host_id, ?int $index, int $revision, int $quantity = 1, ?int $variation_id = null, array $attributes = array() ): string {
+		$rows  = array_column( Vectors::get( 'V21' )->legacy['groups'], null, 'host' );
+		$group = GroupReader::host( $host_id, (string) wp_json_encode( array( self::group( $rows[ (string) $host_id ] ) ) ), false )->groups[0];
+
+		return Selection::of(
+			$host_id,
+			$variation_id,
+			$attributes,
+			$quantity,
+			DocumentBuilder::key( $host_id ) . "@$revision",
+			null === $index ? array() : array( DocumentBuilder::node_id( $group ) => DocumentBuilder::option_id( $group, $group->options[ $index ] ) ),
+			array(),
+			array()
+		)->canonical_json();
 	}
 }

@@ -4,7 +4,12 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Http;
 
+use Casoware\CustomChoices\Import\Records;
+use Casoware\CustomChoices\Import\WorkingImport;
 use Casoware\CustomChoices\Storage\Schema;
+use Casoware\CustomChoices\Tests\Support\ImportStore;
+use Casoware\CustomChoices\Tests\Support\Vectors;
+use PHPUnit\Framework\Attributes\Group;
 
 /** Deleting the plugin, in a store of its own for each case. */
 final class UninstallTest extends HttpTestCase {
@@ -63,6 +68,31 @@ final class UninstallTest extends HttpTestCase {
 		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_items() );
 		$this->assertSame( 'both', get_post_meta( 300, '_cwchoice_sales_mode', true ) );
 		$this->assertSame( '', get_post_meta( 300, '_cwchoice_form_of', true ) );
+	}
+
+	#[Group( 'Q13' )]
+	public function test_old_dropdowns_that_were_put_aside_come_back(): void {
+		ImportStore::put_all( Vectors::get( 'V21' )->legacy );
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		ImportStore::prepare( 850 )->activate( 850 );
+		$lamp = ImportStore::raw( 800, ImportStore::LEGACY );
+		$mat  = ImportStore::raw( 850, ImportStore::BACKUP );
+		$this->assertIsString( $mat );
+
+		// By default everything stays, also what was put aside.
+		$this->assertFalse( Worker::run( 'uninstall' )['cleanup'] );
+		$this->assertSame( array( null, $mat ), array( ImportStore::raw( 850, ImportStore::LEGACY ), ImportStore::raw( 850, ImportStore::BACKUP ) ) );
+
+		// The other plugin has stored something new on the lamp, which counts more than what was put aside.
+		add_post_meta( 800, ImportStore::BACKUP, 'older' );
+		add_post_meta( 850, ImportStore::LEGACY, array() );
+		Worker::run( 'set_settings', array( array( 'delete_on_uninstall' => true ) ) );
+		Worker::run( 'uninstall' );
+		wp_cache_flush();
+
+		$this->assertSame( array( $mat, null, null ), array( ImportStore::raw( 850, ImportStore::LEGACY ), ImportStore::raw( 850, ImportStore::BACKUP ), ImportStore::raw( 850, Records::META ) ) );
+		$this->assertSame( array( $lamp, 'older' ), array( ImportStore::raw( 800, ImportStore::LEGACY ), ImportStore::raw( 800, ImportStore::BACKUP ) ) );
+		$this->assertFalse( get_option( WorkingImport::OPTION ) );
 	}
 
 	public function test_each_site_of_a_network_has_its_own_tables_and_its_own_choice(): void {

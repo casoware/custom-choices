@@ -1,0 +1,399 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Tests\Integration;
+
+use Casoware\CustomChoices\Cart\GroupState;
+use Casoware\CustomChoices\Import\DocumentBuilder;
+use Casoware\CustomChoices\Import\HostRecord;
+use Casoware\CustomChoices\Import\HostState;
+use Casoware\CustomChoices\Import\Importer;
+use Casoware\CustomChoices\Import\ImportRefused;
+use Casoware\CustomChoices\Import\Records;
+use Casoware\CustomChoices\Import\Switchover;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\StorageFailure;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\ImportStore;
+use Casoware\CustomChoices\Tests\Support\LiveCart;
+use Casoware\CustomChoices\Tests\Support\Vectors;
+use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use WC_Order;
+
+/** One product goes from its old dropdowns to its definition and back. */
+#[Group( 'Q13' )]
+final class ImportSwitchTest extends StoreTestCase {
+	private const DESK = array( 'pa_mount' => 'desk' );
+
+	private Importer $importer;
+
+	private string $original;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$legacy = Vectors::get( 'V21' )->legacy;
+		ImportStore::put_all( $legacy );
+
+		// Bytes that a careless copy would change: spaces at the end and an emoji.
+		$this->original = str_replace( 's:17:"Mounting hardware"', 's:19:"Mounting 🔩 kit  "', (string) ImportStore::raw( 800, ImportStore::LEGACY ) );
+		ImportStore::put( 800, $this->original );
+		$this->act_as( 'manager' );
+		$this->importer = ImportStore::prepare( 800 );
+	}
+
+	public function test_exactly_one_side_sells_the_options_at_every_step(): void {
+		$row = $this->row();
+		$this->assertTrue( $this->importer->activate( 800 ) );
+
+		$this->assertSame( HostState::ACTIVE, $this->status_of( 800 ) );
+		$this->assertSame( array( null, $this->original ), array( ImportStore::raw( 800, ImportStore::LEGACY ), ImportStore::raw( 800, ImportStore::BACKUP ) ) );
+		$this->assertSame( '', get_post_meta( 800, ImportStore::LEGACY, true ) );
+		$this->assertSame( array( true ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+		$this->assertFalse( $this->importer->activate( 800 ), 'The second time there is nothing to do.' );
+		$this->assertSame( 1, DefinitionStore::open()->find( DocumentBuilder::key( 800 ) )->published_revision );
+
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( HostState::APPLIED, $this->status_of( 800 ) );
+		$this->assertSame( array( $this->original, null ), array( ImportStore::raw( 800, ImportStore::LEGACY ), ImportStore::raw( 800, ImportStore::BACKUP ) ) );
+		$this->assertSame( $row, $this->row(), 'It is the same row of the table, and nothing in it has changed.' );
+		$this->assertSame( array( false ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+		$this->assertFalse( $this->importer->roll_back( 800 ) );
+
+		// Somebody resumes the definition by hand. It is for no product, so the old dropdowns stay the only ones.
+		$stored = DefinitionStore::open()->find( DocumentBuilder::key( 800 ) );
+		$this->assertSame( DefinitionStatus::Paused, $stored->status );
+		DefinitionStore::open()->resume( $stored->key, $stored->lock_version );
+		$this->assertSame( array( false ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+
+		$this->assertTrue( $this->importer->activate( 800 ), 'The approval is still good, because nothing has changed.' );
+		$this->assertSame( array( true ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( $row, $this->row() );
+
+		$events = array_column( $this->importer->states( array( 800 ) )[800]->record->history, 'event' );
+		$this->assertSame( array( 'decided', 'approved', 'applied', 'activated', 'rolled_back', 'activated', 'rolled_back' ), $events );
+	}
+
+	public function test_carts_and_orders_from_before_and_after(): void {
+		// A shopper has the lamp in the cart without any choice of the new definition.
+		$this->act_as( 'customer' );
+		WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) );
+		$this->be_manager();
+		$this->assertSame( 1, $this->importer->open_carts( 800 ) );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'cart_conflict', 'open_carts', 1 );
+		$this->assertSame( $this->original, ImportStore::raw( 800, ImportStore::LEGACY ) );
+		$this->assertTrue( $this->importer->activate( 800, true ) );
+
+		// The lamp stays in the cart and cannot be paid for until the shopper has chosen.
+		$this->be_customer();
+		$this->assertCount( 1, WC()->cart->get_cart() );
+		$this->assertSame( 'failure', $this->submit_classic_checkout( 'cod' )['result'] );
+		WC()->cart->empty_cart();
+
+		// An order, and then a cart, with the new options.
+		$order = $this->buy();
+		LiveCart::add( ImportStore::selection( 800, 1, 1, 2, 801, self::DESK ) );
+		$this->next_request();
+		$this->assertSame( array( 6000, 800 ), array_column( array_values( LiveCart::rows() )[0], 3 ) );
+		$shown = $this->page( $order );
+		$this->assertStringContainsString( 'Demo Clip', $shown );
+
+		$this->be_manager();
+		$this->refused( fn() => $this->importer->roll_back( 800 ), 'cart_conflict', 'open_carts', 1 );
+		$this->assertTrue( $this->importer->roll_back( 800, true ) );
+		$this->assertSame( $this->original, ImportStore::raw( 800, ImportStore::LEGACY ) );
+
+		// Nothing is charged twice: the group waits for its shopper and cannot be paid for.
+		$this->be_customer();
+		$groups = array_values( LiveCart::groups()->groups() );
+		$this->assertCount( 1, $groups );
+		$this->assertSame( GroupState::Blocked, $groups[0]->state() );
+		$this->assertSame( 'failure', $this->submit_classic_checkout( 'cod' )['result'] );
+		$this->assertSame( $shown, $this->page( wc_get_order( $order->get_id() ) ), 'The order reads as on its first day.' );
+	}
+
+	/**
+	 * @return array<string, array{Closure(Importer): mixed, string, string}> What happens before the switch, code and reason.
+	 */
+	public static function obstacles(): array {
+		return array(
+			'other dropdowns'                        => array( static fn() => ImportStore::put( 800, array( ImportStore::group( Vectors::get( 'V21' )->legacy['groups'][0] ) ) ), 'source_changed', 'changed_since_approval' ),
+			'one more value'                         => array( static fn() => add_post_meta( 800, ImportStore::LEGACY, array( array( 'id' => 1 ) ) ), 'source_changed', 'changed_since_approval' ),
+			'an unknown scope'                       => array( static fn( Importer $importer ) => $importer->declare_scope( 'unknown' ), 'source_changed', 'changed_since_approval' ),
+			'a group for all products'               => array( static fn() => self::global_group(), 'source_changed', 'changed_since_approval' ),
+			'an edited draft'                        => array(
+				static function (): void {
+					$stored = DefinitionStore::open()->find( DocumentBuilder::key( 800 ) );
+					DefinitionStore::open()->save_draft( $stored->key, $stored->lock_version, $stored->title, str_replace( 'Loose', 'Clip', $stored->draft ) );
+				},
+				'source_changed',
+				'draft_changed',
+			),
+			'a definition in the trash'              => array(
+				static function (): void {
+					$stored = DefinitionStore::open()->find( DocumentBuilder::key( 800 ) );
+					DefinitionStore::open()->trash( $stored->key, $stored->lock_version );
+				},
+				'stale_revision',
+				'definition_trashed',
+			),
+			'a part that is not for sale'            => array(
+				static function (): void {
+					$product = wc_get_product( 810 );
+					$product->set_status( 'draft' );
+					$product->save();
+				},
+				'product_unavailable',
+				'product_not_ready',
+			),
+			'a part that is not approved'            => array( static fn() => update_post_meta( 810, '_cwchoice_sales_mode', 'retail' ), 'not_a_component', 'product_not_ready' ),
+			'another plugin that serves them anyway' => array( static fn() => add_filter( 'get_post_metadata', static fn( mixed $value, int $id, string $key ): mixed => 800 === $id && ImportStore::LEGACY === $key ? array( array( array( 'id' => 1 ) ) ) : $value, 10, 3 ), 'owner_conflict', 'still_served' ),
+			'somebody undoes the row'                => array( static fn() => add_filter( 'query', static fn( string $sql ): string => str_starts_with( $sql, 'UPDATE' ) && str_contains( $sql, "SET meta_key = '_cwchoice_import_backup'" ) ? 'UPDATE ' . $GLOBALS['wpdb']->postmeta . ' SET meta_key = meta_key WHERE 1 = 0' : $sql ), StorageFailure::class, '' ),
+		);
+	}
+
+	/** @param Closure(Importer): mixed $change */
+	#[DataProvider( 'obstacles' )]
+	public function test_a_switch_that_is_not_certain_does_not_happen( Closure $change, string $code, string $reason ): void {
+		$change( $this->importer );
+		$legacy     = $this->rows( ImportStore::LEGACY );
+		$definition = $this->definition();
+
+		try {
+			$this->importer->activate( 800 );
+			$this->fail( 'It happened.' );
+		} catch ( ImportRefused $refused ) {
+			$this->assertSame( array( $code, $reason ), array( $refused->problems[0]->error->value, $refused->problems[0]->reason ) );
+		} catch ( StorageFailure $failure ) {
+			$this->assertSame( $code, $failure::class );
+		}
+
+		$this->assertSame( array( $legacy, array() ), array( $this->rows( ImportStore::LEGACY ), $this->rows( ImportStore::BACKUP ) ) );
+		$this->assertSame( $definition, $this->definition(), 'Neither the draft nor the status has changed.' );
+		$this->assertNull( $this->importer->states( array( 800 ) )[800]->record->pending );
+		$this->assertSame( array( false ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+	}
+
+	public function test_a_group_for_many_products_that_applies_stops_the_switch(): void {
+		self::global_group();
+		$this->importer->declare_scope( 'supplied' );
+		$this->importer->approve( array( 800 => $this->importer->plan( array( 800 ) )->host( 800 )->digest ) );
+		$this->importer->apply( array( 800 ) );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'owner_conflict', 'global_group' );
+
+		$this->importer->declare_scope( 'unknown' );
+		$this->importer->approve( array( 800 => $this->importer->plan( array( 800 ) )->host( 800 )->digest ) );
+		$this->importer->apply( array( 800 ) );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'owner_conflict', 'scope_unknown' );
+	}
+
+	public function test_what_happens_between_the_switch_and_the_way_back(): void {
+		$this->importer->activate( 800 );
+
+		// Another plugin saves its empty list. That is no owner, and makes room on the way back.
+		add_post_meta( 800, ImportStore::LEGACY, array() );
+		$this->assertSame( HostState::ACTIVE, $this->status_of( 800 ) );
+
+		// It saves a dropdown: two owners, which only a person can sort out.
+		$group = array( ImportStore::group( Vectors::get( 'V21' )->legacy['groups'][0] ) );
+		add_post_meta( 800, ImportStore::LEGACY, $group );
+		$this->assertSame( HostState::CONFLICT, $this->status_of( 800 ) );
+		$this->refused( fn() => $this->importer->roll_back( 800 ), 'owner_conflict', 'dropdowns_again' );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'owner_conflict', 'dropdowns_again' );
+		delete_post_meta( 800, ImportStore::LEGACY, $group );
+
+		// The backup is not what was put aside.
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => 'a:0:{}' ), array( 'meta_key' => ImportStore::BACKUP ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+		$this->refused( fn() => $this->importer->roll_back( 800 ), 'source_changed', 'backup_changed' );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => $this->original ), array( 'meta_key' => ImportStore::BACKUP ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+
+		// The definition is for another product too, and has unpublished work.
+		$definitions = DefinitionStore::open();
+		$stored      = $this->stored();
+		$draft       = json_decode( $stored->draft );
+
+		$draft->targets->include[] = (object) array( 'productId' => 850 );
+		$stored                    = $definitions->save_draft( $stored->key, $stored->lock_version, $stored->title, (string) wp_json_encode( $draft ) );
+		$stored                    = $definitions->publish( $stored->key, $stored->lock_version, 1 );
+		$this->refused( fn() => $this->importer->roll_back( 800 ), 'owner_conflict', 'other_products' );
+		$definitions->rollback( $stored->key, $stored->lock_version, 2, 1 );
+		$stored = $this->stored();
+		$definitions->save_draft( $stored->key, $stored->lock_version, 'New title', str_replace( 'Loose', 'Work in progress', $stored->draft ) );
+
+		// The part is gone, which must not keep the shop from going back.
+		wp_trash_post( 810 );
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( array( $this->original ), array_column( $this->rows( ImportStore::LEGACY ), 'meta_value' ) );
+		$stored = $this->stored();
+		$this->assertSame( array( 'New title', DefinitionStatus::Paused, true ), array( $stored->title, $stored->status, str_contains( $stored->draft, 'Work in progress' ) ) );
+	}
+
+	public function test_a_paused_definition_and_a_removed_one_do_not_block_the_way_back(): void {
+		$this->importer->activate( 800 );
+		$stored = $this->stored();
+		DefinitionStore::open()->pause( $stored->key, $stored->lock_version );
+		$this->assertSame( HostState::PAUSED, $this->status_of( 800 ) );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'stale_revision', 'paused' );
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( $this->original, ImportStore::raw( 800, ImportStore::LEGACY ) );
+	}
+
+	/**
+	 * @return array<string, array{string, bool, bool, string, bool}> What was under way, whether the definition and the
+	 *         old dropdowns are in force, where it ends, and who sells the options then.
+	 */
+	public static function interruptions(): array {
+		return array(
+			'before the switch did anything'    => array( 'activate', false, true, HostState::APPLIED, false ),
+			'published and not put aside'       => array( 'activate', true, true, HostState::APPLIED, false ),
+			'done, and only the note was lost'  => array( 'activate', true, false, HostState::ACTIVE, true ),
+			'before the way back did anything'  => array( 'roll_back', true, false, HostState::ACTIVE, true ),
+			'out of force and not brought back' => array( 'roll_back', false, false, HostState::APPLIED, false ),
+			'both in force on the way back'     => array( 'roll_back', true, true, HostState::APPLIED, false ),
+		);
+	}
+
+	/** A transaction rules most of these out. A connection that is lost and opened again silently does not. */
+	#[DataProvider( 'interruptions' )]
+	public function test_every_half_of_a_switch_is_settled( string $pending, bool $is_published, bool $has_legacy, string $status, bool $is_sold ): void {
+		if ( $is_published || ! $has_legacy ) {
+			$this->importer->activate( 800 );
+		}
+
+		if ( ! $is_published && ! $has_legacy ) {
+			$stored = $this->stored();
+			DefinitionStore::open()->pause( $stored->key, $stored->lock_version );
+		}
+
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_key' => $has_legacy ? ImportStore::LEGACY : ImportStore::BACKUP ), array( 'meta_value' => $this->original ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+		$record = $this->importer->states( array( 800 ) )[800]->record;
+		( new Records( DefinitionStore::database(), DefinitionStore::open() ) )->write( $record->with( null, array( 'pending' => $pending ) + ( $has_legacy ? array( 'active' => null ) : array() ) ) );
+		$this->assertSame( HostState::UNFINISHED, $this->status_of( 800 ) );
+
+		// As the scheduled action does it, a minute later and without a user.
+		Switchover::schedule( 800 );
+		$this->fix_clock( '+2 minutes' );
+		wp_set_current_user( 0 );
+		do_action( Switchover::SETTLE, 800 );
+
+		$this->assertSame( $status, $this->status_of( 800 ) );
+		$this->assertSame( array( $is_sold ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) );
+		$this->assertSame( $is_sold ? array( null, $this->original ) : array( $this->original, null ), array( ImportStore::raw( 800, ImportStore::LEGACY ), ImportStore::raw( 800, ImportStore::BACKUP ) ) );
+
+		// Again, and nothing more happens.
+		$before = ImportStore::raw( 800, Records::META );
+		do_action( Switchover::SETTLE, 800 );
+		$this->assertSame( $before, ImportStore::raw( 800, Records::META ) );
+	}
+
+	public function test_every_switch_is_looked_at_again_later(): void {
+		$this->importer->activate( 800 );
+		$this->assertNotFalse( as_next_scheduled_action( Switchover::SETTLE, array( 800 ) ) );
+	}
+
+	public function test_a_copy_of_a_product_is_not_an_imported_product(): void {
+		$this->importer->activate( 800 );
+		require_once WC()->plugin_path() . '/includes/admin/class-wc-admin-duplicate-product.php';
+		$copy = ( new \WC_Admin_Duplicate_Product() )->product_duplicate( wc_get_product( 800 ) )->get_id();
+
+		$this->assertSame( array( null, null ), array( ImportStore::raw( $copy, ImportStore::BACKUP ), ImportStore::raw( $copy, Records::META ) ) );
+
+		// A copy that another tool made with all metadata does not count as switched by this record either.
+		$record = HostRecord::from_json( $copy, ImportStore::raw( 800, Records::META ) );
+		$this->assertNull( $record->active );
+	}
+
+	public function test_a_product_of_a_file_without_old_dropdowns_can_be_switched_and_taken_back(): void {
+		$text = ImportStore::raw( 850, ImportStore::LEGACY );
+		delete_post_meta( 850, ImportStore::LEGACY );
+		$this->importer->use_file( 'products.csv', "ID,SKU,Meta: _product_addons\n850,DEMO-MAT,\"" . str_replace( '"', '""', (string) $text ) . "\"\n" );
+		$this->importer->approve( array( 850 => $this->importer->plan()->host( 850 )->digest ) );
+		$this->importer->apply( array( 850 ) );
+
+		$this->assertTrue( $this->importer->activate( 850 ) );
+		$this->assertSame( HostState::ACTIVE, $this->status_of( 850 ) );
+		$this->assertTrue( $this->importer->roll_back( 850 ) );
+		$this->assertSame( array( HostState::APPLIED, null, null ), array( $this->status_of( 850 ), ImportStore::raw( 850, ImportStore::LEGACY ), ImportStore::raw( 850, ImportStore::BACKUP ) ) );
+	}
+
+	/** Another browser works on the store while the shopper's session waits in the database. */
+	private function be_manager(): void {
+		$this->next_request();
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+	}
+
+	private function be_customer(): void {
+		wp_set_current_user( (int) username_exists( 'customer' ) );
+		$this->next_request();
+	}
+
+	private function buy(): WC_Order {
+		LiveCart::add( ImportStore::selection( 800, 1, 1, 1, 801, self::DESK ) );
+		$this->next_request();
+		$this->assertSame( 'success', $this->submit_classic_checkout( 'cod' )['result'] );
+		$this->next_request();
+
+		return $this->placed_orders()[0];
+	}
+
+	private function page( WC_Order $order ): string {
+		ob_start();
+		wc_get_template(
+			'order/order-details.php',
+			array(
+				'order_id'       => $order->get_id(),
+				'show_downloads' => false,
+			)
+		);
+
+		return (string) ob_get_clean();
+	}
+
+	private function status_of( int $id ): string {
+		return $this->importer->states( array( $id ) )[ $id ]->status();
+	}
+
+	private function stored(): \Casoware\CustomChoices\Storage\StoredDefinition {
+		return DefinitionStore::open()->find( DocumentBuilder::key( 800 ) );
+	}
+
+	/** @return array<mixed> */
+	private function definition(): array {
+		$stored = $this->stored();
+
+		return array( $stored->status, $stored->draft, $stored->published_revision, $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}cwchoice_revisions" ) );
+	}
+
+	/** @return array<string, string> */
+	private function row(): array {
+		return $this->rows( ImportStore::LEGACY )[0];
+	}
+
+	/** @return list<array<string, string>> */
+	private function rows( string $key ): array {
+		return $GLOBALS['wpdb']->get_results( $GLOBALS['wpdb']->prepare( "SELECT meta_id, HEX(meta_value) AS hex, meta_value FROM {$GLOBALS['wpdb']->postmeta} WHERE post_id = 800 AND meta_key = %s ORDER BY meta_id", $key ), ARRAY_A );
+	}
+
+	private function refused( Closure $work, string $code, string $reason, ?int $number = null ): void {
+		try {
+			$work();
+			$this->fail( 'It was not refused.' );
+		} catch ( ImportRefused $refused ) {
+			$this->assertSame( array( $code, $reason, $number ), array( $refused->problems[0]->error->value, $refused->problems[0]->reason, $refused->problems[0]->number ) );
+		}
+	}
+
+	private static function global_group(): void {
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->posts,
+			array(
+				'post_type'   => 'global_product_addon',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $GLOBALS['wpdb']->insert_id, '_all_products', '1' );
+	}
+}

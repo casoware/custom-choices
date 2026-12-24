@@ -28,6 +28,7 @@ use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Order\OrderView;
 use Casoware\CustomChoices\Order\Recorder;
 use Casoware\CustomChoices\Order\SnapshotRepository;
@@ -176,6 +177,7 @@ final class Plugin {
 		( new ProductModes() )->register();
 		$watch->register();
 		( new ProductNotices( $watch, $search ) )->register();
+		( new Importer( $database, $definitions, $publisher, $leases ) )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */

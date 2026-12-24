@@ -1,0 +1,235 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Tests\Http;
+
+use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Import\DocumentBuilder;
+use Casoware\CustomChoices\Import\HostState;
+use Casoware\CustomChoices\Import\Importer;
+use Casoware\CustomChoices\Import\Records;
+use Casoware\CustomChoices\Import\Switchover;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Tests\Doubles\Log;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\ImportStore;
+use Casoware\CustomChoices\Tests\Support\Vectors;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+
+/** The switch of an imported product between processes: killed ones, simultaneous ones, and the other plugin itself. */
+#[Group( 'Q13' )]
+final class ImportTest extends HttpTestCase {
+	private Importer $importer;
+
+	private string $original;
+
+	protected function setUp(): void {
+		self::setUpBeforeClass();
+		ImportStore::put_all( Vectors::get( 'V21' )->legacy );
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		$this->importer = ImportStore::prepare( 850 );
+		$this->original = (string) ImportStore::raw( 850, ImportStore::LEGACY );
+	}
+
+	/**
+	 * @return array<string, array{string, string, bool, bool}> Way, statement, whether the process dies after it, and
+	 *         whether the switch has happened then.
+	 */
+	public static function deaths(): array {
+		return array(
+			'before the note'                      => array( 'activate', Records::META, false, false ),
+			'after the note'                       => array( 'activate', Records::META, true, false ),
+			'at the start'                         => array( 'activate', 'START TRANSACTION', true, false ),
+			'published, old dropdowns still there' => array( 'activate', Records::BACKUP, false, false ),
+			'both done and not committed'          => array( 'activate', Records::BACKUP, true, false ),
+			'before the commit'                    => array( 'activate', 'COMMIT', false, false ),
+			'after the commit'                     => array( 'activate', 'COMMIT', true, true ),
+			'back: after the note'                 => array( 'roll_back', Records::META, true, false ),
+			'back: definition out of force'        => array( 'roll_back', "SET meta_key = '_product_addons'", false, false ),
+			'back: both done and not committed'    => array( 'roll_back', "SET meta_key = '_product_addons'", true, false ),
+			'back: before the commit'              => array( 'roll_back', 'COMMIT', false, false ),
+			'back: after the commit'               => array( 'roll_back', 'COMMIT', true, true ),
+		);
+	}
+
+	#[DataProvider( 'deaths' )]
+	public function test_a_process_that_dies_leaves_one_owner( string $way, string $text, bool $after, bool $has_happened ): void {
+		if ( 'roll_back' === $way ) {
+			$this->importer->activate( 850 );
+		}
+
+		$is_new = ( 'activate' === $way ) === $has_happened;
+		$this->assertNull( Worker::run( 'switch_import_and_die', array( $way, 850, $text, $after ) ) );
+		$this->assert_owner( $is_new );
+
+		// Before anybody looks after it, shoppers already see the owner of the moment.
+		$this->assertSame( $is_new, $this->is_offered() );
+
+		// The lease of the dead process ends, and the scheduled action finds nothing half done.
+		$this->use_double( 'clock', (string) ( time() + 300 ) );
+		Clock::fix( new DateTimeImmutable( '+5 minutes' ) );
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->prefix}actionscheduler_actions SET scheduled_date_gmt = scheduled_date_gmt - INTERVAL 5 MINUTE WHERE hook = %s AND status = 'pending'", Switchover::SETTLE ) );
+		$this->run_actions();
+		$this->assert_owner( $is_new );
+		$this->assertSame( $is_new ? HostState::ACTIVE : HostState::APPLIED, $this->status_of_host() );
+
+		// The user tries again, and goes the other way after that.
+		$this->assertSame( ! $has_happened, Worker::run( 'switch_import', array( $way, 850 ) ) );
+		$this->assert_owner( 'activate' === $way );
+		$this->assertTrue( Worker::run( 'switch_import', array( 'activate' === $way ? 'roll_back' : 'activate', 850 ) ) );
+		$this->assert_owner( 'activate' !== $way );
+	}
+
+	protected function tearDown(): void {
+		Clock::fix( null );
+		parent::tearDown();
+	}
+
+	public function test_two_people_switch_the_same_product_at_the_same_time(): void {
+		foreach ( array( 'activate', 'roll_back', 'activate' ) as $way ) {
+			$results = Worker::together( array_map( static fn(): Worker => new Worker( 'switch_import', array( $way, 850 ) ), range( 1, 4 ) ) );
+			sort( $results );
+			$this->assertSame( array( false, false, false, true ), $results, 'One did it, and the others found it done.' );
+			$this->assert_owner( 'activate' === $way );
+		}
+
+		wp_cache_flush();
+		$events = array_count_values( array_column( $this->importer->states( array( 850 ) )[850]->record->history, 'event' ) );
+		$this->assertSame( array( 2, 1 ), array( $events['activated'], $events['rolled_back'] ) );
+
+		for ( $round = 0; $round < 4; $round++ ) {
+			Worker::together( array( new Worker( 'switch_import', array( 'roll_back', 850 ) ), new Worker( 'switch_import', array( 'activate', 850 ) ) ) );
+			$this->assert_owner( null );
+		}
+	}
+
+	public function test_the_other_plugin_and_the_definition_never_charge_for_the_same_option(): void {
+		$this->use_double( 'price_owner' );
+
+		// Before: the other plugin charges 4.00 for its option.
+		$early = $this->shopper();
+		$this->add_with_dropdown( $early );
+		$this->assertSame( array( 1300 ), $this->prices( $early ) );
+		$this->assertNotSame( array(), Log::read( 'price-owner' ) );
+
+		$this->assertSame( 1, $this->importer->open_carts( 850 ) );
+		$this->assertTrue( Worker::run( 'switch_import', array( 'activate', 850 ) ) );
+
+		// The cart from before has the option that was chosen in it, once, at the price that the shopper has seen.
+		$this->assertSame( array( 1300 ), $this->prices( $early ) );
+		$this->assertSame( 200, $this->checkout( $early )->status );
+		$this->assertSame( array( '13.00' ), $this->subtotals() );
+
+		// The old form, open in a browser since then, adds the product alone. The option is optional.
+		Log::clear();
+		$late = $this->shopper();
+		$this->add_with_dropdown( $late );
+		$this->assertSame( array( 900 ), $this->prices( $late ) );
+		$late = $this->shopper();
+
+		// The new form adds the product and its part, and only the definition charges.
+		$this->add_with_definition( $late );
+		$this->assertSame( array( 900, 400 ), $this->prices( $late ) );
+		$this->assertSame( array(), Log::read( 'price-owner' ) );
+
+		// Back: the group in the cart waits, and the old dropdown charges once.
+		$this->assertTrue( Worker::run( 'switch_import', array( 'roll_back', 850 ) ) );
+		$this->assertNotSame( 200, $this->checkout( $late )->status );
+
+		$next = $this->shopper();
+		$this->add_with_dropdown( $next );
+		$this->assertSame( array( 1300 ), $this->prices( $next ) );
+		$this->assertSame( 200, $this->checkout( $next )->status );
+		$this->assertSame( array( '13.00', '13.00' ), $this->subtotals() );
+	}
+
+	/** @param bool|null $is_new Null when either is right. */
+	private function assert_owner( ?bool $is_new ): void {
+		wp_cache_flush();
+		$is_published = DefinitionStatus::Published === DefinitionStore::open()->find( DocumentBuilder::key( 850 ) )?->status;
+		$is_new     ??= $is_published;
+
+		$this->assertSame( $is_new, $is_published );
+		$this->assertSame( $is_new ? array( null, $this->original ) : array( $this->original, null ), array( ImportStore::raw( 850, ImportStore::LEGACY ), ImportStore::raw( 850, Records::BACKUP ) ) );
+	}
+
+	private function status_of_host(): string {
+		wp_cache_flush();
+
+		return $this->importer->states( array( 850 ) )[850]->status();
+	}
+
+	/** Whether the page of the product offers the options of the definition. */
+	private function is_offered(): bool {
+		return str_contains( $this->shopper()->get( $this->path() )->body, 'Loose' );
+	}
+
+	private function path(): string {
+		return (string) wp_parse_url( (string) get_permalink( 850 ), PHP_URL_PATH );
+	}
+
+	private function add_with_dropdown( Shopper $shopper ): void {
+		$shopper->post(
+			$this->path(),
+			array(
+				'add-to-cart'             => 850,
+				'quantity'                => 1,
+				'addon-90000000000000027' => 1,
+			)
+		);
+	}
+
+	private function add_with_definition( Shopper $shopper ): void {
+		$selection = ImportStore::selection( 850, 1, 1 );
+		$quote     = Shopper::parallel( array( $shopper->request( 'POST', '/wp-json/casoware-custom-choices/v1/quote', '{"sequence":1,"selection":' . $selection . '}', array( 'Content-Type' => 'application/json' ) ) ) )[0]->json();
+		$response  = $shopper->store(
+			'POST',
+			'cart/extensions',
+			array(
+				'namespace' => 'casoware-custom-choices',
+				'data'      => array(
+					'op'               => 'add',
+					'requestId'        => 'request-first',
+					'selection'        => $selection,
+					'quoteFingerprint' => $quote['quoteFingerprint'],
+				),
+			)
+		);
+		$this->assertSame( 200, $response->status );
+	}
+
+	/** @return list<int> */
+	private function prices( Shopper $shopper ): array {
+		return array_map( static fn( array $item ): int => (int) $item['prices']['price'], $shopper->store( 'GET', 'cart' )->json()['items'] );
+	}
+
+	/** @return list<string> Of every order. */
+	private function subtotals(): array {
+		return array_map( static fn( \WC_Order $order ): string => wc_format_decimal( $order->get_subtotal(), 2 ), $this->placed_orders() );
+	}
+
+	private function checkout( Shopper $shopper ): Response {
+		$address = array(
+			'first_name' => 'Alex',
+			'last_name'  => 'Example',
+			'address_1'  => '100 Example Street',
+			'city'       => 'Springfield',
+			'state'      => 'IL',
+			'postcode'   => '62701',
+			'country'    => 'US',
+		);
+
+		return $shopper->store(
+			'POST',
+			'checkout',
+			array(
+				'billing_address'  => $address + array( 'email' => 'alex@shop.test' ),
+				'shipping_address' => $address,
+				'payment_method'   => 'cod',
+			)
+		);
+	}
+}
