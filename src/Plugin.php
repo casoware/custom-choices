@@ -12,6 +12,9 @@ use Casoware\CustomChoices\Cart\NativeEdits;
 use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
+use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\PublicationCheck;
+use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
@@ -28,17 +31,22 @@ use Casoware\CustomChoices\Policy\PublicQueries;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
 use Casoware\CustomChoices\Policy\RestGate;
 use Casoware\CustomChoices\Policy\SalesPolicy;
+use Casoware\CustomChoices\Quote\ImpactReport;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
+use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
 use Casoware\CustomChoices\Rest\QuoteRoute;
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\RateLimits;
 use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Requests;
+use Casoware\CustomChoices\Storage\Revisions;
+use Casoware\CustomChoices\Storage\Usage;
 use Casoware\CustomChoices\StoreApi\CartExtension;
 use Casoware\CustomChoices\StoreApi\OrderLinks;
 use Casoware\CustomChoices\Storefront\ArchiveButtons;
@@ -113,11 +121,23 @@ final class Plugin {
 		( new CartExtension( $operations, $groups ) )->register();
 		( new OrderLinks() )->register();
 
+		self::start_library( $database, $quotes );
+
 		$snapshots = new SnapshotRepository();
 
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
+	}
+
+	/** What staff need to write and publish definitions. */
+	private static function start_library( Database $database, QuoteService $quotes ): void {
+		$catalog     = new SnapshotBuilder( $database );
+		$revisions   = new Revisions( $database );
+		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
+		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog ) );
+
+		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */
