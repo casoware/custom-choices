@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Support;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
+use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -45,5 +46,19 @@ final class DefinitionStore {
 		$stored = self::open()->create( "Definition $key", self::fixture( $key, $changes ) );
 
 		return self::open()->publish( $stored->key, $stored->lock_version, null );
+	}
+
+	/**
+	 * Publish the next revision of the only definition in force.
+	 *
+	 * @param string               $key     Of the document that it starts from, such as `cable@7`.
+	 * @param array<string, mixed> $changes See fixture().
+	 */
+	public static function publish_next( string $key, array $changes ): StoredDefinition {
+		$stored   = self::open()->with_status( DefinitionStatus::Published )[0];
+		$revision = (int) explode( '@', $key )[1];
+		$draft    = self::open()->save_draft( $stored->key, $stored->lock_version, $stored->title, self::fixture( $key, array( 'revision' => $revision + 1 ) + $changes ) );
+
+		return self::open()->publish( $stored->key, $draft->lock_version, $revision );
 	}
 }

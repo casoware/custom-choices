@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
-use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
@@ -137,13 +136,7 @@ final class RoutesTest extends StoreTestCase {
 	}
 
 	public function test_labels_come_in_the_language_that_is_asked_for(): void {
-		$stored   = DefinitionStore::open()->with_status( DefinitionStatus::Published )[0];
-		$document = json_decode( DefinitionStore::fixture( 'cable@7' ) );
-
-		$document->revision     = 8;
-		$document->translations = array( 'de_DE' => array( 'length.label' => 'Länge' ) );
-		$draft                  = DefinitionStore::open()->save_draft( $stored->key, $stored->lock_version, $stored->title, (string) wp_json_encode( $document ) );
-		DefinitionStore::open()->publish( $stored->key, $draft->lock_version, 7 );
+		DefinitionStore::publish_next( 'cable@7', array( 'translations' => (object) array( 'de_DE' => (object) array( 'length.label' => 'Länge' ) ) ) );
 
 		$this->assertSame( 'Länge', $this->rest( 'GET', self::NAMESPACE . '/products/100/form?locale=de_DE' )->get_data()['controls'][0]['label'] );
 		$this->assertNotSame( 'Länge', $this->rest( 'GET', self::NAMESPACE . '/products/100/form' )->get_data()['controls'][0]['label'] );

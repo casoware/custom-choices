@@ -43,6 +43,8 @@ export class Configurator {
 	) {
 		this.server = new Server( config );
 		this.view = new View( root, config.texts );
+		// A browser can bring back what was chosen before a reload.
+		this.view.openAsks();
 		this.last = this.body();
 
 		form.addEventListener( 'input', () => this.changed() );

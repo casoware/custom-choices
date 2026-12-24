@@ -248,6 +248,30 @@ test( 'a price that changed is shown before anything is bought', async ( {
 	expect( await groups( page ) ).toMatchObject( [ { subtotal: 12300 } ] );
 } );
 
+test( 'choices that the merchant changed meanwhile appear in the open page', async ( {
+	page,
+	store,
+} ) => {
+	await openCable( page, store, 'classic' );
+	await chooseCable( page );
+	await chooseFinish( page, 'classic', 'black' );
+	await expect( total( page ) ).toHaveText( '$121.20' );
+	await store.relabel( 'cable@7', { length: 'Cable length' } );
+
+	await button( page ).click();
+	await expect( errors( page ) ).toBeVisible();
+	await expect( page.getByLabel( 'Cable length' ) ).toHaveValue( 'long' );
+	await expect( page.locator( '#cwchoice-100-label' ) ).toHaveValue(
+		'BENCH'
+	);
+	await expect( total( page ) ).toHaveText( '$121.20' );
+
+	await button( page ).click();
+	await expect( page.locator( '[data-cwchoice-status]' ) ).toContainText(
+		'Added to your cart.'
+	);
+} );
+
 test( 'an answer to older choices is ignored', async ( { page, store } ) => {
 	await openCable( page, store, 'classic' );
 	await chooseCable( page );

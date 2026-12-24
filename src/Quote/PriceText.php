@@ -48,10 +48,10 @@ final readonly class PriceText {
 	/**
 	 * An extra charge, such as "+ $9.00".
 	 *
-	 * @param int $amount Of a plan.
+	 * @param int $amount As it is displayed.
 	 */
-	public function extra( int $amount, int $product_id ): string {
+	public function extra( int $amount ): string {
 		/* translators: %s: price of a choice, added to the price of the product. */
-		return 0 === $amount ? __( 'included', 'casoware-custom-choices' ) : sprintf( __( '+ %s', 'casoware-custom-choices' ), $this->write( $this->displayed( $amount, $product_id ) ) );
+		return 0 === $amount ? __( 'included', 'casoware-custom-choices' ) : sprintf( __( '+ %s', 'casoware-custom-choices' ), $this->write( $amount ) );
 	}
 }

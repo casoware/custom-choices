@@ -38,4 +38,10 @@ final class TranslationsTest extends TestCase {
 		$this->assertSame( array( $definition->canonical_json(), $definition->content_hash() ), array( $german->canonical_json(), $german->content_hash() ), 'A quote does not depend on the language' );
 		$this->assertSame( $definition, $definition->in_locale( 'fr_FR' ) );
 	}
+
+	public function test_the_reason_of_a_rule_is_translated(): void {
+		$definition = Definition::from_json( DefinitionStore::fixture( 'guided@3', array( 'translations' => (object) array( 'de_DE' => (object) array( 'rules.lead-alpha.reason' => 'Nur der schmale Stecker' ) ) ) ) );
+
+		$this->assertSame( 'Nur der schmale Stecker', array_column( $definition->in_locale( 'de_DE' )->rules, 'reason', 'id' )['lead-alpha'] );
+	}
 }

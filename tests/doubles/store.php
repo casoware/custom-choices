@@ -272,7 +272,11 @@ add_action(
 						}
 					}
 				);
-				DefinitionStore::publish( (string) $request['key'] );
+				if ( is_array( $request['nodes'] ) ) {
+					DefinitionStore::publish_next( (string) $request['key'], array( 'nodes' => json_decode( $request->get_body() )->nodes ) );
+				} else {
+					DefinitionStore::publish( (string) $request['key'] );
+				}
 				return array();
 			},
 			'actions'      => static fn(): array => array( 'ran' => run_actions() ),

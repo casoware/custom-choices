@@ -12,6 +12,8 @@ use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
 use WC_AJAX;
 use WC_Product;
+use WP_Block;
+use WP_HTML_Tag_Processor;
 
 /**
  * Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the block.
@@ -47,6 +49,7 @@ final class FormRenderer {
 		// The controls of WooCommerce that belong to a build: attributes, quantity and button.
 		add_filter( 'woocommerce_product_get_default_attributes', array( $this, 'chosen_attributes' ), 10, 2 );
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'chosen_quantity' ), 10, 2 );
+		add_filter( 'render_block_woocommerce/add-to-cart-with-options', array( $this, 'chosen_block_quantity' ), 10, 3 );
 		add_filter( 'woocommerce_product_single_add_to_cart_text', array( $this, 'button_text' ), 10, 2 );
 	}
 
@@ -119,6 +122,32 @@ final class FormRenderer {
 		$state = $this->requested( $product );
 
 		return ! is_array( $arguments ) || null === $state || $state->is_fresh() ? $arguments : array( 'input_value' => $state->submission->quantity() ) + $arguments;
+	}
+
+	/**
+	 * The block writes the quantity of its own state into the field as soon as its script runs, and starts at the
+	 * minimum of the product.
+	 *
+	 * @param array<string, mixed> $block Parsed.
+	 */
+	public function chosen_block_quantity( string $html, array $block, WP_Block $instance ): string {
+		$state = $this->requested( wc_get_product( $instance->context['postId'] ?? 0 ) );
+		$tags  = new WP_HTML_Tag_Processor( $html );
+
+		if ( null === $state || $state->is_fresh() || ! is_int( $state->submission->quantity() ) || ! $tags->next_tag( 'form' ) ) {
+			return $html;
+		}
+
+		$context = json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+
+		if ( ! is_array( $context['quantity'] ?? null ) ) {
+			return $html;
+		}
+
+		$context['quantity'] = array_fill_keys( array_keys( $context['quantity'] ), $state->submission->quantity() );
+		$tags->set_attribute( 'data-wp-context', (string) wp_json_encode( $context, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP ) );
+
+		return $tags->get_updated_html();
 	}
 
 	public function button_text( mixed $text, mixed $product ): mixed {

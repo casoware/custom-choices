@@ -1,4 +1,5 @@
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
+import fixtures from '../fixtures/definitions.json';
 
 export { expect };
 
@@ -95,6 +96,30 @@ export class Store {
 	 */
 	async publish( key: string ): Promise< void > {
 		await this.call( 'POST', 'definition', { key } );
+	}
+
+	/**
+	 * Publish the next revision of the definition in force, with other labels.
+	 * @param key    Such as `cable@7`.
+	 * @param labels By ID of the node.
+	 */
+	async relabel(
+		key: string,
+		labels: Record< string, string >
+	): Promise< void > {
+		const { nodes } = (
+			fixtures.definitions as unknown as Record<
+				string,
+				{ nodes: { id: string; label: string }[] }
+			>
+		 )[ key ] ?? { nodes: [] };
+		await this.call( 'POST', 'definition', {
+			key,
+			nodes: nodes.map( ( node ) => ( {
+				...node,
+				label: labels[ node.id ] ?? node.label,
+			} ) ),
+		} );
 	}
 
 	/** Run the actions that are due in Action Scheduler. */

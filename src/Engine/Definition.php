@@ -94,7 +94,7 @@ final readonly class Definition {
 		self::translate_nodes( $document->nodes, $texts );
 
 		foreach ( $document->rules as $rule ) {
-			self::translate( $rule, $rule->id, array( 'reason' ), $texts );
+			self::translate( $rule, "rules.{$rule->id}", array( 'reason' ), $texts );
 		}
 
 		return new self( ...array( 'canonical' => $this->canonical ) + get_object_vars( self::from_data( $document ) ) );

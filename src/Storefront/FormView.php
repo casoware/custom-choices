@@ -194,7 +194,7 @@ final readonly class FormView {
 					'label'   => $product['name'],
 					'image'   => self::image( $product['imageId'] ),
 					/* translators: %s: price of one unit. */
-					'price'   => null === $price ? '' : ( 0 === $price ? $this->prices->extra( 0, 0 ) : sprintf( __( '%s each', 'casoware-custom-choices' ), $this->prices->extra( $price, $product['variationId'] ?? $product['productId'] ) ) ),
+					'price'   => null === $price ? '' : ( 0 === $price ? $this->prices->extra( 0 ) : sprintf( __( '%s each', 'casoware-custom-choices' ), $this->prices->extra( $this->prices->displayed( $price, $product['variationId'] ?? $product['productId'] ) ) ) ),
 					'checked' => $is_checked,
 					'enabled' => $product['enabled'] && $product['available'],
 					'reason'  => self::reason( $product['reason'], array( $product ) ),
@@ -301,17 +301,28 @@ final readonly class FormView {
 	 * @param list<array<string, mixed>> $products
 	 */
 	private function price( array $products ): string {
-		$parts = array();
+		$amounts = array();
 
 		foreach ( $products as $product ) {
 			if ( null === $product['unitAmount'] ) {
 				return '';
 			}
 
-			$text = $this->prices->extra( $product['unitAmount'] * $product['count'], $product['variationId'] ?? $product['productId'] );
+			// Each product can have a tax rate of its own.
+			$amount = $this->prices->displayed( $product['unitAmount'] * $product['count'], $product['variationId'] ?? $product['productId'] );
 
+			$amounts[ $product['per'] ] = ( $amounts[ $product['per'] ] ?? 0 ) + $amount;
+		}
+
+		if ( array() !== $amounts && 0 === array_sum( $amounts ) ) {
+			return $this->prices->extra( 0 );
+		}
+
+		$parts = array();
+
+		foreach ( array_filter( $amounts ) as $per => $amount ) {
 			/* translators: %s: price that is charged once, whatever the quantity is. */
-			$parts[] = 'group' === $product['per'] && 0 !== $product['unitAmount'] ? sprintf( __( '%s once', 'casoware-custom-choices' ), $text ) : $text;
+			$parts[] = 'group' === $per ? sprintf( __( '%s once', 'casoware-custom-choices' ), $this->prices->extra( $amount ) ) : $this->prices->extra( $amount );
 		}
 
 		return implode( ', ', $parts );
