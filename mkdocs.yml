@@ -63,6 +63,7 @@ nav:
   - Placing the form: placement.md
   - Cart and checkout: cart.md
   - Orders: orders.md
+  - Refunds: refunds.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md
   - Extend: extend.md

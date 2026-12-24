@@ -17,7 +17,7 @@ An answer to a question that is set to private appears only on the order screen 
 ## Good to know
 
 - The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason.
-- The record says for each part what the customer paid after coupons, the tax by rate included, rounded to the smallest coin. Together with the other items and shipping, these amounts are the total of the order, also when the shop rounds taxes only once for the whole order.
+- The record says for each part what the customer paid after coupons, the tax by rate included, rounded to the smallest coin. Together with the other items and shipping, these amounts are the total of the order, also when the shop rounds taxes only once for the whole order. [Refunds](refunds.md) start from them.
 - WooCommerce creates the items of an unpaid order again when the cart changed. The record is then replaced as well.
 - Staff can remove an item from an order that is not paid. The order screen then names the missing part; the record of the purchase stays.
 - The record is stored in the order metadata `_cwchoice_snapshot_…`, private answers included. The REST API and the webhooks of WooCommerce hand it out with the order: give keys and webhooks for orders only to systems that may know private answers.

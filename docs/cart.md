@@ -71,4 +71,4 @@ The order has one item for every row of the cart, and WooCommerce holds and take
 
 - When two shoppers check out the last unit of a part at the same time, one gets the order. The other one reads that there are not enough units, and nothing is charged. The classic checkout can leave that attempt as an order "Pending payment", which holds and takes no stock.
 - With backorders allowed, both get their order.
-- A cancelled order returns each part to stock once. A refund that restocks returns what it names, and a later cancellation the rest.
+- A cancelled order returns each part to stock once. A refund that restocks returns what it names, and a later cancellation the rest. See [refunds](refunds.md).

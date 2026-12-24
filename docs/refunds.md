@@ -1,0 +1,58 @@
+# Refunds
+
+An order with a configured product has a second button beside **Refund** on its screen: **Refund configured product**. It knows what the customer paid for each part, after coupons and with tax, and divides the money for you.
+
+You need the same permission as for the refund of WooCommerce.
+
+## Refund a part of the order
+
+1. Open the order and choose **Refund configured product**. If the order has more than one, choose which.
+2. Say what goes back:
+
+    | Choice | Refunds |
+    |---|---|
+    | Units | As many units of each item as you enter. The parts that belong to every unit of the main product follow its number; you can change them. |
+    | Everything that is left | All units and all money that were not refunded yet |
+    | An amount | Money without any unit, such as for a scratch. It is taken from every item in proportion to what is left of it. |
+
+3. Decide whether the returned units go back into stock, and enter a reason if you like. The customer can read the reason.
+4. Choose **Preview**. You see units, amounts and taxes of each item, what goes back into stock, and what is left afterwards.
+5. Confirm. **Refund … via** *payment method* returns the money through the payment provider, if it can do that. **Refund … manually** only notes the refund, and you return the money yourself.
+
+Nothing happens before you confirm. If somebody changed or refunded the order in the meantime, nothing is refunded and you see the new amounts. A double click makes one refund.
+
+## How the money is divided
+
+- Each unit has the share that was paid for it. Three units for 10.00 are 3.34, 3.33 and 3.33. All partial refunds together are exactly what was paid, for each tax rate as well.
+- What was charged once for the whole product, such as a setup, shows **at the end**. It is refunded with the last unit of what it belongs to.
+- An accessory that the customer could leave out can be returned alone, and it stays with the customer until you enter its units.
+- Returning an accessory does not change the price of the rest, even if the accessory had made the main product cheaper.
+- A part that cost nothing can go back into stock without money.
+- After you refunded an amount, the units that are left share what remains.
+- Shipping, fees and other products of the order are not part of it. Refund them with **Refund** of WooCommerce.
+
+## Refunds that were made elsewhere
+
+**Refund** of WooCommerce, the REST API and other extensions work as before, and their refunds are taken into account. As long as such a refund returned units for what they had cost, you can go on with all choices.
+
+Otherwise the panel says why something is not possible, and offers what is still certain:
+
+| What happened | What you can still do here |
+|---|---|
+| A refund returned units for another amount, or money without units | Refund everything that is left |
+| A refund named no items, as when you set an order to *Refunded* | Nothing; use **Refund** of WooCommerce |
+| More was refunded for an item than was paid for it | Nothing; use **Refund** of WooCommerce |
+| Items were changed or removed after the purchase | Nothing; use **Refund** of WooCommerce |
+| The order was made before the plugin recorded exact amounts | Nothing; use **Refund** of WooCommerce |
+| Another extension reduced the order by a fee below zero, or the order has less left than the product | Refund an amount |
+
+If you delete a refund, its units and its money are available again. Units that went back into stock stay there, and the next refund does not put them back again.
+
+## Good to know
+
+- Amounts are in the currency and with the decimals of the order, whatever the shop uses now.
+- If the payment provider declines, there is no refund and stock stays as it is. The message of the provider is shown.
+- If the connection breaks after you confirmed, choose the same button again. The refund is not made twice.
+- If the server stops in the middle of a refund, the panel names that refund. Check at the payment provider whether the money was returned, and check the stock.
+- Do not refund the same order here and with **Refund** of WooCommerce at the same moment. WooCommerce does not wait for the other one.
+- The division is stored with the order in the metadata `_cwchoice_refunds`, and what a refund returned in the metadata `_cwchoice_refund` of that refund.
