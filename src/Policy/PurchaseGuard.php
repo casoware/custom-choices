@@ -156,10 +156,11 @@ final readonly class PurchaseGuard {
 
 		foreach ( $this->hosts->need_configuration( $open ) as $key => $answer ) {
 			$refusals[ $key ] = match ( true ) {
-				$answer instanceof UnclearHost && $answer->is_owned() => self::OWNER_CONFLICT,
-				$answer instanceof Throwable                          => self::refuse_unknown( $open[ $key ][0], $answer ),
-				$answer                                               => self::REQUIRED,
-				default                                               => null,
+				false === $answer                                                                    => null,
+				$answer instanceof Throwable && ! ( $answer instanceof UnclearHost && $answer->is_owned() ) => self::refuse_unknown( $open[ $key ][0], $answer ),
+				// That it has choices is not told of a product whose page nobody can open.
+				! HostPage::is_open( ...$open[ $key ] )                                              => self::NOT_FOR_SALE,
+				default                                                                              => true === $answer ? self::REQUIRED : self::OWNER_CONFLICT,
 			};
 		}
 

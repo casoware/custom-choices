@@ -2,9 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace Casoware\CustomChoices\Quote;
-
-use Casoware\CustomChoices\Policy\SalesPolicy;
+namespace Casoware\CustomChoices\Policy;
 
 /**
  * Whether a product has a page that anybody can open. The choices of any other one are not told to whoever asks for them.

@@ -78,6 +78,61 @@ final class ClosedHostTest extends StoreTestCase {
 		);
 	}
 
+	/**
+	 * Not even that it has choices: neither the revisions in force nor what is wrong with a definition or a selection.
+	 *
+	 * @param array<string, int>                $target
+	 * @param array<int, array<string, string>> $catalog
+	 * @param array{post_status?: string, post_password?: string} $post
+	 */
+	#[DataProvider( 'closed' )]
+	public function test_the_answer_is_the_same_when_there_are_no_choices( ?int $variation_id, array $target, array $catalog, array $post, bool $is_other_host = false ): void {
+		$this->patch_catalog( $catalog );
+
+		if ( array() !== $post ) {
+			wp_update_post( array( 'ID' => 100 ) + $post );
+		}
+
+		$selections = array( json_decode( Selections::cable() ), json_decode( Selections::cable() ), json_decode( Selections::cable() ) );
+		unset( $selections[1]->answers->length );
+		$selections[2]->definitionRevision = 'cable@6'; // phpcs:ignore WordPress.NamingConventions.ValidVariableName -- Of the document.
+
+		foreach ( $selections as $selection ) {
+			$selection->hostId = $is_other_host ? 300 : 100; // phpcs:ignore WordPress.NamingConventions.ValidVariableName -- Of the document.
+
+			if ( null === $variation_id ) {
+				unset( $selection->variationId );
+			}
+		}
+
+		$quotes = function () use ( $selections ): array {
+			$this->next_request( null );
+
+			return array_map( fn( stdClass $asked ): array => (array) $this->rest( 'POST', '/casoware-custom-choices/v1/quote', array( 'selection' => $asked ) )->get_data(), $selections );
+		};
+		$native = function (): array {
+			$said = array();
+
+			foreach ( array( 100, 101 ) as $id ) {
+				$said[] = (string) wp_json_encode( $this->rest( 'POST', '/wc/store/v1/cart/add-item', array( 'id' => $id, 'quantity' => 1 ) )->get_data() ); // phpcs:ignore WordPress.Arrays -- Short.
+				apply_filters( 'woocommerce_add_to_cart_validation', true, $id, 1 );
+				$said[] = (string) wp_json_encode( wc_get_notices( 'error' ) );
+				wc_clear_notices();
+			}
+
+			return $said;
+		};
+		$before = $quotes();
+		self::publish( $target );
+
+		$this->assertSame( $before, $quotes() );
+		$this->assertSame( array( array( 'host' ) ), array_values( array_unique( array_map( static fn( array $quote ): array => array_column( $quote['issues'], 'path' ), $before ), SORT_REGULAR ) ) );
+
+		if ( ! $is_other_host ) {
+			$this->assertStringNotContainsString( 'choose the options', implode( "\n", $native() ) );
+		}
+	}
+
 	/** The reason stays, so that a page that is still open can say it. */
 	public function test_the_reason_is_told_without_the_choices(): void {
 		self::publish( array( 'productId' => 100 ) );

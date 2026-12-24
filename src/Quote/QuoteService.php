@@ -29,6 +29,7 @@ use Casoware\CustomChoices\Engine\Selection\Choice;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
 use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Engine\Validation\SelectionReader;
+use Casoware\CustomChoices\Policy\HostPage;
 use Casoware\CustomChoices\Policy\HostRules;
 use stdClass;
 use Throwable;
@@ -68,11 +69,21 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			return Offer::unreadable( $error );
 		}
 
+		// Whoever cannot open the page learns why, but not from the definitions: even that there are some is not told.
+		if ( ! $this->has_page( $read->host_id, $read->variation_id ) ) {
+			return Offer::closed( $this->plan( self::unanswered( array( $read->host_id, $read->variation_id ), array(), $read->attributes ), array(), null )->issues );
+		}
+
 		try {
 			return Offer::of( $this->plan( $read, $this->definitions( $read ), $group_id ) );
 		} catch ( UnclearHost $refusal ) {
 			return self::refuse( $refusal );
 		}
+	}
+
+	/** Whether the shopper can open the page of a product. The choices of any other one are not told. */
+	public function has_page( int $product_id, ?int $variation_id ): bool {
+		return HostPage::is_open( $product_id, $variation_id );
 	}
 
 	/**

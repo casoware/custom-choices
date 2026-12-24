@@ -5,7 +5,6 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Storefront;
 
 use Casoware\CustomChoices\Cart\GroupCart;
-use Casoware\CustomChoices\Quote\HostPage;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\QuoteLimit;
@@ -96,7 +95,7 @@ final class FormRenderer {
 		$submission = $this->handler->read( $fields );
 		$product    = wc_get_product( $submission->host_id() );
 
-		if ( ! $product instanceof WC_Product || ! HostPage::is_open( $submission->host_id(), $submission->variation_id() ) || null === $this->placement->of( $product ) ) {
+		if ( ! $product instanceof WC_Product || ! $this->quotes->has_page( $submission->host_id(), $submission->variation_id() ) || null === $this->placement->of( $product ) ) {
 			wp_die( '', '', array( 'response' => 404 ) );
 		}
 

@@ -93,6 +93,60 @@ final class OnePriceOwnerTest extends HttpTestCase {
 		$this->assertSame( array( 850 ), $this->hosts( $shopper ) );
 	}
 
+	/** @return array<string, array{string, array<string, string>}> */
+	public static function closed(): array {
+		return array(
+			'only a part'       => array( 'component_only', array() ),
+			'a draft'           => array( 'retail', array( 'post_status' => 'draft' ) ),
+			'behind a password' => array( 'retail', array( 'post_password' => 'secret' ) ),
+		);
+	}
+
+	/**
+	 * A guest who cannot open the page learns nothing from the conflict: it would say that the product has choices.
+	 *
+	 * @param array{post_status?: string, post_password?: string} $post
+	 */
+	#[DataProvider( 'closed' )]
+	public function test_nobody_is_told_of_a_product_without_a_page( string $sales_mode, array $post ): void {
+		$this->patch_catalog( array( 850 => array( 'salesMode' => $sales_mode ) ) );
+		wp_update_post( array( 'ID' => 850 ) + $post );
+		$answers = function (): array {
+			$shopper = $this->shopper();
+			$shopper->store( 'GET', 'cart' );
+
+			return array(
+				'quote' => Shopper::parallel( array( $shopper->request( 'POST', '/wp-json/casoware-custom-choices/v1/quote', '{"sequence":1,"selection":' . $this->selection() . '}', array( 'Content-Type' => 'application/json' ) ) ) )[0]->body,
+				'form'  => $shopper->get( '/wp-json/casoware-custom-choices/v1/products/850/form' )->body,
+				'group' => $this->add_group( $shopper )->body,
+				'page'  => (string) $this->review( $shopper )->status,
+			);
+		};
+		$shopper = $this->shopper();
+		$before  = $answers();
+		$this->put_dropdowns( 850 );
+
+		try {
+			$this->assertSame( $before, $answers() );
+
+			foreach ( array( 'link', 'form', 'ajax', 'checkout link', 'add-item', 'items', 'batch' ) as $way ) {
+				$said = $this->add( $shopper, $way, 850 );
+				$this->assertStringNotContainsString( 'owner_conflict', $said, $way );
+				$this->assertStringNotContainsString( self::REFUSAL, $said, $way );
+				$this->assertSame( array(), $this->hosts( $shopper ), $way );
+			}
+		} finally {
+			$this->patch_catalog( array( 850 => array( 'salesMode' => 'retail' ) ) );
+			wp_update_post(
+				array(
+					'ID'            => 850,
+					'post_status'   => 'publish',
+					'post_password' => '',
+				)
+			);
+		}
+	}
+
 	/** @return array<string, array{string}> */
 	public static function native_ways(): array {
 		return array_filter( self::ways(), static fn( array $way ): bool => ! str_contains( $way[0], 'group' ) && ! str_contains( $way[0], 'choices' ) );

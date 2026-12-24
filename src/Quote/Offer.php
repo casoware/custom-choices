@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Quote;
 use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
+use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Plan;
 
 /**
@@ -33,6 +34,15 @@ final readonly class Offer {
 	/** The product cannot be sold at all, whatever was selected. */
 	public static function refused( UnclearHost $refusal ): self {
 		return new self( null, $refusal->issues );
+	}
+
+	/**
+	 * Nobody can open the page of the product.
+	 *
+	 * @param list<Issue> $issues Why it cannot be sold.
+	 */
+	public static function closed( array $issues ): self {
+		return new self( null, array() === $issues ? array( new Issue( IssueCode::ProductUnavailable, 'host' ) ) : $issues );
 	}
 
 	/** @phpstan-assert-if-true !null $this->plan */

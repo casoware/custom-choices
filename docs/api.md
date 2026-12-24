@@ -30,7 +30,7 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
 | `valid`, `issues` | Whether this can be bought, and what is in the way: `error`, `path` and `message` |
 | `lines`, `preCouponSubtotal` | Products, units and amounts |
 | `summary` | The same as text, with tax as the shop displays it |
-| `controls` | The controls for this selection. `state` changes when something about a control does. A product that shoppers cannot see has none: the answer then has `code`, `message` and `issues` only. |
+| `controls` | The controls for this selection. `state` changes when something about a control does. A product whose page the shopper cannot open has none, and `issues` only says why it is not sold: the answer is the same as for a product without choices. |
 | `quoteFingerprint` | Needed to buy at this price |
 | `ttlSeconds` | When to ask again |
 

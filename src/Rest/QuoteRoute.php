@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Rest;
 
-use Casoware\CustomChoices\Quote\HostPage;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
@@ -73,9 +72,7 @@ final readonly class QuoteRoute {
 			return self::refuse( $refusal, $head );
 		}
 
-		// The controls are in the answer whatever is wrong, but not those of a product without a page.
-		$selected = $offer->plan?->selection;
-		$view     = null === $selected || HostPage::is_open( $selected->host_id, $selected->variation_id ) ? ( new OfferView( $offer ) )->quote() : array();
+		$view = ( new OfferView( $offer ) )->quote();
 
 		return $offer->is_valid() ? self::respond( $head + $view ) : self::refuse( Rejection::with( $offer->issues, $offer ), $head + $view );
 	}
