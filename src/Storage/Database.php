@@ -123,23 +123,36 @@ final readonly class Database {
 	}
 
 	/**
-	 * Do everything or nothing. Inside a transaction of WooCommerce this is a savepoint. Any other open
-	 * transaction is committed first, as every START TRANSACTION does.
+	 * Do everything or nothing. Work that calls this again inside of it gets a savepoint, so that the outermost call
+	 * decides about all of it: a second START TRANSACTION would commit what was done before. Any other open transaction
+	 * is committed first.
 	 *
 	 * @template T
 	 * @param Closure(): T $work
 	 * @return T
 	 */
 	public function atomically( Closure $work ): mixed {
-		wc_transaction_query( 'start' );
+		static $depth = 0;
+
+		$savepoint = $depth > 0 ? "cwchoice_$depth" : null;
+		null === $savepoint ? wc_transaction_query( 'start' ) : $this->run( 'SAVEPOINT %i', $savepoint );
+		++$depth;
 
 		try {
 			$result = $work();
-			wc_transaction_query( 'commit' );
-			$this->result( '' === $this->connection->last_error ? 0 : false );
+
+			if ( null === $savepoint ) {
+				wc_transaction_query( 'commit' );
+				$this->result( '' === $this->connection->last_error ? 0 : false );
+			} else {
+				// It fails when the connection was lost, and with it everything since the start.
+				$this->run( 'RELEASE SAVEPOINT %i', $savepoint );
+			}
 		} catch ( Throwable $error ) {
-			wc_transaction_query( 'rollback' );
+			null === $savepoint ? wc_transaction_query( 'rollback' ) : $this->connection->query( $this->connection->prepare( 'ROLLBACK TO SAVEPOINT %i', $savepoint ) ); // phpcs:ignore WordPress.DB -- As in run(), but a second error must not hide the first.
 			throw $error;
+		} finally {
+			--$depth;
 		}
 
 		return $result;
