@@ -50,6 +50,27 @@ final readonly class References {
 	}
 
 	/**
+	 * The definitions in force that offer one of these products in a slot or a box, whatever the link.
+	 *
+	 * @param non-empty-list<int> $product_ids Of variations the parent.
+	 * @return array<string, int> Revision by key.
+	 */
+	public function offering( array $product_ids ): array {
+		$rows = $this->database->rows(
+			'SELECT DISTINCT d.definition_key, d.published_revision FROM %i r JOIN %i d ON d.id = r.definition_id AND d.published_revision = r.revision
+			WHERE d.status = %s AND r.kind = %s AND r.occurrence LIKE %s AND r.object_id IN (%d' . str_repeat( ', %d', count( $product_ids ) - 1 ) . ') ORDER BY d.definition_key',
+			Database::table( 'refs' ),
+			Database::table( 'definitions' ),
+			DefinitionStatus::Published->value,
+			ReferenceKind::Product->value,
+			'%/source/products/%',
+			...$product_ids
+		);
+
+		return array_map( intval( ... ), array_column( $rows, 'published_revision', 'definition_key' ) );
+	}
+
+	/**
 	 * The scopes of the published definitions, each with the revision that is in force.
 	 *
 	 * Of a definition whose document is damaged, the list has every scope that is still known: the one of the index, else

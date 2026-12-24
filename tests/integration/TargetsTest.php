@@ -304,7 +304,7 @@ final class TargetsTest extends StoreTestCase {
 	}
 
 	private function publisher(): Publisher {
-		return new Publisher( DefinitionStore::database(), DefinitionStore::open(), new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ) ) );
+		return new Publisher( DefinitionStore::database(), DefinitionStore::open(), new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes() ) );
 	}
 
 	/**

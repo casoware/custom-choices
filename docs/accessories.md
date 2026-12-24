@@ -14,7 +14,7 @@ A product can offer others to go with it: an adapter for a cable, or a case for 
 
 With the third setting, `shopper`, the form has the box "Add as an item of its own", which starts empty. The text below it names the usual price and says that the item stays in the cart. An accessory that is only sold as a component never gets this box.
 
-An accessory with required choices of its own cannot be added as an item of its own either. The shopper has to buy it on its own page.
+An accessory with required choices of its own cannot be added as an item of its own either. The shopper has to buy it on its own page. With `shopper` it can still be added tied to the main product. With `independent` nobody could add it, so a definition that offers it like that is not published, and neither is one that gives required choices to a product that another published definition offers like that. Tie the accessory to the main product, or make its choices optional.
 
 ## Price
 

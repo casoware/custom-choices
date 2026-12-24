@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Quote;
 
 use Casoware\CustomChoices\Catalog\ProductResolver;
+use Casoware\CustomChoices\Catalog\RequiredChoices;
 use Casoware\CustomChoices\Catalog\Shopper;
 use Casoware\CustomChoices\Catalog\ShopView;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
@@ -35,7 +36,7 @@ use Throwable;
  *
  * It changes nothing. Every call reads the products, prices and balances again.
  */
-final readonly class QuoteService implements HostRules {
+final readonly class QuoteService implements HostRules, RequiredChoices {
 	/** Combinations of open attributes that are tried before a host counts as one to configure. */
 	private const MAX_ATTEMPTS = 100;
 
@@ -156,9 +157,9 @@ final readonly class QuoteService implements HostRules {
 	 *
 	 * It evaluates each host without any answer.
 	 */
-	public function need_configuration( array $hosts ): array {
+	public function need_configuration( array $hosts, ?Definition $upcoming = null ): array {
 		try {
-			$definitions = $this->targets->for_hosts( $hosts );
+			$definitions = $this->targets->for_hosts( $hosts, $upcoming );
 			$reachable   = array();
 
 			foreach ( $definitions as $key => $found ) {
@@ -170,7 +171,7 @@ final readonly class QuoteService implements HostRules {
 			$view = array() === $reachable ? null : $this->catalog->build( array_values( array_unique( $reachable ) ) );
 		} catch ( Throwable $error ) {
 			// One product that cannot be read is no reason to refuse the others.
-			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ) )[0], $hosts );
+			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming )[0], $hosts );
 		}
 
 		$answers = array();

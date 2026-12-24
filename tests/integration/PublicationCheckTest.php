@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
+use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Vector;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -182,7 +183,7 @@ final class PublicationCheckTest extends StoreTestCase {
 	}
 
 	private static function check(): PublicationCheck {
-		return new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ) );
+		return new PublicationCheck( DefinitionStore::database(), new SnapshotBuilder( DefinitionStore::database() ), LiveCart::quotes() );
 	}
 
 	/**

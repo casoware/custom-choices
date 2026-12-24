@@ -28,7 +28,7 @@ final class DefinitionsAnswer {
 	 * @param int|null $status Null for the one of the first issue.
 	 */
 	public static function because( Rejection $refusal, ?int $status = null ): WP_REST_Response {
-		return self::error( self::PREFIX . $refusal->code(), self::message( $refusal->issues ), $status ?? $refusal->http_status(), self::issues( $refusal->issues ) );
+		return self::error( self::PREFIX . $refusal->code(), self::message( array_map( static fn( object $issue ): string => DefinitionsText::issue( $issue->error->value ), $refusal->issues ) ), $status ?? $refusal->http_status(), self::issues( $refusal->issues ) );
 	}
 
 	/** Products of the store are in the way of a publication. */
@@ -36,13 +36,17 @@ final class DefinitionsAnswer {
 		$issues = array();
 
 		// Many products can have the same problem.
-		foreach ( array( ...$refusal->issues, ...array_map( static fn( ProductProblem $problem ): object => $problem->issue, $refusal->problems ) ) as $issue ) {
-			$issues[ "{$issue->error->value} $issue->path" ] ??= $issue;
+		foreach ( self::issues( $refusal->issues ) as $issue ) {
+			$issues[ "{$issue['error']} {$issue['path']}" ] ??= $issue;
+		}
+
+		foreach ( $refusal->problems as $problem ) {
+			$issues[ "{$problem->issue->error->value} {$problem->issue->path}" ] ??= $problem->issue->to_array() + array( 'message' => self::reason( $problem ) );
 		}
 
 		$issues = array_values( $issues );
 
-		return self::error( self::PREFIX . $issues[0]->error->value, self::message( $issues ), 422, self::issues( $issues ), array( 'problems' => self::problems( $refusal->problems ) ) );
+		return self::error( self::PREFIX . $issues[0]['error'], self::message( array_column( $issues, 'message' ) ), 422, $issues, array( 'problems' => self::problems( $refusal->problems ) ) );
 	}
 
 	/** An error of WordPress, for example about an argument. */
@@ -92,18 +96,26 @@ final class DefinitionsAnswer {
 					'editUrl'   => null === $post ? '' : admin_url( 'post.php?post=' . ( 'product_variation' === $post->post_type ? $post->post_parent : $post->ID ) . '&action=edit' ),
 					'error'     => $problem->issue->error->value,
 					'path'      => $problem->issue->path,
-					'message'   => $problem->is_unclear ? __( 'Another published definition for this product is damaged or contradicts this one, so the product could not be bought.', 'casoware-custom-choices' ) : DefinitionsText::issue( $problem->issue->error->value ),
+					'message'   => self::reason( $problem ),
 				);
 			},
 			$problems
 		);
 	}
 
+	private static function reason( ProductProblem $problem ): string {
+		return match ( true ) {
+			$problem->is_unclear  => __( 'Another published definition for this product is damaged or contradicts this one, so the product could not be bought.', 'casoware-custom-choices' ),
+			$problem->has_choices => __( 'A product with required choices of its own cannot become an item of its own in the cart. Tie it to the main product where it is offered, or make its choices optional.', 'casoware-custom-choices' ),
+			default               => DefinitionsText::issue( $problem->issue->error->value ),
+		};
+	}
+
 	/**
-	 * @param list<object> $issues
+	 * @param list<string> $texts
 	 */
-	private static function message( array $issues ): string {
-		return implode( ' ', array_slice( array_unique( array_map( static fn( object $issue ): string => DefinitionsText::issue( $issue->error->value ), $issues ) ), 0, self::MAX_IN_MESSAGE ) );
+	private static function message( array $texts ): string {
+		return implode( ' ', array_slice( array_unique( $texts ), 0, self::MAX_IN_MESSAGE ) );
 	}
 
 	/**

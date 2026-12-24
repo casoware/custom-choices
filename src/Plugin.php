@@ -136,7 +136,7 @@ final class Plugin {
 		$catalog     = new SnapshotBuilder( $database );
 		$revisions   = new Revisions( $database );
 		$definitions = new Definitions( $database, $revisions, new References( $database ), new Usage( $database ) );
-		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog ) );
+		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog, $quotes ) );
 
 		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
 		( new LibraryPage() )->register();
