@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Engine\Plan\Line;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
@@ -87,7 +88,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			$this->stored[ strtok( $key, '@' ) ] = DefinitionStore::publish( $key, get_object_vars( $vector->documents[ $key ] ) );
 		}
 
-		foreach ( $vector->context['existingDemand'] ?? array() as $id => $units ) {
+		foreach ( ( $vector->context['existingDemand'] ?? array() ) + ( $vector->context['existingRetail'] ?? array() ) as $id => $units ) {
 			$this->add_retail( $id, $units );
 		}
 
@@ -386,13 +387,18 @@ final class GroupCartVectorsTest extends StoreTestCase {
 			'unchanged'         => $this->before === $this->state(),
 			'newSubtotal'       => LiveCart::quotes()->quote( $this->selections[0] )->plan?->subtotal,
 			'groups'            => count( $groups ),
+			'addedRows'         => count( WC()->cart->get_cart() ) - count( json_decode( $this->before, true )[0] ),
+			'cartSubtotal'      => LiveCart::minor( WC()->cart->get_subtotal() ),
+			'retailLineAmount'  => $this->retail_amount(),
 			'preCouponSubtotal' => LiveCart::minor( WC()->cart->get_subtotal() ) - $this->retail_amount(),
 			'groupSubtotals'    => array_map( static fn( array $group ): int => array_sum( array_column( $group, 3 ) ), $rows ),
-			'cartDemand'        => $this->demand( array_merge( ...array_values( $rows ) ) ),
+			'cartDemand'        => $this->demand( array( ...array_merge( ...array_values( $rows ) ), ...array_map( static fn( int $id, int $units ): array => array( '', $id, $units, 0 ), array_keys( LiveCart::retail() ), array_values( LiveCart::retail() ) ) ) ),
 			'demand'            => $this->demand( array_merge( ...array_values( $rows ) ) ),
 			'lines',
 			'linesPerGroup'     => array_column( $rows['A'], 3, 0 ),
 			'rows'              => array_values( array_unique( array_values( $rows ), SORT_REGULAR ) ),
+			'fulfillment'       => array_filter( array_map( static fn( Line $line ): ?string => $line->fulfillment?->value, array_column( LiveCart::quotes()->again( (string) $first?->selection, (string) $first?->id )->plan->lines ?? array(), null, 'path' ) ) ),
+			'identity'          => array_intersect_key( $this->identities(), $expected ),
 			'answers'           => (array) json_decode( (string) $first?->selection, true )['answers'],
 			'definitionRevision' => json_decode( (string) $first?->selection )->definitionRevision,
 			'unchangedGroups'   => array_keys( array_filter( $this->committed, fn( array $facts, string $name ): bool => $facts === $this->facts( $name ), ARRAY_FILTER_USE_BOTH ) ),
@@ -440,6 +446,35 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		}
 
 		return $demand;
+	}
+
+	/**
+	 * What is in the rows of the first group, as a packer finds it.
+	 *
+	 * @return array<string, array{skuSource: string, effectiveSku: string, attributes: array<string, string>}> By path.
+	 */
+	private function identities(): array {
+		$identities = array();
+
+		foreach ( WC()->cart->get_cart() as $row ) {
+			if ( ( $row['cwchoice']['group'] ?? null ) !== $this->names['A'] ) {
+				continue;
+			}
+
+			$attributes = array();
+
+			foreach ( $row['variation'] as $name => $value ) {
+				$attributes[ substr( $name, strlen( 'attribute_' ) ) ] = $value;
+			}
+
+			$identities[ $row['cwchoice']['path'] ] = array(
+				'skuSource'    => 0 !== $row['variation_id'] && '' === $row['data']->get_sku( 'edit' ) ? 'family' : 'own',
+				'effectiveSku' => $row['data']->get_sku(),
+				'attributes'   => $attributes,
+			);
+		}
+
+		return $identities;
 	}
 
 	private function retail_amount(): int {
