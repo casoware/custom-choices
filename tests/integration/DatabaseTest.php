@@ -8,7 +8,7 @@ use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use RuntimeException;
 
-/** Transactions inside transactions. */
+/** Transactions inside transactions. The http suite has those that the database ends. */
 final class DatabaseTest extends StoreTestCase {
 	public function test_the_outermost_call_decides_about_everything(): void {
 		$database   = DefinitionStore::database();
@@ -38,7 +38,7 @@ final class DatabaseTest extends StoreTestCase {
 		}
 
 		$this->assertSame( array( false, false ), array( get_option( 'cwchoice_test_outer' ), get_option( 'cwchoice_test_inner' ) ) );
-		$this->assertSame( array( 'START TRANSACTION', 'SAVEPOINT `cwchoice_1`', 'SAVEPOINT `cwchoice_2`', 'RELEASE SAVEPOINT `cwchoice_2`', 'RELEASE SAVEPOINT `cwchoice_1`', 'ROLLBACK' ), $statements );
+		$this->assertSame( array( 'START TRANSACTION', 'ROLLBACK' ), $statements );
 	}
 
 	public function test_an_inner_failure_can_be_survived(): void {

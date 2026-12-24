@@ -15,6 +15,8 @@ use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\ImportStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Visit;
+use Throwable;
+use wpdb;
 
 /** What a Worker can do. Each method runs in a process of its own. */
 final class Tasks {
@@ -230,6 +232,128 @@ final class Tasks {
 	public static function switch_import_and_die( string $way, int $host_id, string $text, bool $after ): void {
 		self::die_before( $text, $after );
 		self::switch_import( $way, $host_id );
+	}
+
+	/**
+	 * Take a row, wait for the other process to take the other one, and then want that as well. The database ends the
+	 * transaction of one of the two.
+	 *
+	 * @param string $folder Where both leave notes.
+	 * @param bool   $aloud  Whether the statement throws. Those of WordPress fail in silence.
+	 * @return array{thrown: string|null, second: string|null, end: string|null, next: bool} What the inner call threw, what
+	 *         the write after it threw, how the outermost call ended, and whether the next transaction works.
+	 */
+	public static function deadlock( string $folder, string $own, string $other, bool $aloud ): array {
+		$database = DefinitionStore::database();
+		$seen     = array_fill_keys( array( 'thrown', 'second', 'end' ), null );
+		$table    = Database::store_table( 'options' );
+		$write    = static fn( string $name ): int => $database->run( "UPDATE %i SET option_value = CONCAT( option_value, 'x' ) WHERE option_name = %s", $table, $name );
+		$GLOBALS['wpdb']->suppress_errors();
+
+		try {
+			$database->atomically(
+				static function () use ( $database, $folder, $own, $other, $aloud, $write, $table, &$seen ): void {
+					$write( "cwchoice_test_before_$own" );
+
+					try {
+						$database->atomically(
+							static function () use ( $folder, $own, $other, $aloud, $write, $table ): void {
+								$write( "cwchoice_test_$own" );
+								touch( "$folder/$own" );
+								self::wait_for( "$folder/$other" );
+
+								if ( $aloud ) {
+									$write( "cwchoice_test_$other" );
+								} else {
+									$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE %i SET option_value = CONCAT( option_value, 'x' ) WHERE option_name = %s", $table, "cwchoice_test_$other" ) );
+								}
+							}
+						);
+					} catch ( Throwable $error ) {
+						$seen['thrown'] = $error->getMessage();
+					}
+
+					try {
+						$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE %i SET option_value = CONCAT( option_value, 'x' ) WHERE option_name = %s", $table, "cwchoice_test_after_$own" ) );
+					} catch ( Throwable $error ) {
+						$seen['second'] = $error->getMessage();
+					}
+				}
+			);
+		} catch ( Throwable $error ) {
+			$seen['end'] = $error->getMessage();
+		}
+
+		return $seen + array( 'next' => 1 === $database->atomically( static fn(): int => $write( "cwchoice_test_next_$own" ) ) );
+	}
+
+	/**
+	 * Get in the way of a publication: hold the place of its revision, and then want a row that the switch has.
+	 *
+	 * @param string $file Appears when the place is taken.
+	 */
+	public static function block_revision( string $file, int $definition_id, int $revision, int $host_id ): bool {
+		$connection = $GLOBALS['wpdb'];
+		$connection->suppress_errors();
+		$connection->query( 'START TRANSACTION' );
+
+		// The database ends the transaction that has changed less, which must not be this one.
+		for ( $i = 0; $i < 200; $i++ ) {
+			$connection->insert(
+				$connection->options,
+				array(
+					'option_name'  => "cwchoice_test_ballast_$i",
+					'option_value' => '1',
+				)
+			);
+		}
+
+		$connection->query( $connection->prepare( "INSERT INTO %i (definition_id, revision, document, schema_version, content_hash, author, created_at) VALUES (%d, %d, '{}', 1, REPEAT('0', 64), 1, NOW())", Database::table( 'revisions' ), $definition_id, $revision ) );
+		touch( $file );
+
+		// Until the switch has its rows. A connection of its own does not keep the row when it is free.
+		$observer = self::connect();
+		$observer->suppress_errors();
+
+		for ( $i = 0; $i < 10000 && '' === $observer->last_error; $i++ ) {
+			usleep( 1000 );
+			$observer->query( $observer->prepare( 'SELECT meta_id FROM %i WHERE post_id = %d AND meta_key = %s FOR UPDATE NOWAIT', $connection->postmeta, $host_id, ImportStore::LEGACY ) );
+		}
+
+		$is_through = 1 === $connection->query( $connection->prepare( 'SELECT meta_id FROM %i WHERE post_id = %d AND meta_key = %s FOR UPDATE', $connection->postmeta, $host_id, ImportStore::LEGACY ) );
+		$connection->query( 'ROLLBACK' );
+
+		return $is_through;
+	}
+
+	/** Switch a product after something else has got in the way: how it ended. */
+	public static function switch_import_after( string $file, string $way, int $host_id ): bool|string {
+		self::wait_for( $file );
+		$GLOBALS['wpdb']->suppress_errors();
+
+		try {
+			return self::switch_import( $way, $host_id );
+		} catch ( Throwable $error ) {
+			return $error->getMessage();
+		}
+	}
+
+	/** Another connection to the database of the store. */
+	public static function connect(): wpdb {
+		$own = array_map( static fn( string $name ): string => (string) $GLOBALS['wpdb']->__get( $name ), array( 'dbuser', 'dbpassword', 'dbname', 'dbhost' ) );
+		$new = new wpdb( ...$own );
+		$new->set_prefix( $GLOBALS['wpdb']->prefix );
+
+		return $new;
+	}
+
+	private static function wait_for( string $file ): void {
+		$patience = 10000;
+
+		while ( ! file_exists( $file ) && $patience-- > 0 ) {
+			usleep( 1000 );
+			clearstatcache();
+		}
 	}
 
 	/** Change a product as the administration does. */

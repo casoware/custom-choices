@@ -106,6 +106,32 @@ final class ImportTest extends HttpTestCase {
 		}
 	}
 
+	/** The definition is written already when the database takes everything back. */
+	public function test_a_deadlock_during_the_publication_leaves_the_old_dropdowns(): void {
+		$file   = sys_get_temp_dir() . '/' . uniqid( 'cwchoice', true );
+		$stored = DefinitionStore::open()->find( DocumentBuilder::key( 850 ) );
+		$row    = $this->legacy_row();
+
+		$this->assertSame(
+			array( true, 'Deadlock found when trying to get lock; try restarting transaction' ),
+			Worker::together( array( new Worker( 'block_revision', array( $file, $stored->id, 1, 850 ) ), new Worker( 'switch_import_after', array( $file, 'activate', 850 ) ) ) )
+		);
+		unlink( $file );
+		$this->assert_owner( false );
+		$this->assertSame( $row, $this->legacy_row() );
+		$this->assertEquals( $stored, DefinitionStore::open()->find( $stored->key ), 'The draft and its lock version are the old ones, too.' );
+		$this->assertSame( HostState::APPLIED, $this->status_of_host() );
+		$this->assertNull( $this->importer->states( array( 850 ) )[850]->record->pending );
+
+		$this->assertTrue( Worker::run( 'switch_import', array( 'activate', 850 ) ) );
+		$this->assert_owner( true );
+	}
+
+	/** @return array<string, string> */
+	private function legacy_row(): array {
+		return $GLOBALS['wpdb']->get_row( $GLOBALS['wpdb']->prepare( 'SELECT * FROM %i WHERE post_id = 850 AND meta_key = %s', $GLOBALS['wpdb']->postmeta, ImportStore::LEGACY ), ARRAY_A );
+	}
+
 	public function test_the_other_plugin_and_the_definition_never_charge_for_the_same_option(): void {
 		$this->use_double( 'price_owner' );
 
