@@ -322,6 +322,8 @@
 }
 
 .cwchoice-removed:has(p) {
+	// The script scrolls to it, but not up to the very edge.
+	scroll-margin-block: 1em;
 	padding: 0.75em 1em;
 	border: 1px solid;
 	border-inline-start-width: 4px;

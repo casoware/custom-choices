@@ -223,6 +223,8 @@ export class View {
 		}
 
 		this.hasNewRemoved = false;
+		// No further than necessary, and not at all when it can be seen.
+		this.removed.scrollIntoView( { block: 'nearest' } );
 		return [ ...this.removed.querySelectorAll( 'p, li' ) ]
 			.map( ( { textContent } ) => textContent.trim() )
 			.join( ' ' );

@@ -120,7 +120,13 @@ for ( const form of FORMS ) {
 			).observe( live as Node, { childList: true } );
 		} );
 
-		await control( page, 'material' ).getByLabel( 'Steel braid' ).check();
+		// At the lower edge of the screen, where the text below it would be out of sight.
+		const steel = control( page, 'material' ).getByLabel( 'Steel braid' );
+		await steel.evaluate( ( input ) =>
+			input.scrollIntoView( { block: 'end' } )
+		);
+		await steel.focus();
+		await page.keyboard.press( 'Space' );
 		await expect( removed( page ).getByRole( 'listitem' ) ).toHaveText( [
 			`Motifs: ${ REASON }`,
 			`Extras – Gloss finish: ${ REASON }`,
