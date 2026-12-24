@@ -29,7 +29,8 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 ## Product form
 
-- Lists, yes or no, short texts and products to add have a control. Other kinds of questions are not shown yet.
+- Dates, times and files cannot be asked for yet. [Fields](fields.md) lists what can.
+- Defaults apply to the questions of the product itself, not to questions about a product that the shopper adds.
 - The Add to Cart + Options block needs JavaScript to choose a variation. Without JavaScript, use the classic add form for products with variations.
 - A page with the price of a shopper is never cached. The product page itself can be cached for guests.
 - For each visitor, the shop answers up to 60 price requests, 60 requests for controls and 30 changes of the cart per minute. Visitors without a session share 600 per address and minute. The address is the one of the connection: headers of a proxy do not count.

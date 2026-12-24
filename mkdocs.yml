@@ -54,6 +54,7 @@ nav:
   - Install and update: install.md
   - Which products get which choices: targets.md
   - Component-only products: component-only.md
+  - Fields: fields.md
   - Orders: orders.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md

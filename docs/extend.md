@@ -52,13 +52,19 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | Template | Shows |
 |---|---|
 | `configurator.php` | The frame: messages, controls, price |
-| `fields/select.php`, `fields/toggle.php`, `fields/text.php`, `fields/slot.php` | One control |
+| `fields/text.php` | A short text, an email address or a web address |
+| `fields/textarea.php`, `fields/number.php`, `fields/select.php`, `fields/toggle.php` | A long text; a number or an amount; a list; a yes or no |
+| `fields/options.php` | Radio buttons, checkboxes, swatches and images |
+| `fields/slot.php` | Products to choose from |
+| `fields/display.php` | Titles, texts, images and lines between the controls |
 | `parts/label.php`, `parts/foot.php` | Name of a control; help, reason and error below it |
+| `parts/hint.php` | What an answer may be, and what it costs |
 | `parts/asks.php` | Attributes of a product that comes with a choice, such as its color |
 | `parts/details.php` | Quantity and questions of a chosen product |
 | `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
+| `parts/removed.php` | Answers that the form had to remove, with the reasons |
 
-Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them.
+Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.
 
 ## Events in the browser
 
