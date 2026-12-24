@@ -276,7 +276,7 @@ add_action(
 					}
 				);
 				if ( is_array( $request['nodes'] ) ) {
-					DefinitionStore::publish_next( (string) $request['key'], array( 'nodes' => json_decode( $request->get_body() )->nodes ) );
+					DefinitionStore::publish_next( (string) $request['key'], array_intersect_key( get_object_vars( json_decode( $request->get_body() ) ), array_flip( array( 'nodes', 'rules' ) ) ) );
 				} else {
 					DefinitionStore::publish( (string) $request['key'] );
 				}

@@ -142,6 +142,21 @@ export class Store {
 		} );
 	}
 
+	/**
+	 * Publish a definition with other nodes and rules.
+	 * @param key   Whose product it is for, such as `cable@7`.
+	 * @param nodes
+	 * @param rules
+	 */
+	async publishNodes(
+		key: string,
+		nodes: object[],
+		rules: object[] = []
+	): Promise< void > {
+		await this.publish( key );
+		await this.call( 'POST', 'definition', { key, nodes, rules } );
+	}
+
 	/** Run the actions that are due in Action Scheduler. */
 	async runActions(): Promise< void > {
 		await this.call( 'POST', 'actions' );
