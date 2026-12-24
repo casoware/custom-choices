@@ -44,3 +44,32 @@ add_filter(
 - The filter runs for every calculation. Read your prices in one query and not one by one.
 
 Price filters of WooCommerce itself, such as `woocommerce_product_get_price`, are respected as well.
+
+## Templates
+
+Since 0.1.0. A theme can replace each part of the form with a file of the same name in its folder `casoware-custom-choices/`.
+
+| Template | Shows |
+|---|---|
+| `configurator.php` | The frame: messages, controls, price |
+| `fields/select.php`, `fields/toggle.php`, `fields/text.php`, `fields/slot.php` | One control |
+| `parts/label.php`, `parts/foot.php` | Name of a control; help, reason and error below it |
+| `parts/asks.php` | Attributes of a product that comes with a choice, such as its color |
+| `parts/details.php` | Quantity and questions of a chosen product |
+| `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
+
+Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them.
+
+## Events in the browser
+
+Since 0.1.0. The element with the attribute `data-cwchoice-configurator` sends these events. They bubble, and `event.detail.version` is 1. They inform and cannot change a price.
+
+| Event | When | In `event.detail` |
+|---|---|---|
+| `cwchoice:ready` | The form reacts to changes | |
+| `cwchoice:changed` | The shopper changed a choice | `selection` |
+| `cwchoice:invalidated` | The price on the page is out of date | |
+| `cwchoice:quote` | A new price, or what is still missing | `quote`, as the [quote route](api.md#quote) answers |
+| `cwchoice:committed` | The product is in the cart | `selection` |
+
+After an add, the events of WooCommerce follow, so that a mini-cart shows the new content.

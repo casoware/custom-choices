@@ -53,4 +53,5 @@ nav:
   - Overview: index.md
   - Install and update: install.md
   - Limits and compatibility: limits.md
+  - Interfaces: api.md
   - Extend: extend.md
