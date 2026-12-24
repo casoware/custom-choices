@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
+use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -138,6 +139,7 @@ final class Plugin {
 		$publisher   = new Publisher( $database, $definitions, new PublicationCheck( $database, $catalog ) );
 
 		( new DefinitionsRoutes( $definitions, $revisions, new LibrarySearch( $database ), $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
+		( new LibraryPage() )->register();
 	}
 
 	/** Orders in their own tables, and the Cart and Checkout blocks. The tests of the plugin run with and without both. */
