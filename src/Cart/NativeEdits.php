@@ -20,6 +20,9 @@ final class NativeEdits {
 	/** @var array<string, array<string, mixed>> The cart before the removal that is going on. */
 	private array $before = array();
 
+	/** Whether WooCommerce is about to say that an item was removed, although it was put back. */
+	private bool $is_kept = false;
+
 	public function __construct(
 		private readonly GroupCart $groups,
 		private readonly GroupWriter $writer,
@@ -31,6 +34,7 @@ final class NativeEdits {
 		add_action( 'woocommerce_remove_cart_item', array( $this, 'keep' ), 10, 2 );
 		add_action( 'woocommerce_cart_item_removed', array( $this, 'remove' ), 10, 2 );
 		add_action( 'woocommerce_cart_item_restored', array( $this, 'restore' ), 10, 2 );
+		add_filter( 'woocommerce_cart_item_removed_notice_type', array( $this, 'silence' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -66,7 +70,8 @@ final class NativeEdits {
 	}
 
 	public function keep( string $key, WC_Cart $cart ): void {
-		$this->before = null === $this->group( $cart, $key ) ? array() : $cart->cart_contents;
+		$this->is_kept = false;
+		$this->before  = null === $this->group( $cart, $key ) ? array() : $cart->cart_contents;
 	}
 
 	/**
@@ -100,7 +105,25 @@ final class NativeEdits {
 			$cart->removed_cart_contents[ $key ] = $row;
 		} else {
 			$this->refuse( $cart, $outcome->rejection );
+			$this->is_kept = true;
 		}
+	}
+
+	/**
+	 * WooCommerce tells about every removal, with a link to undo it, and does not look whether the item is gone. It
+	 * asks for the kind of this message right before it adds it, and leaves out a message without a text.
+	 */
+	public function silence( mixed $type ): mixed {
+		if ( $this->is_kept && is_string( $type ) ) {
+			$this->is_kept = false;
+			$drop          = static function () use ( &$drop, $type ): string {
+				remove_filter( "woocommerce_add_$type", $drop, PHP_INT_MAX );
+				return '';
+			};
+			add_filter( "woocommerce_add_$type", $drop, PHP_INT_MAX );
+		}
+
+		return $type;
 	}
 
 	/**

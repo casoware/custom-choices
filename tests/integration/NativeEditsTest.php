@@ -75,6 +75,7 @@ final class NativeEditsTest extends StoreTestCase {
 		$total = WC()->cart->get_total( 'edit' );
 		$this->remove_from_classic_cart( 'sleeve' );
 		$this->assertSame( array( 'This item belongs to a configured product and cannot be bought or changed on its own.' ), array_values( array_filter( array_column( wc_get_notices( 'error' ), 'notice' ) ) ) );
+		$this->assertSame( array(), $this->said, 'Nothing was removed, so there is nothing to undo' );
 		$this->assertSame( array( $rows, $total ), array( LiveCart::rows(), WC()->cart->get_total( 'edit' ) ) );
 		$this->assertSame( array(), WC()->cart->get_removed_cart_contents() );
 		$this->next_request();
@@ -91,6 +92,7 @@ final class NativeEditsTest extends StoreTestCase {
 		$rows = LiveCart::rows();
 		$key  = LiveCart::key( $this->group->id, 'offer' );
 		$this->remove_from_classic_cart( 'offer' );
+		$this->assertStringContainsString( 'Undo?', implode( $this->said ) );
 		$this->next_request();
 
 		$this->assertSame( array( 8000, 1800, 600, 500 ), array_column( LiveCart::rows()[ $this->group->id ], 3 ) );
