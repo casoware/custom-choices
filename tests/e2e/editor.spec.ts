@@ -1,0 +1,374 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import fixtures from '../fixtures/definitions.json';
+import {
+	api,
+	expectCable,
+	keyboard,
+	mouse,
+	opened,
+	panel,
+	pick,
+	saved,
+	SCREEN,
+	type Stored,
+	writeCable,
+} from './editor-steps';
+import { button, logIn, rows } from './shopper';
+import { expect, test } from './store';
+
+const outline = ( page: Page ) =>
+	page.getByRole( 'navigation', { name: 'Parts of the definition' } );
+const preview = ( page: Page ) =>
+	page.getByRole( 'region', { name: 'Preview', exact: true } );
+const label = ( page: Page ) =>
+	panel( page ).getByLabel( 'Label', { exact: true } ).first();
+
+/**
+ * Open a published definition of the fixtures, or one of its nodes.
+ *
+ * @param page
+ * @param key  Without the revision.
+ * @param node Its label.
+ */
+async function open( page: Page, key: string, node = '' ): Promise< void > {
+	await page.goto( `${ SCREEN }&definition=${ key }` );
+	await saved( page );
+
+	if ( node ) {
+		await outline( page ).getByRole( 'button', { name: node } ).click();
+	}
+}
+
+async function publish( page: Page, press = mouse.press ): Promise< void > {
+	await press( page.getByRole( 'button', { name: 'Publish…' } ) );
+	const dialog = page.getByRole( 'dialog' );
+	await press(
+		dialog.getByRole( 'button', { name: 'Publish', exact: true } )
+	);
+	await expect( dialog ).toBeHidden();
+}
+
+test.beforeEach( ( { page } ) => logIn( page, 'manager' ) );
+
+for ( const way of [ 'the mouse', 'the keyboard alone' ] ) {
+	test( `a definition written with ${ way } is the one of the fixtures and sells`, async ( {
+		page,
+		store,
+	} ) => {
+		test.setTimeout( 150_000 );
+		const hands = way === 'the mouse' ? mouse : keyboard( page );
+		await store.useProductPage( 'classic' );
+		await writeCable( page, hands );
+		expectCable( ( await opened( page ) ).document );
+		await publish( page, hands.press );
+		await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
+
+		await page.goto( '/product/cab/' );
+		const form = page.locator( 'form.cart' );
+		await hands.choose( form.locator( '#pa_finish' ), 'Black' );
+		await hands.choose( form.getByLabel( /^Length/ ), 'Long (+ $9.00)' );
+		await hands.press( form.getByLabel( /^Sleeve/ ) );
+		await hands.type( form.getByLabel( /^Label text/ ), 'BENCH' );
+		await hands.press( form.getByLabel( /^Adapter/ ).first() );
+		await hands.type( form.getByRole( 'spinbutton' ).last(), '2' );
+		await expect( form.locator( '[data-cwchoice-total]' ) ).toHaveText(
+			'$121.20'
+		);
+		await hands.press( button( page ) );
+		await expect( page.locator( '[data-cwchoice-status]' ) ).toContainText(
+			'Added to your cart.'
+		);
+		expect( await rows( page ) ).toEqual( [
+			'8000',
+			'1800',
+			'600',
+			'500',
+		] );
+	} );
+}
+
+test( 'a variation that is offered keeps its attributes, and can be published', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Add an adapter' );
+	await panel( page ).getByRole( 'button', { name: 'Add products' } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	await dialog.getByRole( 'searchbox' ).fill( 'End' );
+	await dialog.getByRole( 'button', { name: 'Variations' } ).first().click();
+	await dialog.getByRole( 'button', { name: /Left/ } ).click();
+	await expect( dialog.getByText( /^Added: / ) ).toBeVisible();
+	await page.keyboard.press( 'Escape' );
+	await saved( page );
+
+	const { document } = await opened( page );
+	expect( JSON.parse( document ).nodes[ 3 ].source.products ).toEqual( [
+		{ productId: 300 },
+		{
+			productId: 200,
+			variationId: 201,
+			attributes: { pa_end: 'left' },
+		},
+	] );
+	await publish( page );
+	await expect( page.getByText( /^Published · \d+$/ ) ).toBeVisible();
+} );
+
+test( 'parts that the screen does not know stay as they are', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'guided@3' );
+	const before = JSON.parse(
+		JSON.stringify( fixtures.definitions[ 'guided@3' ] )
+	);
+	await open( page, 'guided' );
+	await expect(
+		page.getByText( /parts that this screen cannot edit yet/ )
+	).toBeVisible();
+	const { label: name } = before.nodes[ 0 ];
+	await outline( page ).getByRole( 'button', { name } ).click();
+	await label( page ).fill( 'Another label' );
+	await saved( page );
+
+	const after = JSON.parse( ( await opened( page ) ).document );
+	before.nodes[ 0 ].label = 'Another label';
+	expect( { ...after, revision: before.revision } ).toStrictEqual( before );
+} );
+
+for ( const answer of [ 'Save mine as a copy', 'Load theirs, drop mine' ] ) {
+	test( `two people change a definition: ${ answer }`, async ( {
+		page,
+		context,
+		store,
+	} ) => {
+		await store.publish( 'cable@7' );
+		const other = await context.newPage();
+		await open( page, 'cable', 'Sleeve' );
+		await open( other, 'cable', 'Sleeve' );
+		await label( other ).fill( 'Theirs' );
+		await saved( other );
+		await label( page ).fill( 'Mine' );
+		await expect( page.getByRole( 'alert' ) ).toContainText(
+			'Your work is still here'
+		);
+		await expect( label( page ) ).toHaveValue( 'Mine' );
+		await page.getByRole( 'button', { name: answer } ).click();
+		await expect( page.getByRole( 'alert' ) ).toBeHidden();
+		await saved( page );
+
+		const sleeve = ( { document }: Stored ) =>
+			JSON.parse( document ).nodes[ 1 ].label;
+		expect( sleeve( await api( page, '/cable' ) ) ).toBe( 'Theirs' );
+
+		if ( answer === 'Save mine as a copy' ) {
+			const copy = await opened( page );
+			expect( copy.key ).not.toBe( 'cable' );
+			expect( copy.status ).toBe( 'draft' );
+			expect( sleeve( copy ) ).toBe( 'Mine' );
+		} else {
+			await outline( page )
+				.getByRole( 'button', { name: 'Theirs' } )
+				.click();
+			await label( page ).fill( 'After both' );
+			await saved( page );
+			expect( sleeve( await opened( page ) ) ).toBe( 'After both' );
+		}
+	} );
+}
+
+test( 'changes are saved after a pause, and nobody leaves without a warning before', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Sleeve' );
+	let warnings = 0;
+	page.on( 'dialog', async ( dialog ) => {
+		expect( dialog.type() ).toBe( 'beforeunload' );
+		warnings++;
+		await dialog.dismiss();
+	} );
+
+	// Whatever the server is doing: the change is not stored yet.
+	const held: ( () => void )[] = [];
+	await page.route( /definitions\/cable\b/, async ( route ) => {
+		await new Promise< void >( ( go ) => held.push( go ) );
+		await route.continue();
+	} );
+	await label( page ).pressSequentially( ' of silk' );
+	await expect( page.locator( '.cwchoice-save' ) ).not.toHaveText( 'Saved' );
+	await page.goto( SCREEN ).catch( () => undefined );
+	expect( warnings ).toBe( 1 );
+	await expect( label( page ) ).toHaveValue( 'Sleeve of silk' );
+
+	await expect.poll( () => held.length ).toBe( 1 );
+	held.forEach( ( go ) => go() );
+	await page.unrouteAll( { behavior: 'wait' } );
+	await saved( page );
+
+	// The words were one step.
+	await page.keyboard.press( 'ControlOrMeta+z' );
+	await expect( label( page ) ).toHaveValue( 'Sleeve' );
+	await page.keyboard.press( 'ControlOrMeta+Shift+z' );
+	await expect( label( page ) ).toHaveValue( 'Sleeve of silk' );
+	await saved( page );
+	await open( page, 'cable', 'Sleeve of silk' );
+	expect( warnings ).toBe( 1 );
+} );
+
+test( 'a rule made of labels works in the preview and is explained to staff', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable' );
+	await outline( page ).getByRole( 'button', { name: 'Add a rule' } ).click();
+	const main = panel( page );
+	const condition = main.getByRole( 'region', { name: 'If' } );
+	await condition.getByRole( 'combobox' ).nth( 2 ).selectOption( 'Standard' );
+	const effect = main.getByRole( 'region', { name: 'Then' } );
+	await effect
+		.getByRole( 'combobox' )
+		.nth( 1 )
+		.selectOption( { label: 'Sleeve' } );
+	await saved( page );
+
+	const form = preview( page );
+	await expect( form.getByLabel( /^Sleeve/ ) ).toBeVisible();
+	await form.getByLabel( /^Length/ ).selectOption( { label: 'Standard' } );
+	await expect( form.getByLabel( /^Sleeve/ ) ).toBeHidden();
+	await expect(
+		form.getByRole( 'row', { name: /Length.*Standard.*Sleeve.*applies/ } )
+	).toBeVisible();
+	await expect( form.getByRole( 'row', { name: /^Total/ } ) ).toContainText(
+		'$'
+	);
+	await expect( form.getByText( /^CAB-/ ) ).toBeVisible();
+} );
+
+test( 'an old revision is compared in words and published again', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await open( page, 'cable', 'Sleeve' );
+	await label( page ).fill( 'Protective sleeve' );
+	await saved( page );
+	await publish( page );
+	await page.getByRole( 'button', { name: 'More', exact: true } ).click();
+	await page.getByRole( 'menuitem', { name: 'Revisions' } ).click();
+	const dialog = page.getByRole( 'dialog' ).first();
+	await dialog
+		.getByLabel( 'Revision', { exact: true } )
+		.selectOption( { index: 1 } );
+	const changes = dialog.getByRole( 'region', { name: 'Differences' } );
+	await expect( changes ).toContainText( 'Protective sleeve' );
+	await expect( changes ).not.toContainText( /[{}"]/ );
+	await dialog
+		.getByRole( 'button', { name: 'Publish this revision again' } )
+		.click();
+	await page
+		.getByRole( 'dialog' )
+		.last()
+		.getByRole( 'button', { name: 'Publish', exact: true } )
+		.click();
+	await expect( page.getByRole( 'dialog' ) ).toBeHidden();
+
+	await page.goto( '/product/cab/' );
+	await expect( page.getByLabel( /^Sleeve/ ) ).toBeVisible();
+} );
+
+test( 'no serious accessibility finding on any part of the screen', async ( {
+	page,
+	store,
+} ) => {
+	test.setTimeout( 120_000 );
+	const check = async ( part: string ) => {
+		const { violations } = await new AxeBuilder( { page } )
+			.include( '#cwchoice-editor' )
+			.analyze();
+		expect(
+			violations
+				.filter( ( { impact } ) =>
+					[ 'serious', 'critical' ].includes( impact ?? '' )
+				)
+				.map( ( { id, nodes } ) => [
+					part,
+					id,
+					nodes.map( ( node ) => node.html ),
+				] )
+		).toEqual( [] );
+	};
+	const checkDialog = async ( part: string ) => {
+		const { violations } = await new AxeBuilder( { page } )
+			.include( '.cwchoice-dialog' )
+			.analyze();
+		expect(
+			violations
+				.filter( ( { impact } ) =>
+					[ 'serious', 'critical' ].includes( impact ?? '' )
+				)
+				.map( ( { id, nodes } ) => [
+					part,
+					id,
+					nodes.map( ( node ) => node.html ),
+				] )
+		).toEqual( [] );
+	};
+
+	await page.goto( SCREEN );
+	await expect( page.getByRole( 'link', { name: /^Fields/ } ) ).toBeVisible();
+	await check( 'empty library' );
+	await store.publish( 'cable@7' );
+	await page.goto( SCREEN );
+	await expect( page.getByRole( 'table' ) ).toBeVisible();
+	await check( 'library' );
+
+	await open( page, 'cable' );
+	await expect( preview( page ).getByLabel( /^Length/ ) ).toBeVisible();
+
+	for ( const part of [
+		'Where it applies',
+		'Length',
+		'Label text',
+		'Add an adapter',
+		'Translations',
+		'Settings',
+	] ) {
+		await outline( page )
+			.getByRole( 'button', { name: new RegExp( `^${ part }` ) } )
+			.click();
+		await check( part );
+	}
+
+	await preview( page )
+		.getByLabel( /^Length/ )
+		.selectOption( { index: 2 } );
+	await expect(
+		preview( page ).getByRole( 'table', { name: 'Price steps' } )
+	).toBeVisible();
+	await check( 'preview with staff details' );
+	await outline( page ).getByRole( 'button', { name: 'Add a rule' } ).click();
+	await check( 'rule' );
+	await saved( page );
+	await page.getByRole( 'button', { name: 'Publish…' } ).click();
+	await expect(
+		page.getByText( /keeps? this from being/ ).last()
+	).toBeVisible();
+	await checkDialog( 'publish dialog with a problem' );
+	await page.keyboard.press( 'Escape' );
+	await outline( page ).getByRole( 'button', { name: 'Settings' } ).click();
+	await panel( page ).getByLabel( 'Preset' ).selectOption( { index: 1 } );
+	await page.keyboard.press( 'ControlOrMeta+z' );
+	await page.keyboard.press( 'ControlOrMeta+z' );
+	await saved( page );
+	await outline( page ).getByRole( 'button', { name: 'Sleeve' } ).click();
+	await panel( page ).getByRole( 'button', { name: 'Replace' } ).click();
+	await expect(
+		page.getByRole( 'dialog' ).getByRole( 'listitem' ).first()
+	).toBeVisible();
+	await checkDialog( 'choice of a product' );
+} );

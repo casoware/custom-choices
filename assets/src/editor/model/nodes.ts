@@ -238,13 +238,16 @@ export function withPriceMode(
 /** A product or variation that somebody picked. */
 export interface ProductChoice {
 	productId: number;
-	variationId?: number | undefined;
+	variationId?: number;
+	/** Of a variation: each value, or `{"ask": true}`. */
+	attributes?: JsonObject;
 	isVirtual: boolean;
 }
 
 export const productRef = ( choice: ProductChoice ): JsonObject => ( {
 	productId: choice.productId,
 	...( choice.variationId ? { variationId: choice.variationId } : {} ),
+	...( choice.attributes ? { attributes: choice.attributes } : {} ),
 } );
 
 export const concreteId = ( ref: JsonObject ): number =>

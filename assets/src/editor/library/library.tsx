@@ -377,7 +377,7 @@ function Row( { item, actions }: { item: ListItem; actions: ReactNode } ) {
 		lastChangeBy,
 	} = item;
 	const name = title || __( '(no title)', 'casoware-custom-choices' );
-	const column = ( label: string ) => ( { 'data-label': label } );
+	const column = ( label: string ) => ( { 'data-colname': label } );
 
 	return (
 		<tr>
@@ -471,7 +471,10 @@ function Row( { item, actions }: { item: ListItem; actions: ReactNode } ) {
 			</td>
 			<td { ...column( __( 'Last change', 'casoware-custom-choices' ) ) }>
 				{ dateText( updatedAt ) }
-				<div className="cwchoice-muted">{ lastChangeBy }</div>
+				<div className="cwchoice-muted">
+					{ lastChangeBy ||
+						__( 'unknown', 'casoware-custom-choices' ) }
+				</div>
 			</td>
 		</tr>
 	);

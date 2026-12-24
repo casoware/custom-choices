@@ -328,10 +328,11 @@ export function ChangeDialog( props: ChangeProps ) {
 
 /**
  * Products for which nothing changes are only counted.
- * @param root0
- * @param root0.change
- * @param root0.prices
- * @param root0.issues
+ *
+ * @param row
+ * @param row.change
+ * @param row.prices
+ * @param row.issues
  */
 const isWorthARow = ( { change, prices, issues }: ImpactRow ) =>
 	change === 'added' ||
@@ -343,10 +344,10 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 	const { hosts, added, removed, repriced, blocked } = counts;
 	const facts = [
 		sprintf(
-			/* translators: %d: number of products. */
+			/* translators: %d: number of products and variations with a price of their own. */
 			_n(
-				'%d product concerned',
-				'%d products concerned',
+				'%d product or variation concerned',
+				'%d products and variations concerned',
 				hosts,
 				'casoware-custom-choices'
 			),
@@ -376,6 +377,8 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 				__( '%d cannot be bought then', 'casoware-custom-choices' ),
 				blocked
 			),
+		added + removed + repriced + blocked === 0 &&
+			__( 'no other prices', 'casoware-custom-choices' ),
 	].filter( Boolean );
 
 	return (

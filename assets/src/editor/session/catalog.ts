@@ -1,15 +1,13 @@
-import { ApiError } from './error';
+import type { ProductChoice } from '../model/nodes';
 import { queryOf, request } from './api';
-
-export interface ProductAttribute {
-	/** 0 for an attribute of this product alone. */
-	id: number;
-	name: string;
-	slug?: string;
-	variation?: boolean;
-	options?: string[];
-	option?: string;
-}
+import {
+	attributeOf,
+	openAttributes,
+	type ProductAttribute,
+	type RawAttribute,
+	storedAttributes,
+} from './attributes';
+import { ApiError } from './error';
 
 export interface Product {
 	id: number;
@@ -46,7 +44,7 @@ interface RawProduct {
 	virtual?: boolean;
 	catalog_visibility?: string;
 	status?: string;
-	attributes?: ProductAttribute[];
+	attributes?: RawAttribute[];
 }
 
 export type TermKind = 'category' | 'tag';
@@ -70,7 +68,10 @@ const productOf = ( raw: RawProduct, parent = '' ): Product => ( {
 	type: raw.type ?? ( raw.parent_id ? 'variation' : 'simple' ),
 	isVirtual: raw.virtual ?? false,
 	isHidden: raw.catalog_visibility === 'hidden',
-	attributes: raw.attributes ?? [],
+	attributes: ( raw.attributes ?? [] ).map( ( attribute ) => ( {
+		...attributeOf( attribute ),
+		name: plain( attribute.name ),
+	} ) ),
 } );
 
 function plain( html: string ): string {
@@ -92,6 +93,11 @@ export class Catalog {
 		category: new Set< number >(),
 		tag: new Set< number >(),
 	};
+	/** Names by slug, by the ID of the attribute. */
+	private readonly values = new Map<
+		string,
+		Promise< Record< string, string > >
+	>();
 	private timer: ReturnType< typeof setTimeout > | undefined;
 	private version = 0;
 
@@ -244,16 +250,129 @@ export class Catalog {
 		return { items, hasMore: raw.length === PAGE };
 	};
 
+	/**
+	 * The values of an attribute as a definition stores them, with their names.
+	 *
+	 * @param attribute
+	 * @param attribute.id
+	 * @param names        Of the values that are wanted.
+	 */
+	async valuesOf(
+		{ id }: ProductAttribute,
+		names: readonly string[]
+	): Promise< Record< string, string > > {
+		if ( id === 0 ) {
+			return Object.fromEntries(
+				names.map( ( name ) => [ name, name ] )
+			);
+		}
+
+		const key = [ id, ...names ].join( '\n' );
+		let values = this.values.get( key );
+
+		if ( ! values ) {
+			values = this.termsNamed( id, new Set( names ) );
+			this.values.set( key, values );
+			// The next question asks again.
+			values.catch( () => this.values.delete( key ) );
+		}
+
+		return values;
+	}
+
+	/**
+	 * Values that a variation has, by the name of the attribute in a definition.
+	 *
+	 * @param product
+	 */
+	async settledAttributes(
+		product: Product
+	): Promise< Record< string, string > > {
+		const settled = product.attributes.filter( ( { option } ) => option );
+		const values = await Promise.all(
+			settled.map( async ( attribute ) => {
+				const [ value ] = Object.keys(
+					await this.valuesOf( attribute, [ attribute.option ] )
+				);
+				return [ attribute.axis, value ?? attribute.option ];
+			} )
+		);
+
+		return Object.fromEntries( values );
+	}
+
+	/**
+	 * What a definition says about a product that somebody picked.
+	 *
+	 * @param product
+	 */
+	readonly choiceOf = async (
+		product: Product
+	): Promise< ProductChoice > => {
+		const { id, parentId, isVirtual } = product;
+
+		if ( parentId === 0 ) {
+			return { productId: id, isVirtual };
+		}
+
+		const parent =
+			this.products.get( parentId ) ?? ( await this.exact( parentId ) );
+
+		return {
+			productId: parentId,
+			variationId: id,
+			attributes: storedAttributes(
+				await this.settledAttributes( product ),
+				openAttributes(
+					parent?.attributes ?? [],
+					product.attributes
+				).map( ( { axis } ) => axis )
+			),
+			isVirtual,
+		};
+	};
+
+	private async termsNamed(
+		attribute: number,
+		names: Set< string >
+	): Promise< Record< string, string > > {
+		const found: Record< string, string > = {};
+
+		for ( let page = 1; ; page++ ) {
+			const terms = await request< Term[] >(
+				`wc/v3/products/attributes/${ attribute }/terms` +
+					queryOf( {
+						per_page: MOST,
+						page,
+						_fields: 'id,name,slug',
+					} )
+			);
+
+			for ( const { name, slug } of terms ) {
+				if ( names.has( name ) ) {
+					found[ slug ] = plain( name );
+				}
+			}
+
+			if (
+				terms.length < MOST ||
+				Object.keys( found ).length === names.size
+			) {
+				return found;
+			}
+		}
+	}
+
 	private async exact(
 		id: number,
-		signal: AbortSignal
+		signal?: AbortSignal
 	): Promise< Product | null > {
 		try {
 			return productOf(
 				await request< RawProduct >(
 					`wc/v3/products/${ id }${ queryOf( { _fields: FIELDS } ) }`,
 					undefined,
-					{ signal }
+					signal ? { signal } : {}
 				)
 			);
 		} catch ( error ) {

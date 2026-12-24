@@ -13,7 +13,7 @@ import {
 	TextField,
 } from '../parts/fields';
 import { ProductButton, ProductName } from '../parts/products';
-import type { ProductAttribute } from '../session/catalog';
+import type { ProductAttribute } from '../session/attributes';
 import { settings } from '../settings';
 
 interface LiteralProps {

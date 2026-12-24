@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Definition } from '../../assets/src/editor/session/api';
+import {
+	attributeOf,
+	axisOf,
+	openAttributes,
+	storedAttributes,
+} from '../../assets/src/editor/session/attributes';
 import { ApiError } from '../../assets/src/editor/session/error';
 import {
 	EditorSession,
@@ -171,5 +177,43 @@ describe( 'EditorSession', () => {
 		await session.operate( publish );
 		expect( publish ).toHaveBeenCalledWith( stored( 2, 'a' ) );
 		expect( session.read().stored?.lockVersion ).toBe( 3 );
+	} );
+} );
+
+describe( 'attributes of a variation', () => {
+	it( 'names them as WordPress does', () => {
+		// What sanitize_title() makes of the names.
+		const names = {
+			pa_finish: 'pa_finish',
+			'Gift wrap': 'gift-wrap',
+			'Größe / cm': 'grose-cm',
+			'Farbe & Ton': 'farbe-ton',
+			Цвет: '%d1%86%d0%b2%d0%b5%d1%82',
+			'  A--b.c ': 'a-b-c',
+			'50% off': '50-off',
+		};
+
+		for ( const [ name, axis ] of Object.entries( names ) ) {
+			expect( axisOf( name ) ).toBe( axis );
+			expect( axisOf( axis ) ).toBe( axis );
+		}
+	} );
+
+	it( 'stores a value for each one, and a question for one that is open', () => {
+		const parent = [
+			{ id: 1, name: 'Finish', slug: 'pa_finish', variation: true },
+			{ id: 0, name: 'Gift wrap', slug: 'Gift wrap', variation: true },
+			{ id: 0, name: 'Made in', slug: 'Made in', variation: false },
+		].map( attributeOf );
+		const variation = [
+			{ id: 1, name: 'Finish', slug: 'pa_finish', option: 'Black' },
+		].map( attributeOf );
+
+		expect(
+			storedAttributes(
+				{ pa_finish: 'black' },
+				openAttributes( parent, variation ).map( ( { axis } ) => axis )
+			)
+		).toEqual( { pa_finish: 'black', 'gift-wrap': { ask: true } } );
 	} );
 } );

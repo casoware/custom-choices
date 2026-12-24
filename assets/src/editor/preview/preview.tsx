@@ -16,7 +16,8 @@ import { AnchorContext, Anchors } from '../parts/anchors';
 import { useCatalog, useEditor, useOnChange } from '../parts/context';
 import { Errors, IntegerField, SelectField } from '../parts/fields';
 import { ProductButton, ProductName } from '../parts/products';
-import type { Product, ProductAttribute } from '../session/catalog';
+import type { ProductAttribute } from '../session/attributes';
+import type { Product } from '../session/catalog';
 import { settings } from '../settings';
 import { ownerOf, PreviewControl } from './controls';
 import { StaffDetails } from './staff';
@@ -74,7 +75,12 @@ export function Preview( { definitionKey }: { definitionKey: string } ) {
 	const { document, edit, announce } = useEditor();
 	const [ picked, setHost ] = useState< Host | null >( null );
 	const start = firstHost( document );
-	const host = picked ?? start;
+	const chosen = picked ?? start;
+	const settled = useSettled( chosen );
+	const host = {
+		...chosen,
+		attributes: { ...settled, ...chosen.attributes },
+	};
 	const [ role, setRole ] = useState( '' );
 	const [ trial, setTrial ] = useState< Trial >( () =>
 		isObject( document.example ) ? trialOf( document.example ) : newTrial()
@@ -93,7 +99,7 @@ export function Preview( { definitionKey }: { definitionKey: string } ) {
 	const { answer, error, isBusy } = usePreview(
 		definitionKey,
 		document,
-		host.hostId > 0
+		host.hostId > 0 && settled
 			? {
 					hostId: host.hostId,
 					...( host.variationId
@@ -172,13 +178,13 @@ export function Preview( { definitionKey }: { definitionKey: string } ) {
 						{ __( 'Start again', 'casoware-custom-choices' ) }
 					</Button>
 				</div>
-				<HostFields host={ host } onChange={ setHost } />
+				<HostFields host={ chosen } onChange={ setHost } />
 				<div className="cwchoice-row">
 					<IntegerField
 						label={ __( 'Quantity', 'casoware-custom-choices' ) }
 						value={ host.quantity }
 						onChange={ ( quantity ) =>
-							quantity && setHost( { ...host, quantity } )
+							quantity && setHost( { ...chosen, quantity } )
 						}
 					/>
 					<SelectField
@@ -412,7 +418,7 @@ function HostFields( {
 				) }
 				{ open.map( ( attribute ) => (
 					<HostAttribute
-						key={ attribute.slug }
+						key={ attribute.axis }
 						attribute={ attribute }
 						host={ host }
 						onChange={ onChange }
@@ -432,7 +438,7 @@ function HostAttribute( {
 	host: Host;
 	onChange: ( host: Host ) => void;
 } ) {
-	const axis = attribute.slug ?? attribute.name;
+	const { axis } = attribute;
 	const values = useValues( attribute );
 
 	return (
@@ -448,6 +454,33 @@ function HostAttribute( {
 			}
 		/>
 	);
+}
+
+/**
+ * The values that the chosen variation has. A shopper sends them, too.
+ *
+ * @param host
+ * @return Null until they are known.
+ */
+function useSettled( host: Host ): Record< string, string > | null {
+	const catalog = useCatalog();
+	const { variationId = 0 } = host;
+	const variation = variationId > 0 ? catalog.product( variationId ) : null;
+	const [ known, setKnown ] = useState( {
+		of: 0,
+		values: {} as Record< string, string >,
+	} );
+
+	useOnChange( variation?.id ?? 0, () => {
+		if ( variation ) {
+			void catalog
+				.settledAttributes( variation )
+				.then( ( values ) => setKnown( { of: variation.id, values } ) )
+				.catch( () => undefined );
+		}
+	} );
+
+	return known.of === variationId ? known.values : null;
 }
 
 /**

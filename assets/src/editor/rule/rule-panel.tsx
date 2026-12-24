@@ -61,7 +61,10 @@ export function RulePanel( { rule, index }: RuleProps ) {
 				id={ `${ id }-errors` }
 				messages={ issues.map( ( { message } ) => message ) }
 			/>
-			<section className="cwchoice-section">
+			<section
+				className="cwchoice-section"
+				aria-label={ __( 'If', 'casoware-custom-choices' ) }
+			>
 				<h3>{ __( 'If', 'casoware-custom-choices' ) }</h3>
 				{ isObject( rule.when ) ? (
 					<ConditionEditor
@@ -160,7 +163,10 @@ function Effects( {
 		onChange( { ...rule, then: withItem( effects, at, next ) }, typing );
 
 	return (
-		<section className="cwchoice-section">
+		<section
+			className="cwchoice-section"
+			aria-label={ __( 'Then', 'casoware-custom-choices' ) }
+		>
 			<h3>{ __( 'Then', 'casoware-custom-choices' ) }</h3>
 			{ effects.map(
 				( effect, at ) =>

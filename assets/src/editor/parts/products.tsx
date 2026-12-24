@@ -5,18 +5,10 @@ import { named } from '../labels';
 import { storedPrice } from '../model/amounts';
 import type { ProductChoice } from '../model/nodes';
 import type { Product } from '../session/catalog';
+import { ApiError } from '../session/error';
 import { moneyFormat, productUrl } from '../settings';
 import { useCatalog } from './context';
 import { Picker, ResultList, useSearch } from './picker';
-
-const choiceOf = ( product: Product ): ProductChoice =>
-	product.parentId > 0
-		? {
-				productId: product.parentId,
-				variationId: product.id,
-				isVirtual: product.isVirtual,
-			}
-		: { productId: product.id, isVirtual: product.isVirtual };
 
 const Facts = ( { product }: { product: Product } ) => (
 	<span className="cwchoice-facts">
@@ -77,16 +69,20 @@ export function ProductName( { id }: { id: number } ) {
 }
 
 interface PickProps {
-	onPick: ( choice: ProductChoice, product: Product ) => void;
+	onPick: ( choice: ProductChoice ) => void;
 	/** Whether a product with variations can be chosen as a whole. */
 	allowsParents: boolean;
+}
+
+interface ResultProps extends Pick< PickProps, 'allowsParents' > {
+	onPick: ( product: Product ) => void;
 }
 
 function Result( {
 	product,
 	onPick,
 	allowsParents,
-}: PickProps & { product: Product } ) {
+}: ResultProps & { product: Product } ) {
 	const [ isOpen, setOpen ] = useState( false );
 	const isParent = product.type === 'variable';
 	const name = (
@@ -102,10 +98,7 @@ function Result( {
 				{ isParent && ! allowsParents ? (
 					<div className="cwchoice-picker__parent">{ name }</div>
 				) : (
-					<button
-						type="button"
-						onClick={ () => onPick( choiceOf( product ), product ) }
-					>
+					<button type="button" onClick={ () => onPick( product ) }>
 						{ name }
 					</button>
 				) }
@@ -128,7 +121,7 @@ function Result( {
 function Variations( {
 	parent,
 	onPick,
-}: Pick< PickProps, 'onPick' > & { parent: Product } ) {
+}: Pick< ResultProps, 'onPick' > & { parent: Product } ) {
 	const catalog = useCatalog();
 	const search = useCallback(
 		( _: string, page: number, signal: AbortSignal ) =>
@@ -178,7 +171,18 @@ export function ProductButton( {
 } ) {
 	const [ isOpen, setOpen ] = useState( false );
 	const catalog = useCatalog();
-	const [ picked, setPicked ] = useState( '' );
+	const [ note, setNote ] = useState( '' );
+	const pick = async ( product: Product ) => {
+		try {
+			onPick( await catalog.choiceOf( product ) );
+			setNote(
+				named( __( 'Added', 'casoware-custom-choices' ), product.name )
+			);
+			setOpen( staysOpen );
+		} catch ( error ) {
+			setNote( error instanceof ApiError ? error.message : '' );
+		}
+	};
 
 	return (
 		<>
@@ -197,29 +201,21 @@ export function ProductButton( {
 					title={ title }
 					label={ __( 'Name, SKU or ID', 'casoware-custom-choices' ) }
 					search={ catalog.search }
+					note={ note }
 					onClose={ () => {
 						setOpen( false );
-						setPicked( '' );
+						setNote( '' );
 					} }
 				>
 					{ ( product ) => (
 						<Result
 							product={ product }
 							allowsParents={ allowsParents }
-							onPick={ ( choice, chosen ) => {
-								onPick( choice, chosen );
-								setPicked( chosen.name );
-								setOpen( staysOpen );
-							} }
+							onPick={ pick }
 						/>
 					) }
 				</Picker>
 			) }
-			<span className="screen-reader-text" role="status">
-				{ isOpen && picked
-					? named( __( 'Added', 'casoware-custom-choices' ), picked )
-					: '' }
-			</span>
 		</>
 	);
 }

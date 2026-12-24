@@ -1,8 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { isObject, objectAt, textAt, withMembers } from '../model/json';
-import { queryOf, request } from '../session/api';
-import type { ProductAttribute } from '../session/catalog';
+import { openAttributes, type ProductAttribute } from '../session/attributes';
 import { useCatalog, useOnChange } from '../parts/context';
 import { SelectField } from '../parts/fields';
 import type { PartProps } from '../parts/part';
@@ -10,42 +9,28 @@ import type { PartProps } from '../parts/part';
 const ASK = '\u0000ask';
 
 /**
- * The values of an attribute as the shop stores them, with their names.
+ * The values of an attribute as a definition stores them, with their names.
  *
  * @param attribute Of the variable product.
  */
 export function useValues(
 	attribute: ProductAttribute
 ): Record< string, string > {
-	const names = attribute.options ?? [];
-	const [ slugs, setSlugs ] = useState< Record< string, string > >( {} );
+	const catalog = useCatalog();
+	const [ values, setValues ] = useState< Record< string, string > >( {} );
 
-	useOnChange( attribute.id, () => {
-		if ( attribute.id === 0 ) {
-			return;
-		}
-
-		void request< { name: string; slug: string }[] >(
-			`wc/v3/products/attributes/${ attribute.id }/terms${ queryOf( {
-				per_page: 100,
-				_fields: 'name,slug',
-			} ) }`
-		)
-			.then( ( terms ) =>
-				setSlugs(
-					Object.fromEntries(
-						terms
-							.filter( ( { name } ) => names.includes( name ) )
-							.map( ( { name, slug } ) => [ slug, name ] )
-					)
-				)
-			)
-			.catch( () => setSlugs( {} ) );
+	useOnChange( [ attribute.id, ...attribute.options ].join( '\n' ), () => {
+		let isWanted = true;
+		void catalog
+			.valuesOf( attribute, attribute.options )
+			.then( ( found ) => isWanted && setValues( found ) )
+			.catch( () => undefined );
+		return () => {
+			isWanted = false;
+		};
 	} );
 
-	return attribute.id === 0
-		? Object.fromEntries( names.map( ( name ) => [ name, name ] ) )
-		: slugs;
+	return values;
 }
 
 /**
@@ -70,19 +55,9 @@ export function useOpenAttributes( {
 			? catalog.product( productId )
 			: null;
 
-	if ( ! variation || ! parent ) {
-		return [];
-	}
-
-	const settled = new Set(
-		variation.attributes
-			.filter( ( { option } ) => option )
-			.map( ( { slug } ) => slug )
-	);
-
-	return parent.attributes.filter(
-		( attribute ) => attribute.variation && ! settled.has( attribute.slug )
-	);
+	return variation && parent
+		? openAttributes( parent.attributes, variation.attributes )
+		: [];
 }
 
 /**
@@ -97,7 +72,7 @@ export function AttributeFields( part: PartProps ) {
 		<div className="cwchoice-row">
 			{ open.map( ( attribute ) => (
 				<Attribute
-					key={ attribute.slug }
+					key={ attribute.axis }
 					{ ...part }
 					attribute={ attribute }
 				/>
@@ -112,10 +87,8 @@ function Attribute( {
 	onChange,
 	path,
 }: PartProps & { attribute: ProductAttribute } ) {
-	const axis = attribute.slug ?? attribute.name;
+	const { axis } = attribute;
 	const attributes = objectAt( value, 'attributes' );
-	const chosen = attributes[ axis ];
-	const asks = chosen === undefined || isObject( chosen );
 
 	return (
 		<SelectField
@@ -125,7 +98,11 @@ function Attribute( {
 				'casoware-custom-choices'
 			) }
 			path={ `${ path }/attributes/${ axis }` }
-			value={ asks ? ASK : textAt( attributes, axis ) }
+			value={
+				isObject( attributes[ axis ] )
+					? ASK
+					: textAt( attributes, axis )
+			}
 			options={ {
 				[ ASK ]: __( 'The shopper chooses', 'casoware-custom-choices' ),
 				...useValues( attribute ),

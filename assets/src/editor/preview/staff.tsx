@@ -55,6 +55,11 @@ export function StaffDetails( { staff }: { staff: Staff } ) {
 			? __( 'applies', 'casoware-custom-choices' )
 			: __( 'does not apply', 'casoware-custom-choices' );
 
+	const packages: Record< string, string > = {
+		assembly: __( 'Main product', 'casoware-custom-choices' ),
+		separate: __( 'Supplied separately', 'casoware-custom-choices' ),
+	};
+
 	return (
 		<div className="cwchoice-staff">
 			<Table
@@ -145,7 +150,7 @@ export function StaffDetails( { staff }: { staff: Staff } ) {
 					__( 'Grams', 'casoware-custom-choices' ),
 				] }
 				rows={ staff.packages.map( ( one ) => [
-					one.id,
+					packages[ one.id ] ?? one.id,
 					one.containers,
 					one.grams,
 				] ) }

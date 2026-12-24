@@ -78,6 +78,7 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 	} | null >( null );
 	const [ showsRevisions, setShowsRevisions ] = useState( false );
 	const [ said, setSaid ] = useState( '' );
+	const [ failure, setFailure ] = useState( '' );
 	const catalog = useCatalog();
 	const names = catalog.read();
 	const words = useMemo(
@@ -164,6 +165,11 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 						setAsked( { change } );
 					} }
 					onRevisions={ () => setShowsRevisions( true ) }
+					onFail={ ( reason ) =>
+						setFailure(
+							reason instanceof Error ? reason.message : ''
+						)
+					}
 				/>
 				{ snapshot.save === 'conflict' && (
 					<Conflict
@@ -173,6 +179,15 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 							announce( text );
 						} }
 					/>
+				) }
+				{ failure && (
+					<Notice
+						status="error"
+						politeness="assertive"
+						onRemove={ () => setFailure( '' ) }
+					>
+						{ failure }
+					</Notice>
 				) }
 				{ said && (
 					<Notice status="success" onRemove={ () => setSaid( '' ) }>
@@ -371,6 +386,7 @@ function Header( {
 	onPreview,
 	onChange,
 	onRevisions,
+	onFail,
 }: {
 	session: EditorSession;
 	snapshot: Snapshot;
@@ -379,6 +395,7 @@ function Header( {
 	onPreview: () => void;
 	onChange: ( change: Change ) => void;
 	onRevisions: () => void;
+	onFail: ( reason: unknown ) => void;
 } ) {
 	const { stored, history } = snapshot;
 	const can = stored?.can;
@@ -515,17 +532,14 @@ function Header( {
 													)
 														.then(
 															( { key: id } ) =>
-																window.open(
+																window.location.assign(
 																	pageUrl( {
 																		definition:
 																			id,
-																	} ),
-																	'_blank'
+																	} )
 																)
 														)
-														.catch(
-															() => undefined
-														)
+														.catch( onFail )
 												)
 										) }
 									</MenuGroup>

@@ -146,6 +146,7 @@ export const ResultList = < T extends { id: number | string } >( {
  * @param props.title
  * @param props.label    Of the search field.
  * @param props.search   Asks the server.
+ * @param props.note     What the last choice did, when the dialog stays open.
  * @param props.onClose
  * @param props.children Draws one result.
  */
@@ -153,12 +154,14 @@ export function Picker< T extends { id: number | string } >( {
 	title,
 	label,
 	search,
+	note = '',
 	onClose,
 	children,
 }: {
 	title: string;
 	label: string;
 	search: Search< T >;
+	note?: string;
 	onClose: () => void;
 	children: ( item: T ) => ReactNode;
 } ) {
@@ -183,6 +186,9 @@ export function Picker< T extends { id: number | string } >( {
 				/>
 			</div>
 			<ResultList results={ results }>{ children }</ResultList>
+			<p className="cwchoice-picker__note" role="status">
+				{ note }
+			</p>
 		</Modal>
 	);
 }

@@ -27,7 +27,7 @@ import { comparisonOf, firstLiteral, nodesForRules } from '../model/operators';
 import { useEditor } from '../parts/context';
 import { type OptionGroup, SelectField, TextField } from '../parts/fields';
 import type { PartProps } from '../parts/part';
-import type { ProductAttribute } from '../session/catalog';
+import type { ProductAttribute } from '../session/attributes';
 import { Literal } from './literal';
 
 const TODAY = 'today:';
@@ -96,7 +96,7 @@ function withOperator(
 
 type Attributes = Map< string, ProductAttribute >;
 
-/** The attributes, by slug, of the products that the definition names as targets. */
+/** The attributes of the products that the definition names as targets. */
 function useTargetAttributes(): Attributes {
 	const { document, catalog } = useEditor();
 
@@ -108,7 +108,7 @@ function useTargetAttributes(): Attributes {
 						?.attributes ?? []
 			)
 			.filter( ( { variation } ) => variation )
-			.map( ( one ) => [ one.slug ?? one.name, one ] as const )
+			.map( ( one ) => [ one.axis, one ] as const )
 	);
 }
 

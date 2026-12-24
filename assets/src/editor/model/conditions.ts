@@ -67,8 +67,8 @@ export const printOperand = ( { source, name }: Operand ): JsonObject => ( {
 
 /**
  * Whether the operand reads a node of the document.
- * @param root0
- * @param root0.source
+ * @param operand
+ * @param operand.source
  */
 export const readsNode = ( { source }: Operand ) =>
 	source === 'field' || source === 'slot' || source === 'count';

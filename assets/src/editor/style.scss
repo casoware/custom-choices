@@ -700,8 +700,15 @@ $narrow: 782px;
 
 	td,
 	th {
-		padding: 5px 8px;
-		overflow-wrap: anywhere;
+		padding: 4px 6px;
+		font-size: 12px;
+		overflow-wrap: break-word;
+		word-break: normal;
+	}
+
+	code {
+		font-size: 11px;
+		white-space: nowrap;
 	}
 
 	p {
@@ -762,6 +769,11 @@ $narrow: 782px;
 	&__search {
 		display: grid;
 		gap: 4px;
+	}
+
+	&__note {
+		margin: 12px 0 0;
+		color: #00450c;
 	}
 
 	&__state {
@@ -963,21 +975,19 @@ $narrow: 782px;
 			width: auto !important;
 		}
 
-		td[data-label] {
-			display: grid;
-			grid-template-columns: 110px 1fr;
+		tbody tr td[data-colname] {
+			position: relative;
+			min-height: 20px;
 			padding-block: 2px;
+			padding-inline: 120px 10px;
+		}
 
-			&::before {
-				content: attr(data-label);
-				grid-row: 1 / span 9;
-				color: $quiet;
-			}
-
-			> * {
-				grid-column: 2;
-				justify-self: start;
-			}
+		tbody tr td[data-colname]::before {
+			content: attr(data-colname);
+			position: absolute;
+			inset-block-start: 2px;
+			inset-inline-start: 10px;
+			color: $quiet;
 		}
 	}
 }
