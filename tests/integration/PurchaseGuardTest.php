@@ -6,6 +6,8 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Policy\ChildAddContext;
+use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
@@ -13,6 +15,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use WC_Cart_Session;
+use WP_REST_Response;
 
 /** What may be put into the cart on its own, on every way into it. */
 final class PurchaseGuardTest extends StoreTestCase {
@@ -222,6 +225,63 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertSame( array( 300, 801 ), array_keys( LiveCart::retail() ) );
 	}
 
+	/** Nobody can say what applies to one of the products. Only this one is refused, and it stays in the cart. */
+	public function test_a_row_with_a_damaged_definition_blocks_both_checkouts(): void {
+		WC()->cart->add_to_cart( 300 );
+		WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) );
+		$lamp = DefinitionStore::publish( 'lamp@1' );
+		$this->damage( $lamp );
+		$this->next_request();
+
+		$answer = $this->submit_classic_checkout( 'cod' );
+		$this->assertSame( 'failure', $answer['result'] );
+		$this->assertSame( 1, substr_count( $answer['messages'], 'This product is not for sale.' ) );
+
+		wc_clear_notices();
+		$this->next_request();
+		$this->assertSame( array( 'cwchoice_not_for_sale' ), array_map( static fn( mixed $error ): string => ( (array) $error )['code'], $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] ) );
+		$refused = $this->submit_block_checkout();
+		$this->assertSame( array( 409, 'cwchoice_not_for_sale' ), array( $refused->get_status(), $refused->get_data()['code'] ) );
+		$this->assertSame( array(), $this->placed_orders() );
+		$this->assertSame( array( 300, 801 ), array_keys( LiveCart::retail() ) );
+
+		// Neither way in takes another one, and the other product is sold as usual.
+		$desk    = array(
+			array(
+				'attribute' => 'pa_mount',
+				'value'     => 'desk',
+			),
+		);
+		$add     = fn( array $body ): WP_REST_Response => $this->rest( 'POST', '/wc/store/v1/cart/add-item', $body + array( 'quantity' => 1 ) );
+		$this->assertSame( 201, $add( array( 'id' => 300 ) )->get_status() );
+		$refused = $add(
+			array(
+				'id'        => 801,
+				'variation' => $desk,
+			)
+		);
+		$this->assertSame( array( 403, 'cwchoice_not_for_sale' ), array( $refused->get_status(), $refused->get_data()['code'] ) );
+		$this->assertFalse( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
+	}
+
+	/** An answer is about the moment of the question. Nothing of it is left for a purchase later in the same request. */
+	public function test_a_purchase_after_a_check_reads_the_definitions_again(): void {
+		$quotes = LiveCart::quotes();
+		$lamp   = array( 'lamp' => array( 800, 801 ) );
+		WC()->cart->add_to_cart( 300 );
+		$this->assertSame( array( 'lamp' => false ), $quotes->need_configuration( $lamp ) );
+		do_action( 'woocommerce_check_cart_items' );
+
+		$stored = DefinitionStore::publish( 'lamp@1' );
+		$this->assertSame( array( 'lamp' => true ), $quotes->need_configuration( $lamp ) );
+		$this->assertFalse( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
+
+		do_action( 'woocommerce_check_cart_items' );
+		DefinitionStore::open()->pause( $stored->key, $stored->lock_version );
+		$this->assertSame( array( 'lamp' => false ), $quotes->need_configuration( $lamp ) );
+		$this->assertIsString( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
+	}
+
 	/** Without the tables nothing can be said about a host, so it is not sold. */
 	public function test_a_check_that_fails_refuses(): void {
 		$break = static fn( string $query ): string => str_contains( $query, 'cwchoice_definitions' ) ? 'SELECT broken FROM nowhere' : $query;
@@ -278,5 +338,10 @@ final class PurchaseGuardTest extends StoreTestCase {
 
 	private static function stop(): bool {
 		throw new RuntimeException( 'stop' );
+	}
+
+	private function damage( StoredDefinition $stored ): void {
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'UPDATE %i SET document = LEFT( document, 40 ) WHERE definition_id = %d', Database::table( 'revisions' ), $stored->id ) );
+		$this->assertSame( 1, $GLOBALS['wpdb']->rows_affected );
 	}
 }
