@@ -37,6 +37,7 @@ final class PublicationTest extends TestCase {
 	public static function unreadable(): array {
 		$rule   = static fn( string $when, string $then = '{"hide":{"field":"sleeve"}}' ): string => self::add( '/rules/-', "{\"id\":\"r\",\"when\":$when,\"then\":[$then]}" );
 		$nested = static fn( int $levels ): string => str_repeat( '{"not":', $levels - 1 ) . '{"isSet":{"field":"length"}}' . str_repeat( '}', $levels - 1 );
+		$swatch = static fn( string $color ): string => self::add( '/nodes/-', '{"id":"a","kind":"field","type":"swatch","options":[{"id":"o","label":"Copper","outcome":"none"' . $color . '}]}' );
 		$nodes  = '[' . implode( ',', array_map( static fn( int $i ): string => "{\"id\":\"n$i\",\"kind\":\"display\",\"type\":\"separator\"}", range( 1, 253 ) ) ) . ']';
 
 		return array(
@@ -67,6 +68,14 @@ final class PublicationTest extends TestCase {
 			'33 levels of conditions'                   => array( 'cable@7', $rule( $nested( 33 ) ), array( 'limit_exceeded rules/0/when' . str_repeat( '/not', 32 ) ) ),
 			'257 nodes with a child'                    => array( 'guided@3', self::add( '/nodes', $nodes ) . self::add( '/nodes/-', (string) json_encode( Vectors::read( 'definitions.json' )->definitions->{'guided@3'}->nodes[1] ) ) . self::add( '/nodes/-', '{"id":"x1","kind":"display","type":"separator"}' ) . self::add( '/nodes/-', '{"id":"x2","kind":"display","type":"separator"}' ), array( 'limit_exceeded nodes' ) ),
 			'257 nodes'                                 => array( 'guided@3', self::add( '/nodes', $nodes ) . implode( '', array_fill( 0, 4, self::add( '/nodes/-', '{"id":"x","kind":"display","type":"separator"}' ) ) ), array( 'limit_exceeded nodes' ) ),
+			'a color outside a swatch'                  => array( 'cable@7', self::add( '/nodes/0/options/1/color', '"#c08040"' ), array( 'unexpected_property nodes/0/options/1/color' ) ),
+			'a color of a node'                         => array( 'cable@7', self::add( '/nodes/0/color', '"#c08040"' ), array( 'unexpected_property nodes/0/color' ) ),
+			'a color by name'                           => array( 'cable@7', $swatch( ',"color":"red"' ), array( 'malformed_input nodes/4/options/0/color' ) ),
+			'a color in capitals'                       => array( 'cable@7', $swatch( ',"color":"#C08040"' ), array( 'malformed_input nodes/4/options/0/color' ) ),
+			'an image without a picture'                => array( 'cable@7', self::add( '/nodes/-', '{"id":"a","kind":"display","type":"image","label":"A cable"}' ), array( 'malformed_input nodes/4/imageId' ) ),
+			'a picture of a heading'                    => array( 'cable@7', self::add( '/nodes/-', '{"id":"a","kind":"display","type":"heading","imageId":7}' ), array( 'unexpected_property nodes/4/imageId' ) ),
+			'a picture of a field'                      => array( 'cable@7', self::add( '/nodes/0/imageId', '7' ), array( 'unexpected_property nodes/0/imageId' ) ),
+			'a picture of a slot'                       => array( 'cable@7', self::add( '/nodes/3/imageId', '7' ), array( 'unexpected_property nodes/3/imageId' ) ),
 			'a fraction in the example'                 => array( 'cable@7', self::add( '/example', '{"quantity":1.5}' ), array( 'malformed_input example/quantity' ) ),
 		);
 	}

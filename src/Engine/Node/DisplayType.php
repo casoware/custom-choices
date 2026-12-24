@@ -25,15 +25,23 @@ final class DisplayType implements NodeType {
 	}
 
 	public function properties( DefinitionShapes $shapes ): array {
-		return $shapes->common() + array( 'content' => Shape::text() );
+		return $shapes->common() + array(
+			'content' => Shape::text(),
+			'imageId' => Shape::integer(),
+		);
 	}
 
+	/**
+	 * An image has its picture; nothing else has one.
+	 */
 	public function shape( DefinitionShapes $shapes ): Shape {
-		return $shapes->node_of( $this, array() );
+		return $shapes->node_of( $this, array() )->also(
+			static fn( stdClass $data, string $path, Issues $issues ) => DefinitionShapes::only_if( 'image' === $data->type, $data, 'imageId', $path, $issues )
+		);
 	}
 
 	public function read( stdClass $data, DefinitionReader $reader ): Node {
-		return new DisplayNode( $data->id, $data->type, $data->label ?? '', $data->help ?? '', $data->visible ?? true, $data->content ?? '' );
+		return new DisplayNode( $data->id, $data->type, $data->label ?? '', $data->help ?? '', $data->visible ?? true, $data->content ?? '', $data->imageId ?? null );
 	}
 
 	public function check( Node $node, string $path, Issues $issues ): void {}
@@ -51,6 +59,12 @@ final class DisplayType implements NodeType {
 	}
 
 	public function describe( Control $control, Showcase $showcase ): Description {
-		return new Description( $control->node instanceof DisplayNode ? array( 'content' => $control->node->content ) : array() );
+		$node = $control->node;
+
+		if ( ! $node instanceof DisplayNode ) {
+			return new Description();
+		}
+
+		return new Description( array( 'content' => $node->content ) + ( null === $node->image_id ? array() : array( 'imageId' => $node->image_id ) ) );
 	}
 }

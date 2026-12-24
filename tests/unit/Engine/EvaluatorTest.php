@@ -137,6 +137,29 @@ final class EvaluatorTest extends TestCase {
 		$this->assertStringContainsString( 'Not in this length.', (string) json_encode( $form['offer']->to_array() ) );
 	}
 
+	public function test_the_form_gets_colors_and_pictures(): void {
+		$nodes = '[
+			{"op": "add", "path": "/nodes/-", "value": {"id": "photo", "kind": "display", "type": "image", "label": "The cable, coiled", "imageId": 41}},
+			{"op": "add", "path": "/nodes/-", "value": {"id": "title", "kind": "display", "type": "heading", "label": "Colors", "content": "Pick one"}},
+			{"op": "add", "path": "/nodes/-", "value": {"id": "jacket", "kind": "field", "type": "swatch", "label": "Jacket", "options": [
+				{"id": "copper", "label": "Copper", "outcome": "none", "color": "#c08040"}, {"id": "braid", "label": "Braid", "outcome": "none", "imageId": 42},
+				{"id": "both", "label": "Both", "outcome": "none", "color": "#000000", "imageId": 43}, {"id": "plain", "label": "Plain", "outcome": "none"}]}}]';
+		$plan  = Workbench::plan( 'C01', $nodes );
+		$form  = self::controls( $plan->controls );
+
+		$this->assertSame( array(), Workbench::codes( $plan ) );
+		$this->assertSame(
+			array(
+				'content' => '',
+				'imageId' => 41,
+			),
+			$form['photo']->details
+		);
+		$this->assertSame( array( 'content' => 'Pick one' ), $form['title']->details );
+		$this->assertSame( array( '#c08040', null, '#000000', null ), array_column( $form['jacket']->details['options'], 'color' ) );
+		$this->assertSame( array( null, 42, 43, null ), array_column( $form['jacket']->details['options'], 'imageId' ) );
+	}
+
 	/**
 	 * Policy modes on the host and on a component.
 	 */

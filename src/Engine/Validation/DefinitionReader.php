@@ -202,7 +202,8 @@ final readonly class DefinitionReader {
 			$data->instruction ?? '',
 			$data->help ?? '',
 			$data->code ?? null,
-			$data->imageId ?? null
+			$data->imageId ?? null,
+			$data->color ?? null
 		);
 	}
 

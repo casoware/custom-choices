@@ -18,7 +18,7 @@ final class SchemaMutations {
 	private const VALUES = '[null, true, false, 0, 1, -1, 2.0, 1.5, "", "x", "1", [], ["x"], [1], {}, {"x": 1}]';
 
 	/** Tried until one matches the pattern of a string. */
-	private const TEXTS = array( 'x', 'x@1+y@2' );
+	private const TEXTS = array( 'x', 'x@1+y@2', '#09afc8' );
 
 	/** Keywords that a value can violate. */
 	private const ASSERTIONS = array( 'type', 'const', 'enum', 'pattern', 'minimum', 'maximum', 'minItems', 'maxItems', 'required', 'anyOf' );
@@ -244,7 +244,7 @@ final class SchemaMutations {
 		if ( isset( $schema->pattern ) ) {
 			$long = str_repeat( 'a', 64 );
 
-			foreach ( array( $long, "{$long}a", 'a b', "a\n", 'é', '1a', '_a', 'a-_9', 'a@1', "a@1\n", 'a@01', 'a@0', 'a@1+', '+a@1', "$long@9+$long@1", "a@1+{$long}a@1", 'a@1 +b@1' ) as $replacement ) {
+			foreach ( array( $long, "{$long}a", 'a b', "a\n", 'é', '1a', '_a', 'a-_9', 'a@1', "a@1\n", 'a@01', 'a@0', 'a@1+', '+a@1', "$long@9+$long@1", "a@1+{$long}a@1", 'a@1 +b@1', '#09afc8', "#09afc8\n", '#09AFC8', '#09afc', '#09afc80', '09afc8', '#09afg8' ) as $replacement ) {
 				$set( 'pattern', $replacement );
 			}
 		}

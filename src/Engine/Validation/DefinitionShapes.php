@@ -302,6 +302,7 @@ final readonly class DefinitionShapes {
 				'help'        => Shape::text(),
 				'code'        => Shape::text(),
 				'imageId'     => Shape::integer(),
+				'color'       => Shape::text( '/^#[0-9a-f]{6}$/D' ),
 				'visible'     => Shape::boolean(),
 				'outcome'     => $this->one_case( Outcome::cases() ),
 				'instruction' => Shape::text(),
@@ -375,7 +376,10 @@ final readonly class DefinitionShapes {
 		return Shape::one_of( array_column( $cases, 'value' ) );
 	}
 
-	private static function only_if( bool $needed, stdClass $data, string $name, string $path, Issues $issues ): void {
+	/**
+	 * The property is there exactly when it is needed.
+	 */
+	public static function only_if( bool $needed, stdClass $data, string $name, string $path, Issues $issues ): void {
 		if ( property_exists( $data, $name ) !== $needed ) {
 			$issues->add( $needed ? IssueCode::MalformedInput : IssueCode::UnexpectedProperty, Shape::join( $path, $name ) );
 		}

@@ -42,6 +42,12 @@ final class ChoiceFieldType extends FieldType {
 				if ( isset( $data->constraints ) && ! in_array( $data->type, FieldNode::MULTI_CHOICE_TYPES, true ) ) {
 					$issues->add( IssueCode::UnexpectedProperty, Shape::join( $path, 'constraints' ) );
 				}
+
+				foreach ( 'swatch' === $data->type ? array() : $data->options as $index => $option ) {
+					if ( isset( $option->color ) ) {
+						$issues->add( IssueCode::UnexpectedProperty, "$path/options/$index/color" );
+					}
+				}
 			}
 		);
 	}
@@ -100,6 +106,7 @@ final class ChoiceFieldType extends FieldType {
 					'label'    => $option->label,
 					'help'     => $option->help,
 					'imageId'  => $option->image_id,
+					'color'    => $option->color,
 					'enabled'  => ! $control->is_option_refused( $option->id ),
 					'reason'   => $control->option_reason( $option->id ),
 					'products' => self::bound_products( $option->bindings, $showcase ),
