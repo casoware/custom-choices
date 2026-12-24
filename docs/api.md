@@ -66,11 +66,23 @@ A selection that cannot be bought is answered with the status of its first issue
 | `accept` | `groupId`, `groupVersion`, `quoteFingerprint` | Agrees to a new price, which `offer` in the cart names |
 
 - `selection` is the selection as JSON **text**. WordPress would turn an empty object inside the request into a list.
-- `requestId` is a random text of your choice. Repeat a request that got no answer with the same ID and the same body: it is carried out once. Every other request needs a new ID.
+- `requestId` is a random text of your choice, 8 to 64 letters, digits, `-` or `_`. It stands for one operation for seven days, also when the shopper logs in meanwhile.
 - Nothing is changed when an operation is refused. The error has a code such as `cwchoice_quote_changed`, and the issues in `data.issues`.
 - `owner_conflict` (409) means that nobody can buy the product for now, because [another plugin charges for options of it](product-screen.md#options-of-two-plugins). A quote has it as an issue, and the routes of WooCommerce answer with `cwchoice_owner_conflict`. A configured product in the cart is `blocked` until then and recovers by itself.
 
-The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers` and `removable`, which is `false` for a part that cannot go alone.
+### When something goes wrong
+
+| What came back | What to do |
+|---|---|
+| No answer, or a page that is not from the shop | Send the same body again with the same `requestId`. It is carried out once, however often it arrives. |
+| `cwchoice_lease_busy`, `cwchoice_rate_limited` or `cwchoice_commit_failed` | The same, after a moment. An earlier attempt can still be running, or be done. |
+| `cwchoice_cart_conflict` | Another request changed the cart first. `data.cart` is the cart as it is now. Show it, and send a new request with the `version` from there. |
+| `cwchoice_group_gone` | The product was removed or bought. Repeating does not bring it back. |
+| Any other code | The shop has decided. The next attempt is another request and needs a new `requestId`. |
+
+An answer can be lost for good, for example when the page is closed. Each product in the cart names the `requestId` that it was added or last changed with, so you can look it up there.
+
+The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `requestId`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers` and `removable`, which is `false` for a part that cannot go alone.
 
 ## Definitions
 

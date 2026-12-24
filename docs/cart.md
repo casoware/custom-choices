@@ -42,6 +42,15 @@ A configured product that waits in a cart is checked again with every page.
 
 All of this works without JavaScript in the shortcode pages.
 
+When a part is missing, for example because other code took its row out of the cart, the checkout is closed until the shopper chooses "Reconfigure", where all answers are still filled in, or "Remove". Without the main product there is nothing to configure, and "Remove" at any part removes what is left.
+
+## Lost connections and several tabs
+
+- When the shop does not answer, the product form asks twice more by itself. The product is added once, whatever arrived. If there is still no answer, the shopper reads that the change may have reached the cart, with "Try again" and a link to the cart.
+- When a product was changed in another tab, the second tab says so and changes nothing. The next press of the button is about the cart as it is now.
+- When the cart is paid for in one tab while another one is changing a product in it, the change is refused, and nothing that was bought comes back into the cart. When the change comes first, the checkout asks the shopper to look at the cart again.
+- When an order is waiting for its payment, a change of the cart does not change the order.
+
 ## Taxes
 
 Every row is a product with its own tax class, and WooCommerce calculates its tax like that of any other product: with prices entered with or without tax, several rates, another address in the checkout, or a customer who pays none.

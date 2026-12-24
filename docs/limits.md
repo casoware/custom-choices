@@ -64,6 +64,9 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - Every row of a configured product is charged what the shopper was shown. When another extension changes such a price in the cart afterwards, the checkout stays closed for that product instead of charging another amount. The shopper is asked to contact the shop. The log below WooCommerce > Status has one entry with the product, the amount that was expected and the one that was found.
 - A price that goes down is applied with a notice. A price that goes up, or a choice that is no longer available, closes the checkout until the shopper agrees or changes the product.
 - WooCommerce does not protect a cart that two browser tabs change with its own controls at the same moment: the last one wins. The configured products in it are complete either way.
+- When a visitor without an account adds a first product and the answer is lost before the browser got its cookie, a second attempt starts another cart. The shopper sees one product.
+- When the server stops in the middle of a change, the cart is as it was or completely changed. It can be busy for up to ten seconds afterwards.
+- WooCommerce reports a stock that one order reserves twice within the same second as sold out. This can meet a script that repeats a declined payment at once; a second attempt works.
 
 ## Not planned
 

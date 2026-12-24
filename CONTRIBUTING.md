@@ -129,6 +129,7 @@ Each folder under `src/` is a module with its own namespace. A module uses only 
 - The index of `Storage\References` is a hint. A purchase may use it to leave out a document only when the entry carries the hash of the published document and its own checksum fits; otherwise it reads the document. When nobody can say which definitions apply, the product is not sold.
 - Every change of a definition compares its lock version in the statement that writes. A published revision is never changed or deleted.
 - A request that looks at every product of a store works for a limited time and is then sent again by its caller. `Catalog\PublicationRun` does so before a definition is in force. What it has found so far is stored on the server by `Storage\CheckRecords` and never comes from the caller. A new rule in `Catalog\PublicationCheck` that depends on another property of a host needs that property in `Catalog\HostFacts` as well, otherwise a change between two requests goes unnoticed.
+- A change of the cart is stored in `Cart\StoredCart::write()`: the last comparison with the stored cart, the session and the request are one transaction. Never call a function in it that starts or ends a transaction, `wc_transaction_query()` included: everything in it would fail.
 - Work that only one process may do at a time holds a lease of `Storage\Leases`. A holder cannot take the same lease again.
 
 ### Names, text and security
