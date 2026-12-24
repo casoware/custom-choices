@@ -42,6 +42,7 @@ final class UninstallTest extends HttpTestCase {
 		$order->save();
 		update_post_meta( 300, '_cwchoice_sales_mode', 'both' );
 		add_post_meta( 300, '_cwchoice_form_of', 100 );
+		update_option( 'cwchoice_broken_definitions', array( 'cable' ), false );
 		get_role( 'editor' )?->add_cap( 'cwchoice_fulfill' );
 		Worker::run( 'create_definition', array( 'cable@7' ) );
 		Worker::run( 'set_settings', array( array( 'delete_on_uninstall' => true ) ) );
