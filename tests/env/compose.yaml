@@ -1,0 +1,123 @@
+# One disposable store. Start it with bin/test-env, which sets every variable used here.
+# The project name cwchoice-test-<slot> is the prefix of every container, network and volume.
+
+x-store-environment: &store-environment
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_NAME: store
+  WORDPRESS_DB_USER: store
+  WORDPRESS_DB_PASSWORD: store
+  WORDPRESS_DEBUG: '1'
+  WORDPRESS_CONFIG_EXTRA: |
+    define( 'WP_DEBUG_LOG', '/var/www/html/wp-content/cwchoice-test/debug.log' );
+    define( 'WP_DEBUG_DISPLAY', false );
+    define( 'WP_MEMORY_LIMIT', '512M' );
+    define( 'DISABLE_WP_CRON', true );
+    define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+    define( 'AUTOMATIC_UPDATER_DISABLED', true );
+    define( 'WP_REDIS_HOST', 'redis' );
+  CWCHOICE_CHECKOUT: ${CWCHOICE_CHECKOUT}
+  CWCHOICE_PAIR: ${CWCHOICE_PAIR}
+  CWCHOICE_THEME: ${CWCHOICE_THEME}
+  CWCHOICE_STORAGE: ${CWCHOICE_STORAGE}
+  CWCHOICE_CACHE: ${CWCHOICE_CACHE}
+
+services:
+  db:
+    image: mariadb:${CWCHOICE_MARIADB_VERSION}
+    # The data is disposable, so it lives in memory and is not synced.
+    command: [--innodb-flush-log-at-trx-commit=0, --max-allowed-packet=256M]
+    environment:
+      MARIADB_DATABASE: store
+      MARIADB_USER: store
+      MARIADB_PASSWORD: store
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+    tmpfs: ['/var/lib/mysql:size=3g']
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      start_interval: 1s
+    cpus: 2
+    mem_limit: 4g
+
+  wordpress:
+    image: wordpress:${CWCHOICE_WORDPRESS_VERSION}-php${CWCHOICE_PHP}-apache
+    depends_on:
+      db: { condition: service_healthy }
+    environment: *store-environment
+    healthcheck:
+      # A static file: the container is ready when WordPress is copied and Apache answers.
+      test: [CMD, curl, -sf, -o, /dev/null, 'http://localhost/wp-includes/css/buttons.css']
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      start_interval: 1s
+    volumes: &store-volumes
+      - site:/var/www/html
+      - ${CWCHOICE_ROOT}:${CWCHOICE_CHECKOUT}:ro
+      - ${CWCHOICE_ROOT}/tests/doubles:/var/www/html/wp-content/mu-plugins:ro
+      - ${CWCHOICE_ROOT}/tests/env/php.ini:/usr/local/etc/php/conf.d/zz-cwchoice.ini:ro
+    networks:
+      default:
+        aliases: [shop.test]
+    cpus: 2
+    mem_limit: 4g
+
+  cli:
+    image: wordpress:cli-${CWCHOICE_WP_CLI_VERSION}-php${CWCHOICE_PHP}
+    depends_on:
+      wordpress: { condition: service_healthy }
+    init: true
+    user: '33:33'
+    working_dir: ${CWCHOICE_CHECKOUT}
+    entrypoint: [tail, -f, /dev/null]
+    environment:
+      <<: *store-environment
+      HOME: /tmp
+      WP_CLI_CONFIG_PATH: ${CWCHOICE_CHECKOUT}/tests/env/wp-cli.yml
+    volumes: *store-volumes
+    cpus: 2
+    mem_limit: 4g
+
+  redis:
+    image: redis:${CWCHOICE_REDIS_VERSION}-alpine
+    profiles: [cache]
+    command: [redis-server, --save, '', --appendonly, 'no']
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  browser:
+    image: mcr.microsoft.com/playwright:v${CWCHOICE_PLAYWRIGHT_VERSION}-noble
+    profiles: [browser]
+    init: true
+    user: ${CWCHOICE_USER}
+    working_dir: /app
+    shm_size: 1g
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+      CWCHOICE_SLOT: ${CWCHOICE_SLOT}
+      CWCHOICE_PAIR: ${CWCHOICE_PAIR}
+      CWCHOICE_THEME: ${CWCHOICE_THEME}
+      CWCHOICE_STORAGE: ${CWCHOICE_STORAGE}
+      CWCHOICE_CACHE: ${CWCHOICE_CACHE}
+    volumes:
+      - ${CWCHOICE_ROOT}:/app:ro
+      - ${CWCHOICE_ROOT}/test-results:/app/test-results
+
+volumes:
+  site:
+
+networks:
+  default:
+    # No way out: a store never talks to another system. The subnet is explicit, so this also works
+    # on hosts whose Docker address pools are used up.
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CWCHOICE_SUBNET}

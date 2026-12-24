@@ -15,3 +15,4 @@ parameters:
 			- tests/unit/Stubs/*
 	scanFiles:
 		- vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
+		- vendor/php-stubs/woocommerce-stubs/woocommerce-packages-stubs.php

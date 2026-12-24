@@ -2,13 +2,35 @@
 <phpunit
 	bootstrap="vendor/autoload.php"
 	colors="true"
+	cacheResult="false"
+	defaultTestSuite="unit"
+	failOnDeprecation="true"
+	failOnIncomplete="true"
+	failOnNotice="true"
 	failOnRisky="true"
+	failOnSkipped="true"
 	failOnWarning="true"
-	cacheDirectory=".phpunit.cache"
+	displayDetailsOnTestsThatTriggerDeprecations="true"
+	displayDetailsOnTestsThatTriggerNotices="true"
+	displayDetailsOnTestsThatTriggerWarnings="true"
 >
 	<testsuites>
 		<testsuite name="unit">
 			<directory suffix="Test.php">tests/unit</directory>
 		</testsuite>
+		<testsuite name="integration" bootstrap="tests/bootstrap.php">
+			<directory suffix="Test.php">tests/integration</directory>
+		</testsuite>
+		<testsuite name="http" bootstrap="tests/bootstrap.php">
+			<directory suffix="Test.php">tests/http</directory>
+		</testsuite>
 	</testsuites>
+	<!-- Notices, warnings and deprecations count when they come from the plugin or its tests. -->
+	<source restrictNotices="true" restrictWarnings="true" ignoreIndirectDeprecations="true">
+		<include>
+			<file>casoware-custom-choices.php</file>
+			<directory>src</directory>
+			<directory>tests</directory>
+		</include>
+	</source>
 </phpunit>

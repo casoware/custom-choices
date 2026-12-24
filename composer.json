@@ -26,7 +26,8 @@
         "psr-4": {
             "Casoware\\CustomChoices\\Tests\\": "tests/",
             "Casoware\\CustomChoices\\Tests\\Unit\\": "tests/unit/",
-            "Casoware\\CustomChoices\\Tests\\Integration\\": "tests/integration/"
+            "Casoware\\CustomChoices\\Tests\\Integration\\": "tests/integration/",
+            "Casoware\\CustomChoices\\Tests\\Http\\": "tests/http/"
         }
     },
     "scripts": {
@@ -35,6 +36,8 @@
         "phpstan": "phpstan analyse --no-progress --memory-limit=1G",
         "boundaries": "@php bin/check-boundaries.php",
         "test": "phpunit --testsuite unit",
+        "integration": "bin/test-env run -- vendor/bin/phpunit --testsuite integration",
+        "http": "bin/test-env run -- vendor/bin/phpunit --testsuite http",
         "check": [
             "@composer validate --no-check-publish",
             "@lint:syntax",

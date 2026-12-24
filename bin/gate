@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Run one release gate in every environment it needs and write test-results/<ID>.json.
+
+    bin/gate <ID> [--slot N] [--zip FILE] [--list]
+
+A gate is the PHPUnit group and the Playwright tag with its ID. For each environment a new store is
+started, both are run, and the store is removed. The gate passes when every environment ran at least one
+test and nothing failed or was skipped. "smoke" is the check of the test stores themselves: every pair,
+PHP version, theme and order storage.
+"""
+
+import argparse
+import datetime
+import json
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "test-results"
+
+
+def environment(pair, theme="classic", php="8.3", storage="hpos", cache=False, archive=False):
+    return {"pair": pair, "theme": theme, "php": php, "storage": storage, "cache": cache, "zip": archive}
+
+
+CURRENT_CLASSIC = environment("current")
+CURRENT_BLOCK = environment("current", "block")
+MIN_CLASSIC = environment("min")
+BOTH_THEMES = [CURRENT_CLASSIC, CURRENT_BLOCK]
+
+GATES = {
+    "Q01": [*BOTH_THEMES, MIN_CLASSIC],
+    "Q02": BOTH_THEMES,
+    "Q03": BOTH_THEMES,
+    "Q04": [CURRENT_CLASSIC],
+    "Q05": [CURRENT_CLASSIC, MIN_CLASSIC],
+    "Q05a": [*BOTH_THEMES, environment("current", cache=True), environment("current", "block", cache=True)],
+    "Q06": [CURRENT_CLASSIC, environment("current", storage="legacy")],
+    "Q07": [MIN_CLASSIC, CURRENT_CLASSIC],
+    "Q08": BOTH_THEMES,
+    "Q09": BOTH_THEMES,
+    "Q10": [CURRENT_CLASSIC],
+    "Q11": BOTH_THEMES,
+    "Q12": [*BOTH_THEMES, MIN_CLASSIC],
+    "Q13": [CURRENT_CLASSIC],
+    "Q14": [environment("min", archive=True), environment("current", archive=True)],
+    "smoke": [
+        environment(pair, theme, php, storage)
+        for pair in ("min", "current")
+        for php in ("8.3", "8.4", "8.5")
+        for theme in ("classic", "block")
+        for storage in ("hpos", "legacy")
+    ],
+}
+
+
+def describe(env):
+    parts = [env["pair"], env["theme"], "PHP " + env["php"], env["storage"]]
+    return "/".join(parts + ["cache"] * env["cache"] + ["zip"] * env["zip"])
+
+
+def test_env(slot, command, *arguments, **options):
+    return subprocess.run([ROOT / "bin/test-env", command, "--slot", str(slot), *arguments], cwd=ROOT, check=False, **options)
+
+
+def phpunit(gate, slot):
+    """Counts come from the report, and the exit code covers what the report leaves out."""
+    report = "/tmp/gate.xml"
+    exit_code = test_env(
+        slot, "run", "--", "vendor/bin/phpunit", "--testsuite", "integration,http", "--group", gate, "--do-not-fail-on-empty-test-suite", "--log-junit", report
+    ).returncode
+    xml = test_env(slot, "run", "--", "cat", report, capture_output=True, text=True).stdout
+    cases = list(ElementTree.fromstring(xml).iter("testcase")) if xml.strip() else []
+    skipped = sum(case.find("skipped") is not None for case in cases)
+    failed = sum(case.find("failure") is not None or case.find("error") is not None for case in cases)
+    return {"passed": len(cases) - failed - skipped, "failed": failed, "skipped": skipped, "exit": exit_code}
+
+
+def playwright(gate, slot):
+    report = RESULTS / f"{gate}.{slot}.playwright.json"
+    report.unlink(missing_ok=True)
+    tag = f"@{re.escape(gate)}(?![\\w-])"
+    exit_code = test_env(
+        slot, "browser", "--",
+        "env", f"PLAYWRIGHT_JSON_OUTPUT_FILE=/app/test-results/{report.name}",
+        "npx", "playwright", "test", "--reporter=line,json", "--pass-with-no-tests", "--grep", tag,
+    ).returncode
+    stats = json.loads(report.read_text())["stats"] if report.exists() else {}
+    report.unlink(missing_ok=True)
+    # A test that passed only on a repeat is not a pass.
+    return {
+        "passed": stats.get("expected", 0),
+        "failed": stats.get("unexpected", 0) + stats.get("flaky", 0),
+        "skipped": stats.get("skipped", 0),
+        "exit": exit_code,
+    }
+
+
+def run_environment(gate, env, slot, archive):
+    started = time.monotonic()
+    result = {"environment": describe(env), "suites": {}}
+    options = ["--pair", env["pair"], "--php", env["php"], "--theme", env["theme"], "--storage", env["storage"]]
+    options += ["--cache"] * env["cache"]
+    options += ["--zip", archive] if env["zip"] else []
+
+    # "up" removes what it started when it fails. It refuses a slot in use, which then has to stay.
+    try:
+        started_up = test_env(slot, "up", *options).returncode == 0
+    except BaseException:
+        test_env(slot, "down")
+        raise
+
+    if not started_up:
+        return {**result, "passed": False, "reason": "the store did not start"}
+
+    try:
+        result["startSeconds"] = round(time.monotonic() - started, 1)
+        versions = test_env(
+            slot, "run", "--", "wp", "eval", "echo wp_json_encode( array( 'wordpress' => wp_get_wp_version(), 'woocommerce' => WC_VERSION, 'plugin' => CWCHOICE_VERSION, 'php' => PHP_VERSION, 'database' => $GLOBALS['wpdb']->db_server_info() ) );",
+            capture_output=True, text=True,
+        ).stdout
+        result["versions"] = json.loads(versions) if versions else None
+
+        for name, suite in (("phpunit", phpunit), ("playwright", playwright)):
+            suite_started = time.monotonic()
+            result["suites"][name] = {**suite(gate, slot), "seconds": round(time.monotonic() - suite_started, 1)}
+    finally:
+        test_env(slot, "down")
+
+    suites = result["suites"].values()
+
+    if not any(suite["passed"] + suite["failed"] + suite["skipped"] for suite in suites):
+        result.update(passed=False, reason="no test has this ID")
+    else:
+        result["passed"] = all(suite["failed"] == suite["skipped"] == suite["exit"] == 0 for suite in suites)
+
+    return result
+
+
+def git(*arguments):
+    return subprocess.run(["git", "-C", ROOT, *arguments], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("gate", metavar="ID", choices=GATES, help=", ".join(GATES))
+    parser.add_argument("--slot", type=int, default=0, choices=range(6))
+    parser.add_argument("--zip", default="dist/casoware-custom-choices.zip", help="the built plugin, for gates that install it")
+    parser.add_argument("--list", action="store_true", help="only print the environments")
+    options = parser.parse_args()
+    environments = GATES[options.gate]
+
+    if options.list:
+        print("\n".join(describe(env) for env in environments))
+        return 0
+
+    # A stopped gate still removes its store.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    RESULTS.mkdir(exist_ok=True)
+    started = datetime.datetime.now(datetime.timezone.utc)
+    report = {
+        "gate": options.gate,
+        "commit": git("rev-parse", "HEAD"),
+        "uncommittedChanges": git("status", "--porcelain") != "",
+        "started": started.isoformat(timespec="seconds"),
+        "passed": False,
+        "environments": [],
+    }
+
+    for env in environments:
+        print(f"\n== {options.gate}: {describe(env)}", flush=True)
+        report["environments"].append(run_environment(options.gate, env, options.slot, options.zip))
+
+    report["passed"] = all(result["passed"] for result in report["environments"])
+    report["seconds"] = round((datetime.datetime.now(datetime.timezone.utc) - started).total_seconds())
+    target = RESULTS / f"{options.gate}.json"
+    target.write_text(json.dumps(report, indent=2) + "\n")
+
+    print()
+    for result in report["environments"]:
+        counts = ", ".join(
+            f"{name} {suite['passed']} passed, {suite['failed']} failed, {suite['skipped']} skipped"
+            for name, suite in result["suites"].items()
+        )
+        print(f"{'pass' if result['passed'] else 'FAIL'}  {result['environment']}: {counts or 'nothing ran'}{' (' + result['reason'] + ')' if 'reason' in result else ''}")
+    print(f"{options.gate} {'passed' if report['passed'] else 'FAILED'}: {target.relative_to(ROOT)}")
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

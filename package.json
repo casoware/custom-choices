@@ -8,13 +8,13 @@
   },
   "scripts": {
     "build": "wp-scripts build --webpack-src-dir=assets/src",
-    "lint:js": "wp-scripts lint-js assets/src tests/js webpack.config.js vitest.config.ts",
+    "lint:js": "wp-scripts lint-js assets/src tests/js tests/e2e webpack.config.js vitest.config.ts playwright.config.ts",
     "lint:style": "wp-scripts lint-style \"assets/src/**/*.{css,scss}\" --allow-empty-input",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --project tests/e2e",
     "test": "vitest run",
     "size": "size-limit",
     "check": "npm run lint:js && npm run lint:style && npm run typecheck && npm run test && npm run build && npm run size",
-    "e2e": "playwright test"
+    "e2e": "bin/test-env browser -- npx playwright test"
   },
   "size-limit": [
     {

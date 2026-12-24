@@ -63,4 +63,8 @@
 	<rule ref="WordPress.Security.EscapeOutput">
 		<exclude-pattern>/bin/</exclude-pattern>
 	</rule>
+	<rule ref="WordPress.Security.EscapeOutput.ExceptionNotEscaped">
+		<!-- A message for the person who runs the tests; no page shows it. -->
+		<exclude-pattern>/tests/</exclude-pattern>
+	</rule>
 </ruleset>

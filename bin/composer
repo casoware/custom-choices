@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Composer in a container, so that the host needs Docker but no PHP.
 # Usage: bin/composer <composer arguments>
+# bin/composer integration, bin/composer http   run the suite in the store that bin/test-env started.
 # CWCHOICE_PHP=8.4 bin/composer check   runs the same with another PHP (8.3, 8.4 or 8.5).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 php="${CWCHOICE_PHP:-8.3}"
 composer_version=2.11.4
+
+# These two scripts drive the containers of a test store, so they run next to them and not in one.
+case "${1:-}" in
+	integration | http) exec "$root/bin/test-env" run -- vendor/bin/phpunit --testsuite "$@" ;;
+esac
+
 image="cwchoice-composer:${composer_version}-php${php}"
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then

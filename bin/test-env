@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Disposable WooCommerce stores for tests. They run in containers, publish no port and reach no network.
+#
+#   bin/test-env up      [--slot N] [--pair min|current] [--php 8.3|8.4|8.5] [--theme classic|block]
+#                        [--storage hpos|legacy] [--cache] [--zip FILE]
+#   bin/test-env run     [--slot N] -- <command>    in the "cli" container: PHP, WP-CLI, PHPUnit
+#   bin/test-env browser [--slot N] -- <command>    in the "browser" container: Playwright
+#   bin/test-env reset   [--slot N]                 back to the freshly seeded store
+#   bin/test-env down    [--slot N] [--force]       removes containers, network and volumes
+#
+# Slots 0 to 5 can run side by side. CWCHOICE_SLOT sets the default slot, otherwise it is 0.
+# --zip installs a built plugin instead of the checkout. --force removes a slot of another checkout.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}/cwchoice-test"
+downloads="${XDG_CACHE_HOME:-$HOME/.cache}/cwchoice-test"
+
+die() {
+	echo "test-env: $*" >&2
+	exit 1
+}
+
+usage() {
+	sed -nE '2,/^set /{/^#/s/^# ?//p}' "$0"
+	exit "${1:-0}"
+}
+
+one_of() {
+	local option="$1" value="$2" allowed
+	shift 2
+	for allowed in "$@"; do
+		[[ "$value" == "$allowed" ]] && return
+	done
+	die "$option must be one of: $*"
+}
+
+project() {
+	docker compose --progress quiet --project-name "cwchoice-test-$slot" --project-directory "$root/tests/env" \
+		--file "$root/tests/env/compose.yaml" "$@"
+}
+
+# The options of a running slot. Every later command needs them to describe the same containers.
+load_state() {
+	[[ -f "$state" ]] || die "slot $slot is not running; start it with: bin/test-env up --slot $slot"
+	# shellcheck disable=SC1090
+	. "$state"
+	[[ "$CWCHOICE_ROOT" == "$root" ]] || die "slot $slot belongs to the checkout $CWCHOICE_ROOT"
+}
+
+download() {
+	local archive="$1" file sum
+	file="$downloads/$(basename "$archive")"
+	sum="$(awk -v archive="$archive" '$2 == archive { print $1 }' <<<"$SHA256")"
+	[[ -n "$sum" ]] || die "no checksum for $archive in tests/env/versions.env"
+
+	if ! sha256sum --check --status <<<"$sum  $file" 2>/dev/null; then
+		mkdir -p "$downloads"
+		curl --fail --silent --show-error --location --retry 3 --output "$file.$$" "https://downloads.wordpress.org/$archive"
+		sha256sum --check --status <<<"$sum  $file.$$" || die "$archive does not match its checksum"
+		mv -- "$file.$$" "$file"
+	fi
+
+	project cp "$file" "cli:/tmp/$(basename "$archive" | sed -E 's/\.[0-9][0-9.]*\.zip$//').zip"
+}
+
+remove() {
+	# "compose down" leaves the container of an interrupted "browser" command, which then holds the network.
+	local running
+	running="$(docker ps --quiet --filter "label=com.docker.compose.project=cwchoice-test-$slot" --filter label=com.docker.compose.oneoff=True)"
+	# shellcheck disable=SC2086
+	[[ -z "$running" ]] || docker rm --force --volumes $running >/dev/null
+	docker compose --progress quiet --project-name "cwchoice-test-$slot" down --volumes --remove-orphans --timeout 1
+	rm -f -- "$state"
+}
+
+up() {
+	one_of --pair "$pair" min current
+	one_of --php "$php" 8.3 8.4 8.5
+	one_of --theme "$theme" classic block
+	one_of --storage "$storage" hpos legacy
+	[[ -z "$zip" || -f "$zip" ]] || die "no such file: $zip"
+
+	mkdir -p "$state_home" "$root/test-results"
+	exec 9>"$state.lock"
+	flock --nonblock 9 || die "slot $slot is being started by another process"
+	[[ ! -f "$state" ]] || die "slot $slot is in use by $(sed -n 's/^export CWCHOICE_ROOT=//p' "$state"); remove it with: bin/test-env down --slot $slot"
+
+	# shellcheck source=tests/env/versions.env
+	. "$root/tests/env/versions.env"
+	local wordpress woocommerce checkout=/var/www/html/wp-content/plugins/casoware-custom-choices
+	if [[ "$pair" == min ]]; then
+		wordpress="$MIN_WORDPRESS_VERSION" woocommerce="$MIN_WOOCOMMERCE_VERSION"
+	else
+		wordpress="$CURRENT_WORDPRESS_VERSION" woocommerce="$CURRENT_WOOCOMMERCE_VERSION"
+	fi
+	# With a built plugin in the store, the checkout only supplies the tests.
+	[[ -z "$zip" ]] || checkout=/checkout
+
+	printf 'export %s=%q\n' \
+		CWCHOICE_ROOT "$root" \
+		CWCHOICE_SLOT "$slot" \
+		CWCHOICE_CHECKOUT "$checkout" \
+		CWCHOICE_SUBNET "192.0.2.$((slot * 32))/27" \
+		CWCHOICE_USER "$(id -u):$(id -g)" \
+		CWCHOICE_PAIR "$pair" \
+		CWCHOICE_PHP "$php" \
+		CWCHOICE_THEME "$theme" \
+		CWCHOICE_STORAGE "$storage" \
+		CWCHOICE_CACHE "$cache" \
+		CWCHOICE_WORDPRESS_VERSION "$wordpress" \
+		CWCHOICE_WOOCOMMERCE_VERSION "$woocommerce" \
+		CWCHOICE_MARIADB_VERSION "$MARIADB_VERSION" \
+		CWCHOICE_REDIS_VERSION "$REDIS_VERSION" \
+		CWCHOICE_WP_CLI_VERSION "$WP_CLI_VERSION" \
+		CWCHOICE_PLAYWRIGHT_VERSION "$PLAYWRIGHT_VERSION" >"$state"
+	# shellcheck disable=SC1090
+	. "$state"
+	trap 'echo "test-env: the start failed, removing slot $slot" >&2; project logs --tail 20 wordpress >&2 || true; remove' EXIT
+
+	local profiles=()
+	[[ -z "$cache" ]] || profiles=(--profile cache)
+	project "${profiles[@]}" up --detach --wait --quiet-pull
+
+	download "plugin/woocommerce.$woocommerce.zip"
+	if [[ "$theme" == classic ]]; then
+		download "theme/storefront.$STOREFRONT_VERSION.zip"
+	else
+		download "theme/twentytwentyfive.$TWENTYTWENTYFIVE_VERSION.zip"
+	fi
+	[[ -z "$cache" ]] || download "plugin/redis-cache.$REDIS_CACHE_VERSION.zip"
+	if [[ -n "$zip" ]]; then
+		download "plugin/plugin-check.$PLUGIN_CHECK_VERSION.zip"
+		project cp "$zip" cli:/tmp/casoware-custom-choices.zip
+	fi
+
+	project exec -T cli bash "$checkout/tests/env/setup.sh"
+	trap - EXIT
+	echo "Slot $slot is ready: $pair pair (WordPress $wordpress, WooCommerce $woocommerce), PHP $php, $theme theme, $storage order storage${cache:+, object cache}${zip:+, $(basename "$zip")}"
+}
+
+command="${1:-}"
+[[ $# -eq 0 ]] || shift
+slot="${CWCHOICE_SLOT:-0}" pair=current php=8.3 theme=classic storage=hpos cache='' zip='' force=''
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--) shift; break ;;
+		--cache) cache=1; shift ;;
+		--force) force=1; shift ;;
+		--slot | --pair | --php | --theme | --storage | --zip)
+			[[ $# -gt 1 ]] || die "$1 needs a value"
+			printf -v "${1#--}" '%s' "$2"
+			shift 2
+			;;
+		*) die "unknown option $1; a command to run comes after --" ;;
+	esac
+done
+
+[[ "$slot" =~ ^[0-5]$ ]] || die "the slot must be 0 to 5; 192.0.2.224/27 belongs to the documentation store"
+state="$state_home/$slot.env"
+
+case "$command" in
+	up)
+		up
+		;;
+	run)
+		[[ $# -gt 0 ]] || die "nothing to run"
+		load_state
+		tty=(-T)
+		[[ ! -t 0 || ! -t 1 ]] || tty=()
+		project exec "${tty[@]}" cli "$@"
+		;;
+	browser)
+		[[ $# -gt 0 ]] || die "nothing to run"
+		load_state
+		mkdir -p "$root/test-results"
+		tty=(-T)
+		[[ ! -t 0 || ! -t 1 ]] || tty=()
+		project run --rm --no-deps --quiet-pull "${tty[@]}" browser "$@"
+		;;
+	reset)
+		load_state
+		project exec -T cli php tests/env/reset.php
+		;;
+	down)
+		if [[ -f "$state" && -z "$force" ]] && ! grep -qxF "export CWCHOICE_ROOT=$(printf %q "$root")" "$state"; then
+			die "slot $slot belongs to another checkout; --force removes it anyway"
+		fi
+		remove
+		;;
+	help | --help | -h)
+		usage
+		;;
+	*)
+		usage 1 >&2
+		;;
+esac
