@@ -158,6 +158,71 @@ test( 'the sales channels of a product and of a variation are stored', async ( {
 	).toHaveValue( '' );
 } );
 
+test( 'nothing is attached from the results of an earlier search', async ( {
+	page,
+	store,
+} ) => {
+	await store.publish( 'cable@7' );
+	await store.publish( 'lamp@1' );
+	let answer = () => {};
+	const isAnswered = new Promise< void >( ( resolve ) => {
+		answer = resolve;
+	} );
+	await page.route( /definitions\?.*search=lamp/, async ( route ) => {
+		await isAnswered;
+		await route.continue();
+	} );
+	await page.route( /definitions\?.*search=none/, ( route ) =>
+		route.abort()
+	);
+	const kit = await openTab( page, 400 );
+	await kit.getByRole( 'button', { name: 'Attach a definition…' } ).click();
+	const dialog = page.getByRole( 'dialog' );
+	const search = dialog.getByRole( 'searchbox' );
+	const list = dialog.locator( '.cwchoice-rows' );
+	const row = ( name: string ) =>
+		dialog.getByRole( 'button', { name: `Attach: Definition ${ name }` } );
+	await expect( row( 'cable@7' ) ).toBeVisible();
+	const changes: string[] = [];
+	page.on( 'request', ( request ) => {
+		if (
+			request.method() !== 'GET' &&
+			/definitions/.test( request.url() )
+		) {
+			changes.push( request.url() );
+		}
+	} );
+
+	await search.fill( 'lamp' );
+	expect( await list.getAttribute( 'inert' ) ).not.toBeNull();
+	const place = await row( 'cable@7' ).boundingBox();
+	await page.mouse.click( ( place?.x ?? 0 ) + 5, ( place?.y ?? 0 ) + 5 );
+	await search.focus();
+	await page.keyboard.press( 'Tab' );
+	expect(
+		await list.evaluate( ( element ) =>
+			element.contains( element.ownerDocument.activeElement )
+		)
+	).toBe( false );
+	await search.focus();
+
+	answer();
+	await expect( row( 'cable@7' ) ).toHaveCount( 0 );
+	await expect( row( 'lamp@1' ) ).toBeVisible();
+	await expect( search ).toBeFocused();
+	expect( changes ).toEqual( [] );
+
+	// A search that fails says so, and leaves nothing from before.
+	await search.fill( 'none' );
+	await expect( dialog.getByRole( 'listitem' ) ).toHaveCount( 0 );
+	await expect( dialog.getByRole( 'status' ) ).toContainText( /[a-z]{3}/ );
+	await search.fill( 'cable' );
+	await row( 'cable@7' ).click();
+	await expect(
+		dialog.getByText( /The shop shows it when you publish/ )
+	).toBeVisible();
+} );
+
 test( 'a product starts new definitions for itself', async ( {
 	page,
 	store,

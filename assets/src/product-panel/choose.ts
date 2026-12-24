@@ -111,6 +111,7 @@ export function chooseDefinition(
 
 			if ( next === 1 ) {
 				list.replaceChildren();
+				list.inert = false;
 			}
 
 			list.append(
@@ -128,6 +129,11 @@ export function chooseDefinition(
 				return;
 			}
 
+			if ( next === 1 ) {
+				list.replaceChildren();
+				list.inert = false;
+			}
+
 			said.textContent = messageOf( error );
 		}
 
@@ -136,6 +142,11 @@ export function chooseDefinition(
 
 	search.addEventListener( 'input', () => {
 		window.clearTimeout( timer );
+		asked?.abort();
+		// The rows that are there belong to another text, and take no clicks and no keys until the answer comes.
+		list.inert = true;
+		more.hidden = true;
+		dialog.setAttribute( 'aria-busy', 'true' );
 		timer = window.setTimeout( () => void load( 1 ), PAUSE );
 	} );
 	dialog.addEventListener( 'close', () => {

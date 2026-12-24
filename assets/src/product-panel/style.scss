@@ -63,6 +63,10 @@ $quiet: #50575e;
 .cwchoice-rows {
 	margin: 0;
 
+	&[inert] {
+		opacity: 0.5;
+	}
+
 	> li {
 		display: flex;
 		flex-wrap: wrap;
