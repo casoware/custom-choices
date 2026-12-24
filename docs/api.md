@@ -70,3 +70,41 @@ A selection that cannot be bought is answered with the status of its first issue
 - Nothing is changed when an operation is refused. The error has a code such as `cwchoice_quote_changed`, and the issues in `data.issues`.
 
 The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment` and `answers`.
+
+## Definitions
+
+For staff with the capability `cwchoice_manage`, which administrators and shop managers have. The screen below WooCommerce uses the same routes. Without a login they answer 401, without the capability 403. A script in the browser sends `X-WP-Nonce`; other clients use an application password.
+
+All routes begin with `/wp-json/casoware-custom-choices/v1/definitions`. A document travels as text in both directions: put the JSON of the definition into a string. It can have up to 1 MB.
+
+| Route | Effect |
+|---|---|
+| `GET /` | The list. Filters: `status`, `search` (title and ID), `product`, `variation`, `category`, `tag`, `component` (IDs), `sku`, `field` (label or ID). Further: `page`, `perPage` up to 100, `orderby` (`updated`, `title`, `priority`), `order`. |
+| `POST /` | A new draft from `title` and `document` |
+| `GET /{id}` | One definition with its draft |
+| `PUT /{id}` | Store `title` and `document` as the draft. It may be unfinished. Shoppers see no difference. |
+| `POST /{id}/clone` | An independent draft with new IDs, called `title` |
+| `POST /{id}/validate` | What would keep `document` from being published. It stores nothing. |
+| `POST /{id}/impact` | What `change` would do to the products of the store: `publish`, `pause`, `resume`, `trash`, or `rollback` with `revision` |
+| `POST /{id}/publish` | Put the stored draft in force as a new revision |
+| `POST /{id}/rollback` | Put the content of `toRevision` in force as a new revision. The draft stays. |
+| `POST /{id}/status` | Change to `paused`, `published`, `trashed` or `restored` |
+| `GET /{id}/revisions` | All revisions, the latest first |
+| `GET /{id}/revisions/{number}` | The document of one |
+| `POST /{id}/preview` | What `document` would show and cost on the product `hostId`, for a guest or for a customer with a `role` |
+
+`product` and `variation` find every definition that reaches the product, also through a category or the whole store. `category` and `tag` find those that name them. A definition is found when its draft or its published revision fits all filters. Without `status` the list leaves out the trash.
+
+### Changes by several people
+
+Every change sends the `lockVersion` of the definition that you have read. When somebody else changed it since, the answer is 409 with `stale_revision`, the message says who and when, and nothing is stored. `publish` and `rollback` also send `expectedRevision`, the revision that you believe to be published, or `null` for none.
+
+### Checks
+
+Publishing, rolling back and resuming check the document, the other definitions of the same products, and every product behind a choice. A problem is answered with 422: `issues` lists what is wrong and where, and `problems` names the products that do not fit. `validate` says the same beforehand. Both `validate` and `impact` look at some of the products at a time: send `next` as `cursor` until it is `null`, and for `impact` also the `basis` of the first part.
+
+### Preview
+
+The preview puts `document` in the place of the published revision, beside the other definitions of the product. It has the parts of a [quote](#quote) and a part `staff`: which rules hold, how each price came about, SKUs, stock and packages. Never pass that part on to shoppers. Your own cart does not count, and nothing is stored or reserved.
+
+`selection` is text with `answers`, `choices` and `bindingAttributes`. Leave it out to see what is preselected.
