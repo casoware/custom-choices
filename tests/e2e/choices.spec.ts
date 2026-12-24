@@ -142,7 +142,7 @@ test( 'a lost connection loses no input, and a repeated purchase buys once', asy
 	await chooseFinish( page, 'classic', 'black' );
 	await expect( total( page ) ).toHaveText( '$121.20' );
 
-	// The operation arrives, its answer does not.
+	// The operation arrives, its answers do not.
 	const bodies: string[] = [];
 	await page.route( '**/cart/extensions*', async ( route ) => {
 		bodies.push( route.request().postData() ?? '' );
@@ -151,7 +151,9 @@ test( 'a lost connection loses no input, and a repeated purchase buys once', asy
 	} );
 	await button( page ).click();
 	const status = page.locator( '[data-cwchoice-status]' );
-	await expect( status ).toContainText( 'Your choices are still here.' );
+	await expect( status ).toContainText(
+		'Your change may have reached the cart.'
+	);
 	await expect( page.locator( '#cwchoice-100-label' ) ).toHaveValue(
 		'BENCH'
 	);
@@ -163,8 +165,9 @@ test( 'a lost connection loses no input, and a repeated purchase buys once', asy
 	} );
 	await status.getByRole( 'button', { name: 'Try again' } ).click();
 	await expect( status ).toContainText( 'Added to your cart.' );
-	expect( bodies ).toHaveLength( 2 );
-	expect( bodies[ 1 ] ).toBe( bodies[ 0 ] );
+	// Three attempts of the page and one of the shopper, all the same.
+	expect( bodies ).toHaveLength( 4 );
+	expect( new Set( bodies ).size ).toBe( 1 );
 	expect( await groups( page ) ).toHaveLength( 1 );
 } );
 
