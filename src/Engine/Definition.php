@@ -1,0 +1,101 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Engine;
+
+use Casoware\CustomChoices\Engine\Definition\Node;
+use Casoware\CustomChoices\Engine\Definition\PackageRule;
+use Casoware\CustomChoices\Engine\Definition\Rule;
+use Casoware\CustomChoices\Engine\Definition\Target;
+use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
+use Casoware\CustomChoices\Engine\Validation\NodeKinds;
+
+/**
+ * One revision of a definition. It can be read, which does not mean that it may be published: see Publication.
+ */
+final readonly class Definition {
+	/**
+	 * @param list<Target>                         $include
+	 * @param list<Target>                         $exclude
+	 * @param non-empty-list<Node>                 $nodes
+	 * @param list<Rule>                           $rules
+	 * @param string|null                          $replaces     ID of the wider definition that this one replaces.
+	 * @param string|null                          $example      Canonical JSON of the saved selection.
+	 * @param array<string, array<string, string>> $translations By locale, then by key such as `length.label`.
+	 * @param string                               $canonical    The document as it was written, in canonical JSON.
+	 */
+	public function __construct(
+		public string $id,
+		public int $revision,
+		public string $preset,
+		public int $priority,
+		public string $placement,
+		public array $include,
+		public array $exclude,
+		public ?PackageRule $package,
+		public array $nodes,
+		public array $rules,
+		public ?string $replaces,
+		public ?string $example,
+		public array $translations,
+		private string $canonical,
+	) {}
+
+	/**
+	 * @throws InvalidInput With every issue of the first level that has any: JSON, schema, meaning.
+	 */
+	public static function from_json( string $json, ?NodeKinds $kinds = null ): self {
+		return self::from_data( Json::decode( $json, null, DefinitionReader::MAX_DEPTH ), $kinds );
+	}
+
+	/**
+	 * @param mixed $data Decoded JSON with objects as stdClass.
+	 * @throws InvalidInput When the document cannot be read.
+	 */
+	public static function from_data( mixed $data, ?NodeKinds $kinds = null ): self {
+		return ( new DefinitionReader( $kinds ?? NodeKinds::built_in() ) )->read( $data );
+	}
+
+	/**
+	 * How selections and revision sets name it: `id@revision`.
+	 */
+	public function key(): string {
+		return "{$this->id}@{$this->revision}";
+	}
+
+	public function canonical_json(): string {
+		return $this->canonical;
+	}
+
+	/**
+	 * SHA-256 of the canonical JSON, so that spaces and the order of keys do not matter.
+	 */
+	public function content_hash(): string {
+		return hash( 'sha256', $this->canonical );
+	}
+
+	/**
+	 * Every node, each parent before its children, by its position in the document.
+	 *
+	 * @return array<string, Node>
+	 */
+	public function all_nodes(): array {
+		return self::walk( $this->nodes, 'nodes' );
+	}
+
+	/**
+	 * @param list<Node> $nodes
+	 * @return array<string, Node>
+	 */
+	private static function walk( array $nodes, string $path ): array {
+		$found = array();
+
+		foreach ( $nodes as $index => $node ) {
+			$found[ "$path/$index" ] = $node;
+			$found                  += self::walk( $node->children(), "$path/$index/children" );
+		}
+
+		return $found;
+	}
+}
