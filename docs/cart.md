@@ -36,6 +36,7 @@ A configured product that waits in a cart is checked again with every page.
 | It became cheaper | The new price and a message. Nothing to do. |
 | It became more expensive | "Please check", the new total, and "Accept new price" or "Reconfigure". The old price stays in the cart, and the checkout is closed. |
 | A choice is gone or sold out | "Please check" with the reason and "Reconfigure". The checkout is closed. |
+| Another plugin now charges for options of the product, too | "This product is not available at the moment." The checkout is closed. The choices stay in the cart and work again as soon as [one of the two is gone](product-screen.md#options-of-two-plugins). |
 
 "Accept new price" agrees to the total that is written there. When the price changed once more since the page was loaded, nothing is accepted, and the page shows the newest one.
 

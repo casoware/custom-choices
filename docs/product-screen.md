@@ -57,3 +57,17 @@ Changes in the list of products, by an import or by another program are never he
 Notice and note go away when the product is repaired, or when the definition is paused or published without it.
 
 Whatever breaks, shoppers are never sold a part that does not fit: the shop checks every choice again before it goes into the cart and before it is paid for. An optional part can then not be chosen. Where the part is required, the product cannot be bought until you repair it.
+
+## Options of two plugins
+
+When another plugin charges for options of a product that has choices, too, nobody can buy the product. The shopper would see the options of both, and could pay for something that is not in the box. The product page then says *This product is not available at the moment*, and so do the cart and the checkout. A variation that no definition is for is sold as before.
+
+This also happens after a definition was published: somebody saves options in the other plugin, switches that plugin on, or moves a product into a category that a definition is for.
+
+- a notice above the products and the definitions names the products,
+- the product has the note *Has the options of two plugins* in the list,
+- the log of WooCommerce names each product once.
+
+The product screen checks its own product, and the list of products the ones it shows. A product that you have not opened is named as soon as a shopper was refused. The notice, the note and the log know up to 50 products at a time.
+
+There are three ways out: [import the dropdowns](import.md), remove them in the other plugin, or exclude the product from the definition. The next page that a shopper opens sells the product again, and carts with it can be paid for. If the shop keeps finished pages in a cache, clear it, because it can hold the page from before.

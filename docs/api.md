@@ -68,6 +68,7 @@ A selection that cannot be bought is answered with the status of its first issue
 - `selection` is the selection as JSON **text**. WordPress would turn an empty object inside the request into a list.
 - `requestId` is a random text of your choice. Repeat a request that got no answer with the same ID and the same body: it is carried out once. Every other request needs a new ID.
 - Nothing is changed when an operation is refused. The error has a code such as `cwchoice_quote_changed`, and the issues in `data.issues`.
+- `owner_conflict` (409) means that nobody can buy the product for now, because [another plugin charges for options of it](product-screen.md#options-of-two-plugins). A quote has it as an issue, and the routes of WooCommerce answer with `cwchoice_owner_conflict`. A configured product in the cart is `blocked` until then and recovers by itself.
 
 The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers` and `removable`, which is `false` for a part that cannot go alone.
 

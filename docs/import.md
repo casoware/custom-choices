@@ -111,7 +111,7 @@ If a page cache or a delivery network holds your product pages, empty it for the
 - The definition stays in the library, paused and for no product. You can switch again later.
 - An earlier revision of it was for the product. While the other plugin is active, the library refuses to publish that revision again, because both would then offer options. Use the switch, which puts the dropdowns aside in the same step.
 
-Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*.
+Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*, and [nobody can buy it](product-screen.md#options-of-two-plugins) as long as the other plugin is active.
 
 ## A definition of your own instead
 
@@ -120,6 +120,8 @@ You can also write a definition by hand for a product that has old dropdowns, or
 - import the dropdowns, as above
 - remove the dropdowns of the product in the other plugin. If a group for many products applies to it, exclude the product from the group there.
 - exclude the product from the definition, under **Where it applies**
+
+When the dropdowns come after the definition, [the product cannot be bought](product-screen.md#options-of-two-plugins) until you take one of these ways.
 
 ## Before you remove the plugin
 
