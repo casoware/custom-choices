@@ -178,6 +178,6 @@ final readonly class PreviewView {
 
 	/** The balance can belong to a parent that the evaluation did not need. */
 	private function name( int $id ): string {
-		return $this->shop?->catalog->product( $id )->name ?? get_the_title( $id );
+		return $this->shop?->catalog->product( $id )->name ?? (string) get_post_field( 'post_title', $id, 'raw' );
 	}
 }

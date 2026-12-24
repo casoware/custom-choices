@@ -450,7 +450,7 @@ final readonly class DefinitionsRoutes {
 			return __( 'The definition is in an open cart. Pause it, and move it to the trash when the cart is gone.', 'casoware-custom-choices' );
 		}
 
-		$name = html_entity_decode( get_the_title( $refusal->host_id ), ENT_QUOTES, 'UTF-8' );
+		$name = html_entity_decode( (string) get_post_field( 'post_title', $refusal->host_id, 'raw' ), ENT_QUOTES, 'UTF-8' );
 
 		/* translators: %s: name of a product. */
 		return sprintf( __( 'The definition is published for the product "%s". Pause it first, or change its targets.', 'casoware-custom-choices' ), $name );
