@@ -95,14 +95,17 @@ final class PublicationCheckTest extends StoreTestCase {
 		$this->assertSame( array( 'host', 'missing_price', 100 ), self::problems( $cable )[0] );
 	}
 
-	/** What the shopper may take out of the group has to be for sale on its own. */
+	/**
+	 * What always leaves the group has to be for sale on its own. Where the shopper may decide, a component is sold with
+	 * the host, and the form does not offer the other way.
+	 */
 	public function test_an_offer_that_can_stand_alone_needs_a_product_that_does(): void {
 		$this->patch_catalog( array( 300 => array( 'salesMode' => 'component_only' ) ) );
 
 		foreach ( array(
 			'linked'      => array(),
 			'independent' => array( array( 'offer', 'component_only_detach', 300 ) ),
-			'shopper'     => array( array( 'offer', 'component_only_detach', 300 ) ),
+			'shopper'     => array(),
 		) as $link => $expected ) {
 			$nodes          = Vectors::copy( Vectors::read( 'definitions.json' )->definitions->{'cable@7'}->nodes );
 			$nodes[3]->link = $link;

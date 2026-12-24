@@ -105,9 +105,13 @@ describe( 'a warning before a product is saved', () => {
 		const closing = change( {}, { ...facts, mode: 'both' } );
 		closing.after.mode = 'component_only';
 		expect( reasons( closing ) ).toEqual( [] );
-		expect( reasons( closing, undefined, { link: 'shopper' } ) ).toEqual( [
-			'alone',
-		] );
+		// Where the shopper may decide, it is still sold with the main product.
+		expect( reasons( closing, undefined, { link: 'shopper' } ) ).toEqual(
+			[]
+		);
+		expect(
+			reasons( closing, undefined, { link: 'independent' } )
+		).toEqual( [ 'alone' ] );
 	} );
 
 	it( 'follows a variation and its product', () => {

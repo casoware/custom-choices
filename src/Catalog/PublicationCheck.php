@@ -299,7 +299,8 @@ final readonly class PublicationCheck {
 
 		$error = match ( true ) {
 			! $catalog->sells_as_component( $product )                                   => IssueCode::NotAComponent,
-			LinkMode::Linked !== $link && ! $catalog->sells_standalone( $product )       => IssueCode::ComponentOnlyDetach,
+			// Where the shopper may decide, a component is sold with the host, and the evaluator refuses the other way.
+			LinkMode::Independent === $link && ! $catalog->sells_standalone( $product )  => IssueCode::ComponentOnlyDetach,
 			null === $product->active_price                                              => IssueCode::MissingPrice,
 			default                                                                      => null,
 		};

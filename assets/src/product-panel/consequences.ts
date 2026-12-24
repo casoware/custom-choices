@@ -4,7 +4,7 @@ export interface UsedPlace {
 	label: string;
 	/** Null when the whole product is meant. */
 	variationId: number | null;
-	/** `linked` unless the part can become an item of its own. */
+	/** `independent` when the part always becomes an item of its own. */
 	link: string;
 	/** Sales mode of the variation itself; empty without one. */
 	mode: string;
@@ -153,8 +153,7 @@ function reasonsOf(
 		type: product.before.type !== product.after.type,
 		mode: isPart( 'before' ) && ! isPart( 'after' ),
 		alone:
-			place.link !== '' &&
-			place.link !== 'linked' &&
+			place.link === 'independent' &&
 			isSoldAlone( 'before' ) &&
 			! isSoldAlone( 'after' ),
 		price:

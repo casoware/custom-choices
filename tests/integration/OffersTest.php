@@ -390,6 +390,34 @@ final class OffersTest extends StoreTestCase {
 		$this->assertStringNotContainsString( '1800', $public );
 	}
 
+	/** A component keeps its link whatever the shopper says about it, and only that way it is sold. */
+	public function test_a_component_whose_link_is_up_to_the_shopper_is_sold_with_the_host(): void {
+		$this->patch_catalog( array( 300 => array( 'salesMode' => 'component_only' ) ) );
+		self::publish();
+		$definition = DefinitionStore::open()->find( 'cable' );
+		$this->act_as( 'manager' );
+		$published = $this->rest(
+			'POST',
+			'/casoware-custom-choices/v1/definitions/cable/publish',
+			array(
+				'lockVersion'      => $definition->lock_version,
+				'expectedRevision' => 7,
+			)
+		);
+		$this->assertSame( 200, $published->get_status(), (string) wp_json_encode( $published->get_data() ) );
+		$this->act_as( null );
+
+		$body = array(
+			'sequence'  => 1,
+			'selection' => json_decode( str_replace( 'cable@7', 'cable@8', self::selection( true ) ) ),
+		);
+		$this->assertSame( array( 403, 'component_only_detach', 'offer' ), self::reason( $this->rest( 'POST', '/casoware-custom-choices/v1/quote', $body ) ) );
+
+		LiveCart::add( str_replace( 'cable@7', 'cable@8', self::selection( false ) ) );
+		$this->assertSame( array(), LiveCart::retail() );
+		$this->assertContains( 300, array_column( WC()->cart->get_cart(), 'product_id' ) );
+	}
+
 	/** S12: hidden in the shop, and still for sale alone. The web server answers in SalesPolicyTest of the suite http. */
 	public function test_an_item_of_its_own_may_be_hidden_in_the_shop(): void {
 		self::publish();
