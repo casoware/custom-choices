@@ -5,14 +5,16 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Engine\Plan;
 
 /**
- * A control as the form shows it. Everything in it is public. A hidden control has no details.
+ * A control as the form shows it. What to_array() returns is public; the reasons for what a rule hides are only for the
+ * server, so that a form can say why an answer is gone. A hidden control has no details.
  */
 final readonly class ControlView {
 	/**
-	 * @param string               $path    Occurrence path; a question about a chosen product has one per product.
-	 * @param bool                 $enabled False when a rule disabled it.
-	 * @param string               $reason  Why it is disabled, in the words of the merchant.
-	 * @param array<string, mixed> $details Of its kind: options, products, limits.
+	 * @param string                $path           Occurrence path; a question about a chosen product has one per product.
+	 * @param bool                  $enabled        False when a rule disabled it.
+	 * @param string                $reason         Why a rule disabled or hid it, in the words of the merchant.
+	 * @param array<string, mixed>  $details        Of its kind: options, products, limits.
+	 * @param array<string, string> $hidden_options Why a rule hid an option, by option ID.
 	 */
 	public function __construct(
 		public string $path,
@@ -26,6 +28,7 @@ final readonly class ControlView {
 		public bool $required,
 		public string $reason,
 		public array $details,
+		public array $hidden_options = array(),
 	) {}
 
 	/**

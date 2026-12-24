@@ -137,8 +137,9 @@ final readonly class Evaluator {
 			$is_visible,
 			$control->is_active(),
 			$control->is_required(),
-			$control->disabled_reason() ?? '',
-			$is_visible ? $details : array()
+			$control->reason(),
+			$is_visible ? $details : array(),
+			$control->hidden_options()
 		);
 	}
 

@@ -22,13 +22,13 @@ use Casoware\CustomChoices\Engine\Selection\Choice;
  * Effects only ever take something away or ask for more, so their order does not matter.
  */
 final class Control {
-	private bool $hidden      = false;
+	private ?string $hidden   = null;
 	private bool $required    = false;
 	private ?string $disabled = null;
 	private ?int $min_units   = null;
 	private ?int $max_units   = null;
 
-	/** @var array<string, true> */
+	/** @var array<string, string> Reason by option ID. */
 	private array $hidden_options = array();
 
 	/** @var array<string, string> Reason by option ID. */
@@ -64,7 +64,7 @@ final class Control {
 	public function apply( Effect $effect, string $reason ): void {
 		if ( null !== $effect->option ) {
 			if ( EffectType::Hide === $effect->type ) {
-				$this->hidden_options[ $effect->option ] = true;
+				$this->hidden_options[ $effect->option ] ??= $reason;
 			}
 
 			$this->refused_options[ $effect->option ] ??= $reason;
@@ -72,7 +72,7 @@ final class Control {
 		}
 
 		match ( $effect->type ) {
-			EffectType::Hide      => $this->hidden     = true,
+			EffectType::Hide      => $this->hidden   ??= $reason,
 			EffectType::Disable   => $this->disabled ??= $reason,
 			EffectType::Require   => $this->required   = true,
 			EffectType::AllowOnly => $this->refuse_products( array_diff( $this->candidate_ids(), $effect->products ), $reason ),
@@ -85,7 +85,7 @@ final class Control {
 	 * Withdrawn by the merchant, hidden by a rule, or a question about a product that cannot be chosen.
 	 */
 	public function is_hidden(): bool {
-		return ! $this->node->visible || $this->hidden || ( null !== $this->parent && ! $this->parent->is_active() );
+		return ! $this->node->visible || null !== $this->hidden || ( null !== $this->parent && ! $this->parent->is_active() );
 	}
 
 	/**
@@ -100,10 +100,21 @@ final class Control {
 	}
 
 	/**
-	 * Why the control is disabled, null when it is not.
+	 * Why a rule hides or disables the control; empty when none does and for a control that the merchant has withdrawn.
 	 */
-	public function disabled_reason(): ?string {
-		return $this->disabled;
+	public function reason(): string {
+		return $this->node->visible ? $this->hidden ?? $this->disabled ?? '' : '';
+	}
+
+	/**
+	 * Options that the merchant offers and a rule hides.
+	 *
+	 * @return array<string, string> Reason by option ID.
+	 */
+	public function hidden_options(): array {
+		$offered = $this->node instanceof FieldNode ? array_column( $this->node->visible_options(), null, 'id' ) : array();
+
+		return array_intersect_key( $this->hidden_options, $offered );
 	}
 
 	/**

@@ -137,6 +137,31 @@ final class EvaluatorTest extends TestCase {
 		$this->assertStringContainsString( 'Not in this length.', (string) json_encode( $form['offer']->to_array() ) );
 	}
 
+	/** The server can say why an answer is gone; the shopper's form does not learn that something is hidden. */
+	public function test_the_reason_for_what_a_rule_hides_stays_on_the_server(): void {
+		$rule  = static fn( string $id, string $reason, string $then ): string => '{"op": "add", "path": "/rules/-", "value": {"id": "' . $id . '", "reason": "' . $reason . '", "when": {"isSet": {"host": "quantity"}}, "then": [' . $then . ']}}';
+		$rules = array(
+			$rule( 'a', 'First reason.', '{"hide": {"field": "sleeve"}}, {"hide": {"field": "color", "option": "red"}}, {"hide": {"field": "color", "option": "old"}}' ),
+			$rule( 'b', 'Second reason.', '{"hide": {"field": "sleeve"}}, {"disable": {"field": "sleeve"}}, {"hide": {"field": "color", "option": "red"}}, {"hide": {"field": "gone"}}, {"disable": {"field": "color", "option": "blue"}}' ),
+		);
+		$color = '"kind": "field", "type": "radio", "label": "Color", "options": [{"id": "red", "label": "Red", "outcome": "none"}, {"id": "blue", "label": "Blue", "outcome": "none"}, {"id": "old", "label": "Old", "outcome": "none", "visible": false}]';
+		$nodes = '{"op": "add", "path": "/nodes/-", "value": {"id": "color", ' . $color . '}}, {"op": "add", "path": "/nodes/-", "value": {"id": "gone", "visible": false, ' . $color . '}}';
+		$only  = '[{"op": "replace", "path": "/answers", "value": {"length": "long"}}]';
+		$plan  = Workbench::plan( 'C01', "[$nodes, " . implode( ', ', $rules ) . ']', $only );
+		$form  = self::controls( $plan->controls );
+
+		$this->assertSame( array(), Workbench::codes( $plan ) );
+		$this->assertSame( array( false, 'First reason.' ), array( $form['sleeve']->visible, $form['sleeve']->reason ) );
+		$this->assertSame( array( 'red' => 'First reason.' ), $form['color']->hidden_options );
+		$this->assertSame( array( false, '', array() ), array( $form['gone']->visible, $form['gone']->reason, $form['gone']->hidden_options ) );
+		$this->assertStringNotContainsString( 'First reason.', $plan->canonical_json() );
+		$this->assertSame( array( 'path', 'node', 'kind', 'type', 'visible' ), array_keys( $form['sleeve']->to_array() ) );
+		$this->assertStringContainsString( 'Second reason.', (string) json_encode( $plan->form() ), 'A disabled option says why.' );
+
+		$form = self::controls( Workbench::plan( 'C01', "[$nodes, " . implode( ', ', array_reverse( $rules ) ) . ']', $only )->controls );
+		$this->assertSame( array( 'Second reason.', array( 'red' => 'Second reason.' ) ), array( $form['sleeve']->reason, $form['color']->hidden_options ) );
+	}
+
 	public function test_the_form_gets_colors_and_pictures(): void {
 		$nodes = '[
 			{"op": "add", "path": "/nodes/-", "value": {"id": "photo", "kind": "display", "type": "image", "label": "The cable, coiled", "imageId": 41}},
