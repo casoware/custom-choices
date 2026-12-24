@@ -22,6 +22,13 @@ final class Shopper {
 	}
 
 	/**
+	 * @return list<string> The names.
+	 */
+	public function cookies(): array {
+		return array_keys( $this->cookies );
+	}
+
+	/**
 	 * Submit a form.
 	 *
 	 * @param array<string, mixed> $fields

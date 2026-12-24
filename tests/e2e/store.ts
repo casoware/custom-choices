@@ -81,6 +81,22 @@ export class Store {
 		await this.call( 'POST', 'checkout', { kind } );
 	}
 
+	/**
+	 * Show products with the Add to Cart + Options block, or with the form that the theme comes with.
+	 * @param kind
+	 */
+	async useProductPage( kind: 'classic' | 'block' ): Promise< void > {
+		await this.call( 'POST', 'product-page', { kind } );
+	}
+
+	/**
+	 * Publish a definition of tests/fixtures/definitions.json.
+	 * @param key Such as `cable@7`.
+	 */
+	async publish( key: string ): Promise< void > {
+		await this.call( 'POST', 'definition', { key } );
+	}
+
 	/** Run the actions that are due in Action Scheduler. */
 	async runActions(): Promise< void > {
 		await this.call( 'POST', 'actions' );

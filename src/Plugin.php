@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
 use Casoware\CustomChoices\Cart\NativeEdits;
+use Casoware\CustomChoices\Cart\Operations;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
@@ -15,13 +16,21 @@ use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
+use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
+use Casoware\CustomChoices\Rest\FormRoute;
+use Casoware\CustomChoices\Rest\QuoteRoute;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
+use Casoware\CustomChoices\Storage\RateLimits;
 use Casoware\CustomChoices\Storage\Requests;
 use Casoware\CustomChoices\Storage\Revisions;
+use Casoware\CustomChoices\StoreApi\CartExtension;
+use Casoware\CustomChoices\Storefront\FormHandler;
+use Casoware\CustomChoices\Storefront\FormRenderer;
+use Casoware\CustomChoices\Storefront\Reviews;
 
 /**
  * The one place that creates and connects the objects of the plugin.
@@ -69,6 +78,18 @@ final class Plugin {
 		$stored->register();
 		$checks->register();
 		( new NativeEdits( $groups, $writer ) )->register();
+
+		$limits     = new RateLimits( $database );
+		$limit      = new QuoteLimit( $limits );
+		$operations = new Operations( $groups, $limits );
+		$reviews    = new Reviews();
+		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
+
+		$form->register();
+		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form ) )->register();
+		( new FormRoute( $quotes, $limit ) )->register();
+		( new QuoteRoute( $quotes, $limit ) )->register();
+		( new CartExtension( $operations, $groups ) )->register();
 	}
 
 	public static function activate(): void {

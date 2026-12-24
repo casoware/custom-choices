@@ -1,0 +1,351 @@
+import { announceAdd } from './cart-events';
+import { EVENT_VERSION } from './ready';
+import { toSelection, type Selection } from './fields';
+import { RequestId } from './request';
+import { Server, Unavailable, type Config, type Quote } from './server';
+import { View } from './view';
+
+/** Time without a further change before a price is asked for. */
+const DELAY_MS = 300;
+
+/** Times that new markup may change the choices and need another price, before the script gives up. */
+const MAX_ROUNDS = 5;
+
+/** Nothing is wrong with these before the shopper wants to buy; something is still open. */
+const OPEN = new Set( [ 'required', 'missing_attribute', 'selection_count' ] );
+
+/** One product form with choices: it keeps the price up to date and puts the build into the cart. */
+export class Configurator {
+	private readonly server: Server;
+	private readonly view: View;
+	private readonly requests = new RequestId();
+	private sequence = 0;
+	private timer = 0;
+	private abort = new AbortController();
+
+	/** The price of the choices in the form now; null while it is not known. */
+	private quote: Quote | null = null;
+	private quotedAt = 0;
+	private pending: Promise< Quote | null > | null = null;
+	private wantsToBuy = false;
+	private isSubmitting = false;
+	private last = '';
+
+	/**
+	 * @param root   Element of the configurator.
+	 * @param form   Of WooCommerce, around it.
+	 * @param config From the page.
+	 */
+	constructor(
+		private readonly root: HTMLElement,
+		private readonly form: HTMLFormElement,
+		private readonly config: Config
+	) {
+		this.server = new Server( config );
+		this.view = new View( root, config.texts );
+		this.last = this.body();
+
+		form.addEventListener( 'input', () => this.changed() );
+		form.addEventListener( 'change', () => this.changed() );
+		form.addEventListener( 'reset', () =>
+			window.setTimeout( () => this.changed() )
+		);
+
+		// First in line, because WooCommerce would add the product without its choices.
+		form.addEventListener( 'submit', ( event ) => this.submit( event ), {
+			capture: true,
+		} );
+
+		// Both variation selectors of WooCommerce write the variation into hidden fields without any DOM event.
+		new MutationObserver( () => this.changed() ).observe( form, {
+			attributeFilter: [ 'value' ],
+			subtree: true,
+		} );
+
+		if ( config.quotesAtStart ) {
+			this.schedule();
+		}
+	}
+
+	private get group(): string {
+		return this.field( 'cwchoice_group' );
+	}
+
+	private field( name: string ): string {
+		const value = new FormData( this.form ).get( name );
+		return typeof value === 'string' ? value : '';
+	}
+
+	private selection(): Selection {
+		return toSelection( new FormData( this.form ) );
+	}
+
+	private body(): string {
+		return JSON.stringify( this.selection() );
+	}
+
+	private changed(): void {
+		this.view.openAsks();
+		const body = this.body();
+
+		// Several events tell of one change, and some of none.
+		if ( body === this.last ) {
+			return;
+		}
+
+		this.last = body;
+		this.emit( 'changed', { selection: JSON.parse( body ) } );
+
+		if ( this.quote ) {
+			this.emit( 'invalidated' );
+		}
+
+		this.quote = null;
+		this.schedule();
+	}
+
+	private schedule(): void {
+		this.cancel();
+		this.view.setBusy( true );
+		this.timer = window.setTimeout( () => {
+			this.refresh().catch( ( error ) => this.fail( error ) );
+		}, DELAY_MS );
+	}
+
+	/** Whatever is on its way belongs to older choices. */
+	private cancel(): void {
+		window.clearTimeout( this.timer );
+		this.abort.abort();
+		this.abort = new AbortController();
+		this.pending = null;
+		this.sequence++;
+	}
+
+	/** The price of the choices in the form, asked for if necessary. Null when they changed in the meantime. */
+	private settle(): Promise< Quote | null > {
+		const lifetime = ( this.quote?.ttlSeconds ?? 0 ) * 1000;
+
+		if ( this.quote && Date.now() - this.quotedAt < lifetime ) {
+			return Promise.resolve( this.quote );
+		}
+
+		if ( ! this.pending ) {
+			this.cancel();
+			return this.refresh();
+		}
+
+		return this.pending;
+	}
+
+	private refresh(): Promise< Quote | null > {
+		window.clearTimeout( this.timer );
+		const request = this.ask( this.sequence, this.abort.signal );
+		this.pending = request;
+		return request.finally( () => {
+			if ( this.pending === request ) {
+				this.pending = null;
+			}
+		} );
+	}
+
+	private async ask(
+		sequence: number,
+		signal: AbortSignal
+	): Promise< Quote | null > {
+		this.view.setBusy( true );
+
+		for ( let round = 0; round < MAX_ROUNDS; round++ ) {
+			let quote: Quote;
+
+			try {
+				quote = await this.server.quote(
+					this.selection(),
+					sequence,
+					this.group,
+					signal
+				);
+
+				if ( sequence !== this.sequence ) {
+					return null;
+				}
+
+				if ( this.view.isOutdated( quote ) ) {
+					const html = await this.server.form(
+						new FormData( this.form ),
+						signal
+					);
+
+					if ( sequence !== this.sequence ) {
+						return null;
+					}
+
+					const before = this.body();
+					this.view.replaceControls( html, quote );
+					this.view.openAsks();
+					this.last = this.body();
+
+					// An answer went away with its control, or the shop published other options.
+					if ( this.last !== before ) {
+						continue;
+					}
+				}
+			} catch ( error ) {
+				if ( sequence !== this.sequence ) {
+					return null;
+				}
+				throw error;
+			}
+
+			this.quote = quote;
+			this.quotedAt = Date.now();
+			this.show( quote );
+			return quote;
+		}
+
+		throw new Unavailable( 'network' );
+	}
+
+	private show( quote: Quote ): void {
+		const wrong = quote.issues.filter(
+			( { error } ) => this.wantsToBuy || ! OPEN.has( error )
+		);
+
+		this.view.setBusy( false );
+		this.view.showSummary( quote );
+		this.view.showIssues( wrong, this.wantsToBuy );
+		this.view.showStatus(
+			this.wantsToBuy ? '' : ( quote.issues[ 0 ]?.message ?? '' )
+		);
+
+		if ( quote.valid ) {
+			this.view.announceTotal( quote );
+		} else {
+			this.view.announce( quote.issues[ 0 ]?.message ?? '' );
+		}
+
+		this.emit( 'quote', { quote } );
+	}
+
+	private submit( event: Event ): void {
+		event.preventDefault();
+		event.stopImmediatePropagation();
+
+		if ( ! this.isSubmitting ) {
+			this.buy();
+		}
+	}
+
+	private async buy(): Promise< void > {
+		this.isSubmitting = true;
+		this.wantsToBuy = true;
+		this.view.showStatus( this.config.texts.busy );
+
+		try {
+			const quote = await this.settle();
+
+			if ( ! quote ) {
+				// The shopper went on choosing. The next price tells what is open.
+				this.view.showStatus( '' );
+			} else if ( quote.valid ) {
+				await this.commit( quote );
+			} else {
+				this.show( quote );
+				this.view.focusMessages();
+			}
+		} catch ( error ) {
+			this.fail( error, () => this.buy() );
+		} finally {
+			this.isSubmitting = false;
+		}
+	}
+
+	private async commit( quote: Quote ): Promise< void > {
+		const group = this.group;
+		const data = {
+			op: group ? 'replace' : 'add',
+			// As text, because the Store API would turn empty objects into lists.
+			selection: this.body(),
+			quoteFingerprint: quote.quoteFingerprint ?? '',
+			...( group
+				? {
+						groupId: group,
+						groupVersion: Number(
+							this.field( 'cwchoice_version' )
+						),
+					}
+				: {} ),
+		};
+		const answer = await this.server.operate( {
+			...data,
+			requestId: this.requests.for( JSON.stringify( data ) ),
+		} );
+		this.requests.settle();
+
+		if ( ! answer.done ) {
+			// The offer is another one now. The shopper sees it before anything is bought.
+			this.quote = null;
+			this.cancel();
+			await this.refresh();
+			this.view.showStatus( '' );
+			this.view.showIssues( answer.issues, true );
+			this.view.focusMessages();
+			return;
+		}
+
+		this.wantsToBuy = false;
+		this.emit( 'committed', { selection: JSON.parse( data.selection ) } );
+
+		if ( group || this.config.opensCart ) {
+			window.location.assign( this.config.cartUrl );
+			return;
+		}
+
+		await announceAdd( this.config );
+		this.view.showIssues( [], false );
+		const text = this.config.texts.added;
+		const link = document.createElement( 'a' );
+		link.href = this.config.cartUrl;
+		link.textContent = this.config.texts.viewCart;
+		this.view.showStatus( text, link );
+		this.view.announce( text );
+	}
+
+	/**
+	 * Nothing is lost: the form keeps its choices, and a second attempt repeats the same request.
+	 *
+	 * @param error Whatever went wrong.
+	 * @param again What to try once more. A new price when it is not given.
+	 */
+	private fail( error: unknown, again?: () => void ): void {
+		const reason = error instanceof Unavailable ? error.reason : 'network';
+		const { texts } = this.config;
+		const retry = document.createElement( 'button' );
+		retry.type = 'button';
+		retry.className = 'cwchoice-retry';
+		retry.textContent = texts.retry;
+		retry.addEventListener( 'click', () => {
+			if ( again ) {
+				again();
+			} else {
+				this.view.showStatus( '' );
+				this.schedule();
+			}
+		} );
+
+		this.view.setBusy( false );
+		this.view.showStatus(
+			texts[ reason ],
+			reason === 'login' ? undefined : retry
+		);
+		this.view.announce( texts[ reason ] );
+	}
+
+	private emit( name: string, detail: object = {} ): void {
+		this.root.dispatchEvent(
+			new CustomEvent( `cwchoice:${ name }`, {
+				bubbles: true,
+				detail: { version: EVENT_VERSION, ...detail },
+			} )
+		);
+	}
+}

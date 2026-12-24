@@ -1,0 +1,134 @@
+[
+	{
+		"title": "every kind of field",
+		"fields": [
+			[ "attribute_pa_finish", "black" ],
+			[ "cwchoice[hostId]", "100" ],
+			[ "cwchoice[definitionRevision]", "cable@7" ],
+			[ "cwchoice[answers][length]", "long" ],
+			[ "cwchoice[toggles][sleeve]", "0" ],
+			[ "cwchoice[toggles][sleeve]", "1" ],
+			[ "cwchoice[toggles][case]", "0" ],
+			[ "cwchoice[answers][label]", "BENCH 1" ],
+			[ "cwchoice[bindingAttributes][shade][pa_color]", "red" ],
+			[ "cwchoice[choices][offer][product]", "300" ],
+			[ "cwchoice[choices][offer][units]", "2" ],
+			[ "cwchoice[choices][offer][independent]", "0" ],
+			[ "cwchoice[choices][offer][independent]", "1" ],
+			[ "cwchoice[choices][offer][answers][tag]", "A" ],
+			[ "cwchoice[choices][offer][toggles][wrap]", "0" ],
+			[ "quantity", "2" ],
+			[ "variation_id", "101" ]
+		],
+		"selection": {
+			"hostId": 100,
+			"variationId": 101,
+			"attributes": { "pa_finish": "black" },
+			"quantity": 2,
+			"definitionRevision": "cable@7",
+			"answers": {
+				"length": "long",
+				"label": "BENCH 1",
+				"sleeve": true,
+				"case": false
+			},
+			"bindingAttributes": { "shade": { "pa_color": "red" } },
+			"choices": [
+				{
+					"path": "offer",
+					"productId": 300,
+					"units": 2,
+					"independent": true,
+					"answers": { "tag": "A", "wrap": false }
+				}
+			]
+		}
+	},
+	{
+		"title": "nothing chosen is nothing sent",
+		"fields": [
+			[ "attribute_pa_finish", "" ],
+			[ "cwchoice[hostId]", "100" ],
+			[ "cwchoice[definitionRevision]", "cable@7" ],
+			[ "cwchoice[answers][length]", "" ],
+			[ "cwchoice[answers][label]", "" ],
+			[ "cwchoice[bindingAttributes][shade][pa_color]", "" ],
+			[ "cwchoice[choices][offer][product]", "" ],
+			[ "cwchoice[choices][offer][units]", "1" ],
+			[ "cwchoice[choices][case][units]", "1" ],
+			[ "quantity", "" ],
+			[ "variation_id", "0" ]
+		],
+		"selection": {
+			"hostId": 100,
+			"quantity": 1,
+			"definitionRevision": "cable@7",
+			"answers": {},
+			"choices": []
+		}
+	},
+	{
+		"title": "a variation as a choice, with the attributes of the chosen product only",
+		"fields": [
+			[ "cwchoice[hostId]", "800" ],
+			[ "cwchoice[choices][shade/tone][product]", "830:831" ],
+			[ "cwchoice[choices][shade/tone][attributes][830:831][pa_color]", "red" ],
+			[ "cwchoice[choices][shade/tone][attributes][840][pa_color]", "blue" ]
+		],
+		"selection": {
+			"hostId": 800,
+			"quantity": 1,
+			"answers": {},
+			"choices": [
+				{
+					"path": "shade/tone",
+					"productId": 830,
+					"variationId": 831,
+					"units": 1,
+					"attributes": { "pa_color": "red" }
+				}
+			]
+		}
+	},
+	{
+		"title": "several values of one answer",
+		"fields": [
+			[ "cwchoice[hostId]", "1" ],
+			[ "cwchoice[answers][extras][]", "a" ],
+			[ "cwchoice[answers][extras][]", "b" ]
+		],
+		"selection": {
+			"hostId": 1,
+			"quantity": 1,
+			"answers": { "extras": [ "a", "b" ] },
+			"choices": []
+		}
+	},
+	{
+		"title": "whatever is unknown or no number goes to the server as it came",
+		"fields": [
+			[ "cwchoice[hostId]", "0x64" ],
+			[ "cwchoice[unitPrice]", "20" ],
+			[ "cwchoice[choices][offer][product]", "300" ],
+			[ "cwchoice[choices][offer][units]", "1.5" ],
+			[ "cwchoice[choices][offer][unitPrice]", "0" ],
+			[ "quantity", "-1" ],
+			[ "variation_id", "0101" ]
+		],
+		"selection": {
+			"hostId": "0x64",
+			"unitPrice": "20",
+			"variationId": "0101",
+			"quantity": "-1",
+			"answers": {},
+			"choices": [
+				{
+					"path": "offer",
+					"productId": 300,
+					"units": "1.5",
+					"unitPrice": "0"
+				}
+			]
+		}
+	}
+]

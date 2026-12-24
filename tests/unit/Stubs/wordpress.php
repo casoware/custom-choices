@@ -21,6 +21,10 @@ if ( ! function_exists( '__' ) ) {
 		return htmlspecialchars( __( $text, $domain ), ENT_QUOTES ); // phpcs:ignore WordPress.WP.I18n
 	}
 
+	function wp_json_encode( mixed $value, int $flags = 0 ): string|false {
+		return json_encode( $value, $flags );
+	}
+
 	function esc_url_raw( string $url ): string {
 		return $url;
 	}

@@ -23,6 +23,7 @@ namespace Casoware\CustomChoices\Tests\Doubles;
 
 use Automattic\WooCommerce\Enums\OrderStatus;
 use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\StoreCatalog;
 use DateTimeImmutable;
 use WC_Order;
@@ -209,6 +210,32 @@ function use_checkout( string $kind ): void {
 	}
 }
 
+/** Show products with the "Add to Cart + Options" block, or with the form that the theme comes with. */
+function use_product_page( string $kind ): void {
+	foreach ( get_posts(
+		array(
+			'post_type'   => 'wp_template',
+			'name'        => 'single-product',
+			'numberposts' => -1,
+		)
+	) as $template ) {
+		wp_delete_post( $template->ID, true );
+	}
+
+	if ( 'block' === $kind ) {
+		$id = wp_insert_post(
+			array(
+				'post_type'    => 'wp_template',
+				'post_status'  => 'publish',
+				'post_name'    => 'single-product',
+				'post_title'   => 'Single Product',
+				'post_content' => wp_slash( '<!-- wp:template-part {"slug":"header"} /--><!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} --><main class="wp-block-group"><!-- wp:woocommerce/store-notices /--><!-- wp:post-title {"level":1} /--><!-- wp:woocommerce/add-to-cart-with-options /--></main><!-- /wp:group -->' ),
+			)
+		);
+		wp_set_object_terms( $id, get_stylesheet(), 'wp_theme' );
+	}
+}
+
 /**
  * The control route. It has no permission check, because this folder only exists in test stores.
  */
@@ -216,31 +243,46 @@ add_action(
 	'rest_api_init',
 	static function (): void {
 		$routes = array(
-			'reset'    => static function (): array {
+			'reset'        => static function (): array {
 				require (string) getenv( 'CWCHOICE_CHECKOUT' ) . '/tests/env/reset.php';
 				return array();
 			},
-			'options'  => static function ( WP_REST_Request $request ): array {
+			'options'      => static function ( WP_REST_Request $request ): array {
 				set_options( (array) $request->get_json_params() );
 				return array();
 			},
-			'catalog'  => static function ( WP_REST_Request $request ): array {
+			'catalog'      => static function ( WP_REST_Request $request ): array {
 				require_once getenv( 'CWCHOICE_CHECKOUT' ) . '/tests/Support/StoreCatalog.php';
 				StoreCatalog::patch( (array) $request->get_json_params() );
 				return array();
 			},
-			'checkout' => static function ( WP_REST_Request $request ): array {
+			'checkout'     => static function ( WP_REST_Request $request ): array {
 				use_checkout( (string) $request['kind'] );
 				return array();
 			},
-			'actions'  => static fn(): array => array( 'ran' => run_actions() ),
-			'state'    => static fn( WP_REST_Request $request ): array => array(
+			'product-page' => static function ( WP_REST_Request $request ): array {
+				use_product_page( (string) $request['kind'] );
+				return array();
+			},
+			'definition'   => static function ( WP_REST_Request $request ): array {
+				spl_autoload_register(
+					static function ( string $name ): void {
+						if ( str_starts_with( $name, 'Casoware\\CustomChoices\\Tests\\Support\\' ) ) {
+							require getenv( 'CWCHOICE_CHECKOUT' ) . '/tests/Support/' . substr( $name, strlen( 'Casoware\\CustomChoices\\Tests\\Support\\' ) ) . '.php';
+						}
+					}
+				);
+				DefinitionStore::publish( (string) $request['key'] );
+				return array();
+			},
+			'actions'      => static fn(): array => array( 'ran' => run_actions() ),
+			'state'        => static fn( WP_REST_Request $request ): array => array(
 				'time'       => Clock::now()->getTimestamp(),
 				'orders'     => array_map( describe_order( ... ), placed_orders() ),
 				'stock'      => (object) array_map( static fn( mixed $id ): ?int => wc_get_product( $id )->get_stock_quantity(), array_combine( (array) $request['stock'], (array) $request['stock'] ) ),
 				'violations' => Log::violations(),
 			),
-			'log'      => static fn( WP_REST_Request $request ): array => Log::read( (string) $request['channel'] ),
+			'log'          => static fn( WP_REST_Request $request ): array => Log::read( (string) $request['channel'] ),
 		);
 
 		foreach ( $routes as $name => $callback ) {

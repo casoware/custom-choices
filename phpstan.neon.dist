@@ -8,6 +8,7 @@ parameters:
 		- casoware-custom-choices.php
 		- bin/check-boundaries.php
 		- src
+		- templates
 		- tests
 	excludePaths:
 		analyse:

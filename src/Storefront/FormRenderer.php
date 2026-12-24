@@ -1,0 +1,295 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Storefront;
+
+use Casoware\CustomChoices\Cart\GroupCart;
+use Casoware\CustomChoices\Quote\Offer;
+use Casoware\CustomChoices\Quote\OfferView;
+use Casoware\CustomChoices\Quote\QuoteLimit;
+use Casoware\CustomChoices\Quote\QuoteService;
+use Casoware\CustomChoices\Quote\Rejection;
+use WC_AJAX;
+use WC_Product;
+
+/**
+ * Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the block.
+ *
+ * phpcs:disable WordPress.Security.NonceVerification -- Reads which build to show. Both parameters only work with the
+ * session that they came from.
+ */
+final class FormRenderer {
+	private const HANDLE = 'cwchoice-configurator';
+
+	private const TYPES = array( 'simple', 'variable' );
+
+	/** @var array<int, true> Products whose form is on the page. */
+	private array $shown = array();
+
+	/** @var array<int, FormState> By product. */
+	private array $states = array();
+
+	public function __construct(
+		private readonly QuoteService $quotes,
+		private readonly QuoteLimit $limit,
+		private readonly GroupCart $groups,
+		private readonly Reviews $reviews,
+		private readonly FormHandler $handler,
+	) {}
+
+	public function register(): void {
+		add_action( 'woocommerce_before_add_to_cart_button', array( $this, 'render' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'prepare_page' ) );
+		add_action( 'template_redirect', array( $this, 'prevent_caching' ), 0 );
+		add_action( 'wc_ajax_cwchoice_form', array( $this, 'answer' ) );
+
+		// The controls of WooCommerce that belong to a build: attributes, quantity and button.
+		add_filter( 'woocommerce_product_get_default_attributes', array( $this, 'chosen_attributes' ), 10, 2 );
+		add_filter( 'woocommerce_quantity_input_args', array( $this, 'chosen_quantity' ), 10, 2 );
+		add_filter( 'woocommerce_product_single_add_to_cart_text', array( $this, 'button_text' ), 10, 2 );
+	}
+
+	/** Inside the form of the current product. */
+	public function render(): void {
+		$product = $GLOBALS['product'] ?? null;
+
+		if ( ! $product instanceof WC_Product || isset( $this->shown[ $product->get_id() ] ) || ! $this->is_in_form( $product ) ) {
+			return;
+		}
+
+		$this->shown[ $product->get_id() ] = true;
+		self::enqueue();
+		$this->show( $product, $this->state( $product ) );
+	}
+
+	/** The styles belong into the head, which is written before the form. */
+	public function prepare_page(): void {
+		$product = is_product() ? wc_get_product( get_queried_object_id() ) : null;
+
+		if ( $product instanceof WC_Product && $this->is_in_form( $product ) ) {
+			self::enqueue();
+		}
+	}
+
+	/** A page with a build shows what one shopper chose. */
+	public function prevent_caching(): void {
+		if ( self::has_request() ) {
+			wc_maybe_define_constant( 'DONOTCACHEPAGE', true );
+			nocache_headers();
+		}
+	}
+
+	/**
+	 * `?wc-ajax=cwchoice_form`: the form with the posted choices. The script asks for it when an answer changed what
+	 * there is to choose, so that the markup always comes from the templates.
+	 */
+	public function answer(): void {
+		$fields     = wp_unslash( $_POST );
+		$submission = $this->handler->read( $fields );
+		$product    = wc_get_product( $submission->host_id() );
+
+		if ( ! $product instanceof WC_Product || 'publish' !== $product->get_status() || post_password_required( $product->get_id() ) || null === $this->placement( $product ) ) {
+			wp_die( '', '', array( 'response' => 404 ) );
+		}
+
+		try {
+			$this->limit->take( 'form' );
+		} catch ( Rejection ) {
+			wp_die( '', '', array( 'response' => 429 ) );
+		}
+
+		$group = is_string( $fields['cwchoice_group'] ?? null ) && '' !== $fields['cwchoice_group'] ? sanitize_key( $fields['cwchoice_group'] ) : null;
+
+		wc_nocache_headers();
+		$this->show( $product, new FormState( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );
+		wp_die( '', '', array( 'response' => 200 ) );
+	}
+
+	/**
+	 * @param mixed $attributes By axis.
+	 */
+	public function chosen_attributes( mixed $attributes, mixed $product ): mixed {
+		$state = $this->requested( $product );
+
+		return null === $state || $state->is_fresh() ? $attributes : $state->submission->attributes();
+	}
+
+	public function chosen_quantity( mixed $arguments, mixed $product ): mixed {
+		$state = $this->requested( $product );
+
+		return ! is_array( $arguments ) || null === $state || $state->is_fresh() ? $arguments : array( 'input_value' => $state->submission->quantity() ) + $arguments;
+	}
+
+	public function button_text( mixed $text, mixed $product ): mixed {
+		return null === $this->requested( $product )?->group ? $text : __( 'Update cart', 'casoware-custom-choices' );
+	}
+
+	private function show( WC_Product $product, FormState $state ): void {
+		$id     = $product->get_id();
+		$offer  = null === $state->offer->plan ? $this->quotes->form( $id ) : $state->offer;
+		$form   = new FormView( $id, $offer, $state->submission, $state->is_fresh(), $state->is_submitted() );
+		$quote  = new OfferView( $state->offer );
+		$errors = $state->is_submitted() ? ( $offer === $state->offer ? $form->errors() : array_map( static fn( string $message ): array => self::error( $message ), $state->offer->messages() ) ) : array();
+
+		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ) ) as $message ) {
+			array_unshift( $errors, self::error( $message ) );
+		}
+
+		Template::render(
+			'configurator',
+			array(
+				'id'      => FormView::id( $id, 'form' ),
+				'product' => $id,
+				'config'  => self::config( $form->has_defaults() && $state->is_fresh() ),
+				'hidden'  => array_filter(
+					array(
+						'cwchoice[hostId]'             => (string) $id,
+						'cwchoice[definitionRevision]' => (string) $offer->plan?->revisions,
+						'cwchoice_group'               => (string) $state->group,
+						'cwchoice_version'             => null === $state->group ? '' : (string) $state->version,
+						'cwchoice_review'              => $state->token,
+						'cwchoice_quote'               => '' === $state->token ? '' : (string) $state->offer->plan?->quote_fingerprint,
+					),
+					static fn( string $value ): bool => '' !== $value
+				),
+				'message' => array(
+					'id'     => FormView::id( $id, 'messages' ),
+					'errors' => $errors,
+					'notice' => self::notice( $state ),
+				),
+				'fields'  => $form->fields(),
+				'summary' => $state->is_fresh() ? null : $quote->summary(),
+			)
+		);
+	}
+
+	private static function notice( FormState $state ): string {
+		return match ( true ) {
+			'' !== $state->token && $state->offer->is_valid() && null === $state->group => __( 'Please check your choices and the price. Then add the product to your cart.', 'casoware-custom-choices' ),
+			'' !== $state->token && $state->offer->is_valid() => __( 'Please check your choices and the price. Then update your cart.', 'casoware-custom-choices' ),
+			default => '',
+		};
+	}
+
+	/**
+	 * @return array{message: string, target: string}
+	 */
+	private static function error( string $message ): array {
+		return array(
+			'message' => $message,
+			'target'  => '',
+		);
+	}
+
+	/** Whether the choices of a product belong into its add form. The merchant can place them elsewhere. */
+	private function is_in_form( WC_Product $product ): bool {
+		return in_array( $product->get_type(), self::TYPES, true ) && 'form' === $this->placement( $product );
+	}
+
+	private function placement( WC_Product $product ): ?string {
+		return $this->quotes->placement( $product->get_id(), $product->is_type( 'variable' ) ? array_map( intval( ... ), $product->get_children() ) : array() );
+	}
+
+	private function offer( Submission $submission, ?string $group ): Offer {
+		return $this->quotes->quote( $submission->json(), $group );
+	}
+
+	/** The build that this page was asked to show, or null for an ordinary page. */
+	private function requested( mixed $product ): ?FormState {
+		return self::has_request() && $product instanceof WC_Product && is_product() && get_queried_object_id() === $product->get_id() ? $this->state( $product ) : null;
+	}
+
+	private static function has_request(): bool {
+		return isset( $_GET[ FormHandler::REVIEW ] ) || isset( $_GET[ FormHandler::EDIT ] );
+	}
+
+	private function state( WC_Product $product ): FormState {
+		return $this->states[ $product->get_id() ] ??= $this->read_state( $product->get_id() );
+	}
+
+	private function read_state( int $product_id ): FormState {
+		$token = self::parameter( FormHandler::REVIEW );
+		$edit  = self::parameter( FormHandler::EDIT );
+
+		if ( null !== WC()->cart && '' !== $token ) {
+			$review = $this->reviews->find( $token );
+
+			if ( $review && $product_id === $review['product'] ) {
+				$submission = Submission::from_json( $review['selection'] );
+
+				return new FormState( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'] );
+			}
+
+			return $this->fresh( $product_id, array( __( 'Your choices are no longer stored. Please choose again.', 'casoware-custom-choices' ) ) );
+		}
+
+		if ( null !== WC()->cart && '' !== $edit ) {
+			$group      = $this->groups->groups()[ $edit ] ?? null;
+			$submission = null === $group ? Submission::none() : Submission::from_json( $group->selection );
+
+			return null === $group || $product_id !== $submission->host_id()
+				? $this->fresh( $product_id, Rejection::because( 'group_gone' )->messages() )
+				: new FormState( $submission, $this->quotes->again( $group->selection, $group->id ), $group->id, $group->version );
+		}
+
+		return $this->fresh( $product_id );
+	}
+
+	/**
+	 * @param list<string> $messages
+	 */
+	private function fresh( int $product_id, array $messages = array() ): FormState {
+		return new FormState( Submission::none(), $this->quotes->form( $product_id ), messages: $messages );
+	}
+
+	private static function parameter( string $name ): string {
+		return is_string( $_GET[ $name ] ?? null ) ? sanitize_text_field( wp_unslash( $_GET[ $name ] ) ) : '';
+	}
+
+	private static function enqueue(): void {
+		if ( ! wp_script_is( self::HANDLE, 'registered' ) ) {
+			$asset = require dirname( CWCHOICE_FILE ) . '/build/configurator.asset.php';
+
+			wp_register_script( self::HANDLE, plugins_url( 'build/configurator.js', CWCHOICE_FILE ), $asset['dependencies'], $asset['version'], true );
+			wp_register_style( self::HANDLE, plugins_url( 'build/style-configurator.css', CWCHOICE_FILE ), array(), $asset['version'] );
+			wp_style_add_data( self::HANDLE, 'rtl', 'replace' );
+		}
+
+		wp_enqueue_script( self::HANDLE );
+		wp_enqueue_style( self::HANDLE );
+	}
+
+	/**
+	 * What the script needs to know.
+	 *
+	 * @param bool $quotes_at_start Whether there is something to pay for before the shopper does anything.
+	 * @return array<string, mixed>
+	 */
+	private static function config( bool $quotes_at_start ): array {
+		return array(
+			'quoteUrl'      => rest_url( 'casoware-custom-choices/v1/quote' ),
+			'formUrl'       => WC_AJAX::get_endpoint( 'cwchoice_form' ),
+			'storeUrl'      => rest_url( 'wc/store/v1/cart' ),
+			'fragmentsUrl'  => WC_AJAX::get_endpoint( 'get_refreshed_fragments' ),
+			'cartUrl'       => wc_get_cart_url(),
+			'storeNonce'    => wp_create_nonce( 'wc_store_api' ),
+			// Without it WordPress takes a customer for a guest. A guest needs none, and the page may come from a cache.
+			'restNonce'     => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+			'opensCart'     => 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ),
+			'quotesAtStart' => $quotes_at_start,
+			'texts'         => array(
+				/* translators: %s: price of the product with all choices. */
+				'total'    => __( 'Total before coupons: %s', 'casoware-custom-choices' ),
+				'check'    => __( 'Please check your choices:', 'casoware-custom-choices' ),
+				'busy'     => __( 'One moment…', 'casoware-custom-choices' ),
+				'added'    => __( 'Added to your cart.', 'casoware-custom-choices' ),
+				'viewCart' => __( 'View cart', 'casoware-custom-choices' ),
+				'retry'    => __( 'Try again', 'casoware-custom-choices' ),
+				'network'  => __( 'The shop did not answer. Your choices are still here.', 'casoware-custom-choices' ),
+				'limit'    => __( 'Too many requests. Please wait a moment.', 'casoware-custom-choices' ),
+				'login'    => __( 'This page is out of date. Please reload it.', 'casoware-custom-choices' ),
+			),
+		);
+	}
+}

@@ -5,9 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Cart\GroupState;
-use Casoware\CustomChoices\Cart\Outcome;
 use Casoware\CustomChoices\Engine\Json;
-use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
@@ -18,9 +16,13 @@ use stdClass;
 
 /**
  * Vectors with a real cart: every amount is read from what WooCommerce charges. Which vectors run is in the manifest.
+ *
+ * Each case runs three times in a fresh store: with the service alone, through the form without JavaScript, and through
+ * the Store API. All three have to meet the vector, and to leave the same cart and the same plans.
  */
 final class GroupCartVectorsTest extends StoreTestCase {
 	private Vector $vector;
+	private Channel $channel;
 
 	/** @var list<string> */
 	private array $selections;
@@ -34,8 +36,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 	/** @var array<string, array<mixed>> Rows and answers of a group right after its commit. */
 	private array $committed = array();
 
-	private ?Offer $quote     = null;
-	private ?Outcome $outcome = null;
+	private ?Answer $answer = null;
 
 	/** Rows, retail rows, coupons and totals before the last step. */
 	private string $before = '';
@@ -45,7 +46,34 @@ final class GroupCartVectorsTest extends StoreTestCase {
 
 	#[DataProvider( 'vectors' )]
 	public function test_a_vector_in_the_cart_of_the_store( Vector $vector ): void {
+		$expected = $this->run_with( $vector, new ServiceChannel() );
+		$this->start_over();
+		$classic = $this->run_with( $vector, new ClassicChannel( $this->capture( ... ), fn() => $this->next_request() ) );
+		$this->start_over();
+		$store_api = $this->run_with( $vector, new StoreApiChannel( $this->rest( ... ) ) );
+
+		$this->assertSame( $expected, $store_api, 'Store API' );
+		$this->assertSame( $expected, $classic, 'Form without JavaScript' );
+	}
+
+	/** The store, the shopper and this case as they were at the beginning. */
+	private function start_over(): void {
+		$this->tearDown();
+		$this->setUp();
+
+		$this->stored    = array();
+		$this->names     = array();
+		$this->committed = array();
+		$this->counts    = array();
+		$this->answer    = null;
+	}
+
+	/**
+	 * @return array<string, mixed> Everything that has to be the same in every channel.
+	 */
+	private function run_with( Vector $vector, Channel $channel ): array {
 		$this->vector     = $vector;
+		$this->channel    = $channel;
 		$this->selections = array_map( Json::canonical( ... ), $vector->inputs );
 		$this->patch_catalog( $vector->catalog );
 
@@ -71,7 +99,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 				$this->change( $action );
 			}
 
-			if ( null !== $this->outcome?->rejection ) {
+			if ( null !== $this->answer && ! $this->answer->is_done() ) {
 				break;
 			}
 		}
@@ -79,12 +107,17 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		$error = array_intersect_key( $vector->expect, array_flip( array( 'error', 'path', 'owner', 'httpStatus' ) ) );
 
 		if ( array() === $error ) {
-			$this->assertNull( $this->outcome?->rejection?->details() );
+			$this->assertSame( array(), $this->answer?->messages );
 		} else {
-			$actual = array_intersect_key( ( $this->outcome?->rejection?->details()[0] ?? array() ) + array( 'httpStatus' => $this->outcome?->rejection?->http_status() ), $error );
-			ksort( $error );
-			ksort( $actual );
-			$this->assertSame( $error, $actual );
+			$this->assertNotSame( array(), $this->answer?->messages );
+
+			if ( null !== $this->answer->issues ) {
+				$actual = array_intersect_key( $this->answer->issues[0] + array( 'httpStatus' => $this->answer->status ), $error );
+				ksort( $error );
+				ksort( $actual );
+				$this->assertSame( $error, $actual );
+			}
+
 			$this->assertSame( $this->before, $this->state(), 'A refused step leaves the cart as it was' );
 
 			$this->next_request();
@@ -94,6 +127,20 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		foreach ( array_diff_key( $vector->expect, $error ) as $key => $expected ) {
 			$this->assert_result( $key, $expected );
 		}
+
+		$plans = array();
+
+		foreach ( $this->names as $name => $id ) {
+			$group          = LiveCart::groups()->groups()[ $id ] ?? null;
+			$plans[ $name ] = null === $group ? null : array( LiveCart::rows()[ $id ], json_decode( $group->selection, true ), (string) wp_json_encode( LiveCart::quotes()->again( $group->selection, $id )->plan?->to_array() ) );
+		}
+
+		return array(
+			'messages' => $this->answer->messages,
+			'plans'    => $plans,
+			'retail'   => LiveCart::retail(),
+			'totals'   => WC()->cart->get_totals(),
+		);
 	}
 
 	/**
@@ -151,11 +198,10 @@ final class GroupCartVectorsTest extends StoreTestCase {
 				$this->commit( $argument ?? 'A' );
 				break;
 			case 'quote':
-				$this->quote = LiveCart::quotes()->quote( $this->selections[0] );
-				$this->assertTrue( $this->quote->is_valid() );
+				$this->channel->quote( 'A', $this->selections[0] );
 				break;
 			case 'commitOldQuote':
-				$this->outcome = LiveCart::groups()->add( 'request-of-A', $this->selections[0], (string) $this->quote?->plan?->quote_fingerprint );
+				$this->answer = $this->channel->commit( 'A' );
 				break;
 			case 'recalculate':
 				WC()->cart->calculate_totals();
@@ -184,7 +230,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 				$this->next_request();
 				break;
 			case 'undo':
-				$this->outcome                = LiveCart::groups()->undo( 'request-undo', $this->names['A'] );
+				$this->answer                 = $this->channel->undo( $this->names['A'] );
 				$this->counts['restoredRows'] = count( LiveCart::rows()[ $this->names['A'] ] );
 				$this->assertSame( $this->committed['A'], $this->facts( 'A' ) );
 				break;
@@ -194,14 +240,23 @@ final class GroupCartVectorsTest extends StoreTestCase {
 	}
 
 	private function commit( string $name ): void {
-		$selection     = $this->selections[ 'B' === $name ? 1 : 0 ] ?? $this->selections[0];
-		$this->outcome = LiveCart::groups()->add( "request-of-$name", $selection, LiveCart::fingerprint( $selection ) );
+		$ids = array_keys( LiveCart::groups()->groups() );
 
-		if ( null !== $this->outcome->group ) {
-			$this->assertSame( isset( $this->names[ $name ] ), $this->outcome->is_replay );
-			$this->names[ $name ]     = $this->outcome->group->id;
+		// A second time, the same submission arrives again.
+		if ( ! isset( $this->names[ $name ] ) ) {
+			$this->channel->quote( $name, $this->selections[ 'B' === $name ? 1 : 0 ] ?? $this->selections[0] );
+		}
+
+		$this->answer = $this->channel->commit( $name );
+		$new          = array_values( array_diff( array_keys( LiveCart::groups()->groups() ), $ids ) );
+
+		if ( $this->answer->is_done() ) {
+			$this->assertCount( isset( $this->names[ $name ] ) ? 0 : 1, $new );
+			$this->names[ $name ]   ??= $new[0];
 			$this->committed[ $name ] = $this->facts( $name );
-			$this->assertStringContainsString( '"definitionRevision":"' . $this->vector->inputs[0]->definitionRevision . '"', $this->outcome->group->selection );
+			$this->assertStringContainsString( '"definitionRevision":"' . $this->vector->inputs[0]->definitionRevision . '"', LiveCart::groups()->groups()[ $this->names[ $name ] ]->selection );
+		} else {
+			$this->assertSame( array(), $new );
 		}
 	}
 
@@ -220,18 +275,11 @@ final class GroupCartVectorsTest extends StoreTestCase {
 					DefinitionStore::open()->publish( $stored->key, $draft->lock_version, $published->revision - 1 );
 					break;
 				case 'editQuantity':
-					$this->outcome = LiveCart::groups()->quantity( 'request-quantity', $group->id, $group->version, $value );
+					$this->answer = $this->channel->quantity( $group->id, $value );
 					break;
 				case 'edit':
-					$selection = json_decode( $group->selection );
-
-					foreach ( get_object_vars( $value ) as $node => $answer ) {
-						$selection->answers->{$node} = $answer;
-					}
-
-					$selection     = Json::canonical( $selection );
-					$this->outcome = LiveCart::groups()->replace( 'request-edit', $group->id, $group->version, $selection, LiveCart::fingerprint( $selection, $group->id ) );
-					$this->assertSame( array( $group->id, $group->version + 1 ), array( $this->outcome->group?->id, $this->outcome->group?->version ) );
+					$this->answer = $this->channel->edit( $group->id, $value );
+					$this->assertSame( $group->version + 1, LiveCart::groups()->groups()[ $group->id ]->version );
 					break;
 				default:
 					$this->fail( "No action $name" );
@@ -245,7 +293,7 @@ final class GroupCartVectorsTest extends StoreTestCase {
 		$first  = $groups[ $this->names['A'] ?? '' ] ?? null;
 		$actual = match ( $key ) {
 			'unchanged'         => $this->before === $this->state(),
-			'newSubtotal'       => $this->outcome?->rejection?->offer?->plan?->subtotal,
+			'newSubtotal'       => LiveCart::quotes()->quote( $this->selections[0] )->plan?->subtotal,
 			'groups'            => count( $groups ),
 			'preCouponSubtotal' => LiveCart::minor( WC()->cart->get_subtotal() ) - $this->retail_amount(),
 			'groupSubtotals'    => array_map( static fn( array $group ): int => array_sum( array_column( $group, 3 ) ), $rows ),
