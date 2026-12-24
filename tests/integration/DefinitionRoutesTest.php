@@ -214,7 +214,8 @@ final class DefinitionRoutesTest extends StoreTestCase {
 	 * What shoppers get for the product 100 in a new request: the definitions of its form, whether it can be bought as
 	 * it is, and the states of the groups in the cart.
 	 *
-	 * @return array{string, bool, list<string>}
+	 * @return list<mixed>
+	 * @phpstan-impure
 	 */
 	private function shop(): array {
 		$this->next_request();

@@ -337,8 +337,11 @@ final class PreviewTest extends StoreTestCase {
 	 * The lowest and the highest price that a list shows for a product.
 	 *
 	 * @return array{string, string}
+	 * @phpstan-impure
 	 */
-	private static function range( WC_Product_Variable $product ): array {
+	private static function range( mixed $product ): array {
+		self::assertInstanceOf( WC_Product_Variable::class, $product );
+
 		return array( (string) $product->get_variation_price( 'min' ), (string) $product->get_variation_price( 'max', true ) );
 	}
 
