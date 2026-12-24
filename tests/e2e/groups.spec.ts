@@ -245,6 +245,9 @@ for ( const kind of CARTS ) {
 			// The last thing in the cart leaves an empty page with the way back.
 			await cart.remover( cart.row( 'Demo Mat' ) ).click();
 			await expect( cart.rows() ).toHaveCount( 5 );
+			// The classic cart moves the focus to its message again half a second after a change, which can fall
+			// between the two steps of the keyboard below. A new page has no message and no such timer.
+			await cart.open( store );
 			await cart.remover( cart.row( 'Cab' ) ).focus();
 			await page.keyboard.press( 'Enter' );
 			await expect( cart.rows() ).toHaveCount( 0 );

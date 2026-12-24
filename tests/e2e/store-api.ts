@@ -67,6 +67,7 @@ export class StoreApi {
 	}
 
 	async quote( selection: unknown ): Promise< {
+		sequence: number;
 		issues: { error: string; path: string }[];
 		quoteFingerprint: string;
 	} > {

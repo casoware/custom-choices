@@ -283,20 +283,49 @@ async function expectNoOrder(
 	await staff.close();
 }
 
+/** What the quote route answers, as far as a refusal needs it. */
+type QuoteAnswer = {
+	sequence: number;
+	issues: { error: string; path: string }[];
+};
+
 /**
- * The last answer to the question for a price names the missing answer of the vector.
+ * The answers of the quote route from now on. One that the script gave up on is none.
+ *
+ * @param page
+ */
+function quoteAnswers( page: Page ): Promise< QuoteAnswer | null >[] {
+	const answers: Promise< QuoteAnswer | null >[] = [];
+	page.on( 'response', ( response ) => {
+		if ( response.url().includes( '/quote' ) ) {
+			answers.push( response.json().catch( () => null ) );
+		}
+	} );
+	return answers;
+}
+
+/**
+ * The answer to the last question for a price names the missing answer of the vector. The script may have it
+ * before the button is pressed, or ask for it then.
  *
  * @param entry
- * @param answers Of the quote route, in the order in which they came.
+ * @param answers Of the quote route.
  */
 async function expectRefused(
 	entry: Vector,
-	answers: Promise< { issues: { error: string; path: string }[] } >[]
+	answers: Promise< QuoteAnswer | null >[]
 ): Promise< void > {
-	await expect.poll( () => answers.length ).toBeGreaterThan( 0 );
-	expect( ( await answers.at( -1 ) )?.issues ).toMatchObject( [
-		{ error: entry.expect.error, path: entry.expect.path },
-	] );
+	await expect
+		.poll( async () => {
+			const given = ( await Promise.all( answers ) ).flatMap(
+				( answer ) => answer ?? []
+			);
+			given.sort( ( one, other ) => one.sequence - other.sequence );
+			return given.at( -1 )?.issues ?? [];
+		} )
+		.toMatchObject( [
+			{ error: entry.expect.error, path: entry.expect.path },
+		] );
 }
 
 /**
@@ -389,16 +418,9 @@ for ( const { form, shopper, checkout, vectors } of FLOWS ) {
 				await logIn( page, 'customer' );
 			}
 
-			await choose( page, store, form, entry.input );
 			// The script asks for the price of what the form holds, and buys only what the answer permits.
-			const answers: Promise< {
-				issues: { error: string; path: string }[];
-			} >[] = [];
-			page.on( 'response', ( response ) => {
-				if ( response.url().includes( '/quote' ) ) {
-					answers.push( response.json() );
-				}
-			} );
+			const answers = quoteAnswers( page );
+			await choose( page, store, form, entry.input );
 			await button( page ).click();
 
 			await expect(
