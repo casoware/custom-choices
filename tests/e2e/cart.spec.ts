@@ -96,6 +96,8 @@ for ( const kind of CARTS ) {
 		await cart.remover( cart.row( 'Adapter' ) ).click();
 		await expectRows( page, [ ...THREE_WITHOUT_ADAPTER, MAT ] );
 		await expectGroup( page, id, 16100 );
+		// The shop knows before the page does.
+		await expect( cart.message( 'Adapter' ) ).toBeVisible();
 		await cart.undo().click();
 		await expect( cart.row( 'Adapter' ) ).toBeVisible();
 		expect( sorted( await rows( page ) ) ).toEqual(
@@ -107,6 +109,7 @@ for ( const kind of CARTS ) {
 		await expectRows( page, [ MAT ] );
 		expect( await groups( page ) ).toEqual( [] );
 		await expect( cart.rows() ).toHaveCount( 1 );
+		await expect( cart.message( 'Cab' ) ).toBeVisible();
 		await cart.undo().click();
 		await expect( cart.row( 'Cab' ) ).toBeVisible();
 		expect( await cart.units( cart.row( 'Cab' ) ) ).toBe( 3 );
