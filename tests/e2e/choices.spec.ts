@@ -144,7 +144,10 @@ for ( const form of FORMS ) {
 		await expect( page.locator( '#cwchoice-100-label' ) ).toHaveValue(
 			'BENCH'
 		);
+		// The block replaces its text when it has the cart.
+		await page.waitForLoadState( 'networkidle' );
 		await expect( button( page ) ).toHaveText( /update cart/i );
+		await expect( button( page ) ).toHaveAccessibleName( /update cart/i );
 		await page.locator( '#cwchoice-100-sleeve' ).uncheck();
 		await expect( total( page ) ).toHaveText( '$115.20' );
 		await button( page ).click();

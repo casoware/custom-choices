@@ -49,7 +49,7 @@ final class FormRenderer {
 		// The controls of WooCommerce that belong to a build: attributes, quantity and button.
 		add_filter( 'woocommerce_product_get_default_attributes', array( $this, 'chosen_attributes' ), 10, 2 );
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'chosen_quantity' ), 10, 2 );
-		add_filter( 'render_block_woocommerce/add-to-cart-with-options', array( $this, 'chosen_block_quantity' ), 10, 3 );
+		add_filter( 'render_block_woocommerce/add-to-cart-with-options', array( $this, 'complete_block' ), 10, 3 );
 		add_filter( 'woocommerce_product_single_add_to_cart_text', array( $this, 'button_text' ), 10, 2 );
 	}
 
@@ -125,12 +125,12 @@ final class FormRenderer {
 	}
 
 	/**
-	 * The block writes the quantity of its own state into the field as soon as its script runs, and starts at the
-	 * minimum of the product.
+	 * The script of the block has a state of its own for the quantity and the button, and writes it into the page:
+	 * the minimum quantity of the product, and "2 in cart" for what is in the cart already, which an edit always is.
 	 *
 	 * @param array<string, mixed> $block Parsed.
 	 */
-	public function chosen_block_quantity( string $html, array $block, WP_Block $instance ): string {
+	public function complete_block( string $html, array $block, WP_Block $instance ): string {
 		$state = $this->requested( wc_get_product( $instance->context['postId'] ?? 0 ) );
 		$tags  = new WP_HTML_Tag_Processor( $html );
 
@@ -138,16 +138,47 @@ final class FormRenderer {
 			return $html;
 		}
 
-		$context = json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+		$context = self::block_context( $tags );
 
-		if ( ! is_array( $context['quantity'] ?? null ) ) {
-			return $html;
+		if ( is_array( $context['quantity'] ?? null ) ) {
+			self::set_block_context( $tags, array( 'quantity' => array_fill_keys( array_keys( $context['quantity'] ), $state->submission->quantity() ) ) + $context );
 		}
 
-		$context['quantity'] = array_fill_keys( array_keys( $context['quantity'] ), $state->submission->quantity() );
-		$tags->set_attribute( 'data-wp-context', (string) wp_json_encode( $context, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP ) );
+		while ( null !== $state->group && $tags->next_tag() ) {
+			$context = self::block_context( $tags );
+
+			if ( isset( $context['inTheCartText'], $context['addToCartText'] ) ) {
+				self::set_block_context(
+					$tags,
+					array(
+						'inTheCartText' => $context['addToCartText'],
+						'tempQuantity'  => 0,
+					) + $context
+				);
+			} elseif ( 'state.addToCartAriaLabel' === $tags->get_attribute( 'data-wp-bind--aria-label' ) || 'actions.handlePressedState' === $tags->get_attribute( 'data-wp-on--click' ) ) {
+				// It would read "Add to cart". Without it the button is called what it says.
+				$tags->remove_attribute( 'data-wp-bind--aria-label' );
+				$tags->remove_attribute( 'aria-label' );
+			}
+		}
 
 		return $tags->get_updated_html();
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function block_context( WP_HTML_Tag_Processor $tags ): array {
+		$context = json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+
+		return is_array( $context ) ? $context : array();
+	}
+
+	/**
+	 * @param array<string, mixed> $context Complete.
+	 */
+	private static function set_block_context( WP_HTML_Tag_Processor $tags, array $context ): void {
+		$tags->set_attribute( 'data-wp-context', (string) wp_json_encode( $context, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP ) );
 	}
 
 	public function button_text( mixed $text, mixed $product ): mixed {
