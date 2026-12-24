@@ -197,10 +197,10 @@ final class ImportVectorsTest extends StoreTestCase {
 
 		foreach ( $plan->hosts as $host ) {
 			self::assertSame( array(), $host->prices->differences );
-			$found['cases']                             += $host->prices->cases;
-			$found['sumMinorUnits']                     += $host->prices->old_sum;
-			$found['casesByHost'][ (string) $host->id ]  = $host->prices->cases;
-			$found['incomplete']                         = $found['incomplete'] || $host->prices->is_incomplete();
+			$found['cases']                            += $host->prices->cases;
+			$found['sumMinorUnits']                    += $host->prices->old_sum;
+			$found['casesByHost'][ (string) $host->id ] = $host->prices->cases;
+			$found['incomplete']                        = $found['incomplete'] || $host->prices->is_incomplete();
 			self::assertSame( $host->prices->old_sum, $host->prices->new_sum );
 		}
 

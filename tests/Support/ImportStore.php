@@ -21,7 +21,7 @@ final class ImportStore {
 		$definitions = DefinitionStore::open();
 		$check       = new PublicationCheck( $database, new SnapshotBuilder( $database ), LiveCart::quotes() );
 
-		return new Importer( $database, $definitions, new Publisher( $database, $definitions, $check ), $check, new Leases() );
+		return new Importer( $database, $definitions, new Publisher( $database, $definitions, $check ), new Leases() );
 	}
 
 	/**
@@ -99,7 +99,7 @@ final class ImportStore {
 	 * The reviewed mapping of the vectors: Base is an instruction, Loose is a clip, and the hidden option has none.
 	 *
 	 * @param array<string, mixed> $legacy
-	 * @return array<string, array<int, Decision>> By field ID and option index.
+	 * @return array<array-key, array<int, Decision>> By field ID and option index.
 	 */
 	public static function mapping( array $legacy, string $host ): array {
 		$mapping = array();
