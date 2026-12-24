@@ -11,13 +11,14 @@ import {
 	type ImpactRow,
 	type Issue,
 	type Problem,
+	type Warning,
 	readImpact,
 	validateDefinition,
 } from '../session/api';
 import { ApiError } from '../session/error';
 import { productUrl } from '../settings';
 import { useOnChange } from '../parts/context';
-import { countText, IssueList } from './problems';
+import { countText, IssueList, WarningList, warningText } from './problems';
 
 interface ChangeProps {
 	definition: DefinitionHead;
@@ -98,6 +99,7 @@ export function ChangeDialog( props: ChangeProps ) {
 		issues: [],
 		problems: [],
 	} );
+	const [ warnings, setWarnings ] = useState< Warning[] >( [] );
 	const [ counts, setCounts ] = useState( NOTHING );
 	const [ rows, setRows ] = useState< ImpactRow[] >( [] );
 	const [ error, setError ] = useState( '' );
@@ -135,11 +137,13 @@ export function ChangeDialog( props: ChangeProps ) {
 			setStep( 'checking' );
 			setError( '' );
 			setFound( { issues: [], problems: [] } );
+			setWarnings( [] );
 			setCounts( NOTHING );
 			setRows( [] );
 
 			if ( draft ) {
 				const all: Found = { issues: [], problems: [] };
+				const known: Warning[] = [];
 				let cursor: number | null | undefined;
 
 				do {
@@ -153,6 +157,7 @@ export function ChangeDialog( props: ChangeProps ) {
 					);
 					all.issues.push( ...part.issues );
 					all.problems.push( ...part.problems );
+					known.push( ...part.warnings );
 					cursor = part.next;
 				} while (
 					cursor !== null &&
@@ -166,6 +171,7 @@ export function ChangeDialog( props: ChangeProps ) {
 				}
 
 				setFound( all );
+				setWarnings( known );
 
 				if ( all.issues.length + all.problems.length > 0 ) {
 					setStep( 'ready' );
@@ -300,6 +306,12 @@ export function ChangeDialog( props: ChangeProps ) {
 						props.onGo?.( path );
 					} }
 				/>
+			) }
+			{ step === 'ready' && ! isRefused && warnings.length > 0 && (
+				<>
+					<strong>{ warningText() }</strong>
+					<WarningList warnings={ warnings } />
+				</>
 			) }
 			{ ! isRefused && rows.length > 0 && <Rows rows={ rows } /> }
 			<div className="cwchoice-dialog__buttons">

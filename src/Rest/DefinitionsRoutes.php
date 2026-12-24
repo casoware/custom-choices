@@ -235,6 +235,7 @@ final readonly class DefinitionsRoutes {
 				'valid'    => array() === $found->issues && array() === $found->problems,
 				'issues'   => DefinitionsAnswer::issues( $found->issues ),
 				'problems' => DefinitionsAnswer::problems( $found->problems ),
+				'warnings' => DefinitionsWarnings::of( $found->warnings ),
 				'next'     => $found->next,
 			)
 		);

@@ -50,7 +50,14 @@ import { Conflict } from './conflict';
 import { copyTitle } from './copy-title';
 import { exportFile } from './export-file';
 import { Outline } from './outline';
-import { countText, IssueList, issuesOfParts, present } from './problems';
+import {
+	countText,
+	IssueList,
+	issuesOfParts,
+	present,
+	WarningList,
+	warningText,
+} from './problems';
 import { Revisions } from './revisions';
 
 const NOTHING: never[] = [];
@@ -95,6 +102,7 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 		[ checked, document ]
 	);
 	const problems = checked?.result.problems ?? NOTHING;
+	const warnings = checked?.result.warnings ?? NOTHING;
 	// Beside their source there is no difference between a wrong text and a product that cannot be sold.
 	const placed = useMemo(
 		() =>
@@ -224,6 +232,12 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 							document={ document }
 							onGo={ lead }
 						/>
+					</details>
+				) }
+				{ warnings.length > 0 && (
+					<details className="cwchoice-problems is-warning">
+						<summary>{ warningText() }</summary>
+						<WarningList warnings={ warnings } />
 					</details>
 				) }
 				<div

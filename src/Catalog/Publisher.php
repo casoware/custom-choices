@@ -45,7 +45,9 @@ final readonly class Publisher {
 			return new Findings( $error->issues );
 		}
 
-		return $this->look( $definition, $after );
+		$found = $this->look( $definition, $after );
+
+		return 0 === $after && array() === $found->issues ? new Findings( $found->issues, $found->problems, $found->next, ( new PriceWarnings( $this->database ) )->of( $definition ) ) : $found;
 	}
 
 	/**

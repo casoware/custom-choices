@@ -34,6 +34,7 @@ function open( server: Partial< SessionServer > ) {
 			valid: true,
 			issues: [],
 			problems: [],
+			warnings: [],
 			next: null,
 		} ) ),
 		...server,

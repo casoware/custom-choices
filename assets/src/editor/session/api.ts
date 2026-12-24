@@ -66,10 +66,17 @@ export interface Problem extends Issue {
 	editUrl: string;
 }
 
+/** What taxes and coupons do with the definition. It can be published all the same. */
+export interface Warning {
+	code: string;
+	message: string;
+}
+
 export interface Validation {
 	valid: boolean;
 	issues: Issue[];
 	problems: Problem[];
+	warnings: Warning[];
 	next: number | null;
 }
 

@@ -5,6 +5,7 @@ $line: #dcdcde;
 $quiet: #50575e;
 $accent: var(--wp-admin-theme-color, #2271b1);
 $bad: #b32d2e;
+$warn: #dba617;
 $narrow: 782px;
 
 // As high as the compact buttons beside them.
@@ -602,6 +603,10 @@ $narrow: 782px;
 	margin-block-end: 12px;
 	padding: 8px 12px;
 	border-inline-start: 4px solid $bad;
+
+	&.is-warning {
+		border-inline-start-color: $warn;
+	}
 
 	summary {
 		cursor: pointer;

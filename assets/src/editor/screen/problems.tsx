@@ -4,7 +4,7 @@ import { isPresent, pathOfPart, type Place, placeOf } from '../model/issues';
 import { named } from '../labels';
 import { nodeLabel } from '../model/describe';
 import { type JsonObject, objectsAt } from '../model/json';
-import type { Issue, Problem } from '../session/api';
+import type { Issue, Problem, Warning } from '../session/api';
 import { settings } from '../settings';
 
 /**
@@ -146,6 +146,25 @@ export const present = (
 	checked === document
 		? issues
 		: issues.filter( ( { path } ) => isPresent( path, checked, document ) );
+
+/**
+ * What the author should know before publishing. It keeps nothing from being published.
+ *
+ * @param props
+ * @param props.warnings
+ */
+export const WarningList = ( { warnings }: { warnings: Warning[] } ) => (
+	<ul className="cwchoice-issues cwchoice-warnings">
+		{ warnings.map( ( { code, message } ) => (
+			<li key={ code }>
+				<span>{ message }</span>
+			</li>
+		) ) }
+	</ul>
+);
+
+export const warningText = () =>
+	__( 'Taxes and coupons to know about', 'casoware-custom-choices' );
 
 export const countText = ( count: number ) =>
 	sprintf(
