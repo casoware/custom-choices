@@ -4,11 +4,11 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
+use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan;
-use Casoware\CustomChoices\Engine\Plan\Answer;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use JsonException;
 
@@ -162,35 +162,6 @@ final readonly class Snapshot {
 	 * @param array<string, mixed> $answer Of this snapshot.
 	 */
 	public function text( array $answer ): string {
-		$value = $answer['value'];
-
-		return match ( true ) {
-			Answer::OMITTED === $answer['outcome'] => '',
-			array() !== $answer['labels']          => implode( ', ', $answer['labels'] ),
-			true === $value                        => __( 'Yes', 'casoware-custom-choices' ),
-			false === $value                       => __( 'No', 'casoware-custom-choices' ),
-			'amount' === $answer['type']           => $this->money( (string) $value ),
-			'number' === $answer['type']           => str_replace( '.', wc_get_price_decimal_separator(), (string) $value ),
-			default                                => implode( ', ', (array) $value ),
-		};
-	}
-
-	/** The way the shop writes prices, with the currency and the decimals of the purchase. */
-	private function money( string $amount ): string {
-		$format = array( 'currency' => $this->data['currency'] );
-
-		if ( isset( $this->data['decimals'] ) ) {
-			$format['decimals'] = $this->data['decimals'];
-		}
-
-		return html_entity_decode( wp_strip_all_tags( wc_price( (float) $amount, $format ) ), ENT_QUOTES, 'UTF-8' );
-	}
-
-	/**
-	 * Before esc_html(), which takes an entity in the text for one of its own: `&amp;` on an engraving is five
-	 * characters, not one.
-	 */
-	public static function literal( string $text ): string {
-		return str_replace( '&', '&amp;', $text );
+		return AnswerText::of( $answer, $this->data['currency'], $this->data['decimals'] ?? null );
 	}
 }

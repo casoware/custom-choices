@@ -98,7 +98,8 @@ final readonly class CartExtension {
 			'path'        => $path,
 			'role'        => $group->role( $path ),
 			'fulfillment' => $row['cwchoice']['fulfillment'] ?? null,
-			'answers'     => self::answers( $group, $path ),
+			'removable'   => $group->can_remove( $path ),
+			'answers'     => $group->answers( $path ),
 		);
 	}
 
@@ -113,8 +114,6 @@ final readonly class CartExtension {
 	}
 
 	/**
-	 * The units of a chosen product follow from the build. Only the host has a number that the shopper can change.
-	 *
 	 * @param mixed                     $is_editable
 	 * @param mixed                     $product     Of the row.
 	 * @param array<string, mixed>|null $row         Null for a product outside the cart.
@@ -122,7 +121,7 @@ final readonly class CartExtension {
 	public function is_quantity_editable( mixed $is_editable, mixed $product, ?array $row = null ): mixed {
 		$group = null === $row ? null : $this->group_of( $row );
 
-		return null === $group ? $is_editable : $is_editable && $row['key'] === $group->host_key;
+		return null === $group ? $is_editable : $is_editable && $group->can_count( $group->paths[ $row['key'] ] );
 	}
 
 	/**
@@ -143,6 +142,7 @@ final readonly class CartExtension {
 			'path'        => self::property( 'Place of the row in the configured product.', array( 'string', 'null' ) ),
 			'role'        => self::property( 'What the row is in the configured product.', array( 'string', 'null' ) ),
 			'fulfillment' => self::property( 'Whether the item is installed, loose or virtual.', array( 'string', 'null' ) ),
+			'removable'   => self::property( 'Whether the shopper can take the row out of the cart. For the main product, everything goes with it.', array( 'boolean', 'null' ) ),
 			'answers'     => self::property( 'Answers of the shopper that belong to the row, without private ones.', array( 'array', 'null' ) ),
 		);
 	}
@@ -170,20 +170,6 @@ final readonly class CartExtension {
 				'subtotal'         => $offer->plan->subtotal,
 				'quoteFingerprint' => $offer->plan->quote_fingerprint,
 			),
-		);
-	}
-
-	/**
-	 * Each public answer belongs to one row.
-	 *
-	 * @return list<array<string, mixed>>
-	 */
-	private static function answers( Group $group, string $path ): array {
-		return array_values(
-			array_filter(
-				$group->assessment?->offer?->plan?->public_answers() ?? array(),
-				static fn( array $answer ): bool => Group::owner_of( $answer['path'] ) === $path
-			)
 		);
 	}
 

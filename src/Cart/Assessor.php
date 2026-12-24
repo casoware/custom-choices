@@ -206,7 +206,8 @@ final class Assessor {
 			$reason = $group->assessment?->reason;
 
 			if ( null !== $reason ) {
-				$refusals[] = Denial::because( $reason->code(), self::describe( $cart, $group, $reason ), $reason->http_status(), $reason->details() );
+				$row        = $cart->cart_contents[ $group->host_key ?? array_key_first( $group->paths ) ];
+				$refusals[] = Denial::because( $reason->code(), self::name( $row, $group->assessment->explanation() ), $reason->http_status(), $reason->details() );
 			}
 		}
 
@@ -217,15 +218,6 @@ final class Assessor {
 		}
 
 		return $refusals;
-	}
-
-	private static function describe( WC_Cart $cart, Group $group, Rejection $reason ): string {
-		$row  = $cart->cart_contents[ $group->host_key ?? array_key_first( $group->paths ) ];
-		$text = 'linked_item' === $reason->code()
-			? __( 'Parts of this product are missing in your cart or were changed. Please configure it again or remove it.', 'casoware-custom-choices' )
-			: implode( ' ', $reason->messages() );
-
-		return self::name( $row, $text );
 	}
 
 	/**

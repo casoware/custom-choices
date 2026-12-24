@@ -13,7 +13,13 @@ use WC_Product;
  * how they are written.
  */
 final readonly class PriceText {
-	public function __construct( private int $decimals ) {}
+	/**
+	 * @param string $place `shop` or `cart`. A shop can show its prices with tax in one and without in the other.
+	 */
+	public function __construct(
+		private int $decimals,
+		private string $place = 'shop',
+	) {}
 
 	/**
 	 * Minor units as they are displayed for a product, which decides the tax rate.
@@ -30,8 +36,9 @@ final readonly class PriceText {
 		$price = wc_get_price_to_display(
 			$product,
 			array(
-				'price' => (string) ( abs( $amount ) / 10 ** $this->decimals ),
-				'qty'   => 1,
+				'price'           => (string) ( abs( $amount ) / 10 ** $this->decimals ),
+				'qty'             => 1,
+				'display_context' => $this->place,
 			)
 		);
 

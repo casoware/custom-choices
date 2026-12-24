@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
+use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Plan\Answer;
 use WC_Order;
@@ -81,7 +82,7 @@ final class OrderView {
 					'key'           => $answer['path'],
 					'value'         => $text,
 					'display_key'   => esc_html( $answer['label'] ),
-					'display_value' => nl2br( esc_html( Snapshot::literal( $text ) ) ),
+					'display_value' => nl2br( esc_html( AnswerText::literal( $text ) ) ),
 				);
 			}
 		}

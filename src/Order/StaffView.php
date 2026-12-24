@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
+use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Engine\Plan\Answer;
@@ -113,7 +114,7 @@ final readonly class StaffView {
 		}
 
 		echo '<tr><th>' . esc_html( $answer['label'] ) . ':</th><td>';
-		echo Answer::OMITTED === $answer['outcome'] ? '<em>' . esc_html__( 'not answered', 'casoware-custom-choices' ) . '</em>' : nl2br( esc_html( Snapshot::literal( $snapshot->text( $answer ) ) ) );
+		echo Answer::OMITTED === $answer['outcome'] ? '<em>' . esc_html__( 'not answered', 'casoware-custom-choices' ) . '</em>' : nl2br( esc_html( AnswerText::literal( $snapshot->text( $answer ) ) ) );
 		echo array() === $notes ? '' : ' <small>(' . esc_html( implode( ', ', $notes ) ) . ')</small>';
 		echo '</td></tr>';
 	}

@@ -100,6 +100,34 @@ final readonly class Group {
 		};
 	}
 
+	/**
+	 * Whether the shopper may take a row out by itself: the main product with everything, or a product that the build
+	 * does not need. What is left of a group without its main product can go piece by piece.
+	 */
+	public function can_remove( string $path ): bool {
+		return null === $this->host_key || self::HOST === $path
+			|| ( in_array( 'quantity', $this->operations(), true ) && true === $this->assessment?->offer?->plan?->line( $path )?->removable );
+	}
+
+	/** Whether a row has a number that the shopper can change. The units of every part follow from the build. */
+	public function can_count( string $path ): bool {
+		return self::HOST === $path && in_array( 'quantity', $this->operations(), true );
+	}
+
+	/**
+	 * The answers that belong to a row, without private ones.
+	 *
+	 * @return list<array{path: string, label: string, type: string, outcome: string, value: string|bool|list<string>|null, labels: list<string>}>
+	 */
+	public function answers( string $path ): array {
+		return array_values(
+			array_filter(
+				$this->assessment?->offer?->plan?->public_answers() ?? array(),
+				static fn( array $answer ): bool => self::owner_of( $answer['path'] ) === $path
+			)
+		);
+	}
+
 	public function with( Assessment $assessment ): self {
 		return new self( ...array( 'assessment' => $assessment ) + get_object_vars( $this ) );
 	}
