@@ -1,0 +1,316 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Fulfillment;
+
+use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Order\ItemMeta;
+use Casoware\CustomChoices\Order\Snapshot;
+use Casoware\CustomChoices\Order\SnapshotRepository;
+use WC_Order;
+use WC_Order_Item_Product;
+use WC_Product;
+
+/**
+ * Reads what has to be picked and built for an order.
+ *
+ * | Question                                | Who answers it                                                          |
+ * |-----------------------------------------|-------------------------------------------------------------------------|
+ * | Which items, and how many units         | The items of the order as they are now, less the units that the refunds |
+ * |                                         | of WooCommerce returned                                                 |
+ * | What a part is for, and the answers     | The record of the purchase, never a definition of today                 |
+ * | Whether a part of a build is goods      | The parcels in the record: a service, or a container that is only       |
+ * |                                         | shown, is in none                                                       |
+ * | Whether any other item is goods         | Its product. A deleted one counts as goods                              |
+ *
+ * Whatever is different between the order and the record is said in a note.
+ */
+final readonly class PickList {
+	/** Outcome of a question that was not answered. */
+	private const OMITTED = 'omitted';
+
+	public function __construct( private SnapshotRepository $snapshots ) {}
+
+	public function of( WC_Order $order ): OrderSheet {
+		$returned = Returned::of( $order );
+		$records  = array();
+		$items    = array();
+		$lines    = array();
+		$builds   = array();
+		$notes    = array();
+
+		foreach ( $order->get_items() as $item ) {
+			$group = ItemMeta::of( $item )?->group;
+
+			if ( $item instanceof WC_Order_Item_Product ) {
+				$items[] = array( $item, $group );
+			}
+
+			if ( null !== $group && ! array_key_exists( $group, $records ) ) {
+				$records[ $group ] = Record::of( $this->snapshots->read( $order, $group ) );
+			}
+		}
+
+		$hosts = array();
+
+		foreach ( $records as $group => $record ) {
+			$hosts[ $group ] = $record->lines[ Group::HOST ]['name'] ?? '';
+		}
+
+		foreach ( $items as list( $item, $group ) ) {
+			if ( null !== $group && Group::HOST === ItemMeta::of( $item )?->path ) {
+				$hosts[ $group ] = $item->get_name();
+			}
+		}
+
+		foreach ( $items as list( $item, $group ) ) {
+			$line = self::line( $item, $returned, null === $group ? null : $records[ $group ], $hosts[ $group ?? '' ] ?? '' );
+
+			if ( null !== $group ) {
+				$builds[ $group ][] = $line;
+			}
+
+			if ( $line->is_goods && $line->units > 0 ) {
+				$lines[] = $line;
+			}
+
+			if ( $line->is_goods && $line->returned > 0 ) {
+				/* translators: 1: name of a product, 2: number of units. */
+				$notes[] = sprintf( __( 'Refunded and not on this list: %1$s × %2$s', 'casoware-custom-choices' ), self::title( $line ), Units::text( $line->returned ) );
+			}
+		}
+
+		$paid_back = array_intersect_key( array_column( array_map( static fn( array $entry ): array => array( $entry[0]->get_id(), $entry[1] ), $items ), 1, 0 ), $returned->money );
+		$unnamed   = array_map( self::unnamed( ... ), $returned->unnamed );
+		$made      = array();
+
+		foreach ( $builds as $group => $parts ) {
+			$differences = self::differences( $parts, $records[ $group ], $hosts[ $group ] );
+			$made[]      = self::build( (string) $group, $parts, $records[ $group ], $hosts[ $group ], array( ...$differences, ...self::refunds( $parts, in_array( $group, $paid_back, true ) ), ...$unnamed ) );
+
+			array_push( $notes, ...$differences );
+		}
+
+		array_push( $notes, ...$unnamed );
+
+		if ( array() === $lines ) {
+			$notes[] = __( 'There is nothing to pick for this order.', 'casoware-custom-choices' );
+		}
+
+		return new OrderSheet( $order->get_id(), (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes );
+	}
+
+	private static function line( WC_Order_Item_Product $item, Returned $returned, ?Record $record, string $host ): PickLine {
+		$meta     = ItemMeta::of( $item );
+		$recorded = $record->lines[ $meta->path ?? '' ] ?? null;
+		$product  = $item->get_product();
+		$product  = $product instanceof WC_Product ? $product : null;
+		$back     = $returned->units[ $item->get_id() ] ?? 0;
+		$sku_now  = null === $product ? '' : $product->get_sku();
+		$details  = null === $meta || null !== $record ? self::details( $item ) : self::stored( $item, $product );
+
+		// Another product in its place has nothing to do with the record. WooCommerce forgets the ID of a deleted one.
+		$ids     = array( $item->get_product_id(), $item->get_variation_id() );
+		$bought  = null === $recorded ? $ids : array( $recorded['product']['productId'], $recorded['product']['variationId'] ?? 0 );
+		$is_same = null !== $recorded && in_array( $ids[0], array( 0, $bought[0] ), true ) && in_array( $ids[1], array( 0, $bought[1] ), true );
+		$sku     = $is_same ? $recorded['product']['effectiveSku'] : $sku_now;
+
+		if ( $sku !== $sku_now && '' !== $sku_now ) {
+			/* translators: %s: SKU of a product. */
+			$details[] = sprintf( __( 'SKU now: %s', 'casoware-custom-choices' ), $sku_now );
+		}
+
+		if ( null === $product && '' === $sku ) {
+			$details[] = __( 'The product was deleted, and its SKU is not known.', 'casoware-custom-choices' );
+		}
+
+		return new PickLine(
+			$meta->group ?? '',
+			$meta->path ?? '',
+			$recorded['role'] ?? $meta->role ?? '',
+			$recorded['label'] ?? '',
+			null === $meta || Group::HOST === $meta->path ? '' : $host,
+			$recorded['fulfillment'] ?? null,
+			$is_same ? $bought[0] : $ids[0],
+			$is_same ? $bought[1] : $ids[1],
+			$sku,
+			$item->get_name(),
+			$details,
+			max( 0, Units::of( (float) $item->get_quantity() - $back ) ),
+			$back,
+			$is_same ? isset( $record->packed[ $recorded['path'] ] ) : null === $product || ! $product->is_virtual(),
+			null !== $product && $product->has_dimensions() ? html_entity_decode( wc_format_dimensions( $product->get_dimensions( false ) ), ENT_QUOTES, 'UTF-8' ) : ''
+		);
+	}
+
+	/**
+	 * @param non-empty-list<PickLine> $parts
+	 * @param list<string>             $notes
+	 */
+	private static function build( string $group, array $parts, ?Record $record, string $host, array $notes ): Build {
+		$is_host  = static fn( PickLine $part ): bool => Group::HOST === $part->path;
+		$quantity = Units::of( array_sum( array_column( array_filter( $parts, $is_host ), 'units' ) ) );
+		$finished = $record->lines[ Group::HOST ]['units'] ?? 0;
+		$each     = array();
+		$answers  = array();
+
+		foreach ( $record->lines ?? array() as $path => $line ) {
+			if ( ( $line['perHost'] ?? false ) && $finished > 0 && 0 === ( $line['units'] % $finished ) ) {
+				$each[ $path ] = intdiv( $line['units'], $finished );
+			}
+		}
+
+		foreach ( $record->answers ?? array() as $answer ) {
+			$owner     = Group::owner_of( $answer['path'] );
+			$is_public = false === ( $answer['private'] ?? true );
+			$answers[] = new BuildAnswer(
+				Group::HOST === $owner ? '' : ( $record->lines[ $owner ]['name'] ?? $owner ),
+				$answer['label'],
+				$record->snapshot->text( $answer ),
+				self::OMITTED !== $answer['outcome'],
+				$answer['codes'],
+				$answer['instructions'],
+				! $is_public
+			);
+		}
+
+		foreach ( $record->apart ?? array() as $name => $units ) {
+			/* translators: 1: name of a product, 2: number of units. */
+			$notes[] = sprintf( __( 'Chosen as an item of its own: %1$s × %2$d', 'casoware-custom-choices' ), $name, $units );
+		}
+
+		// The items of an order can be in any order after somebody edited it.
+		usort( $parts, static fn( PickLine $a, PickLine $b ): int => $is_host( $b ) <=> $is_host( $a ) );
+
+		return new Build( $group, $record?->snapshot->group_revision() ?? 0, null !== $record, $record->definition ?? '', $record->locale ?? '', $host, $quantity, $parts, $each, $answers, $notes );
+	}
+
+	/**
+	 * What somebody changed in the order after the purchase.
+	 *
+	 * @param list<PickLine> $parts
+	 * @return list<string>
+	 */
+	private static function differences( array $parts, ?Record $record, string $host ): array {
+		if ( null === $record ) {
+			/* translators: %s: name of a product. */
+			return array( sprintf( __( 'The recorded choices of "%s" cannot be read. They are damaged, or a newer version of Custom Choices stored them. This list has the items of the order only: check it before you pack.', 'casoware-custom-choices' ), $host ) );
+		}
+
+		$found = array();
+
+		foreach ( $record->lines as $path => $recorded ) {
+			$own = array_values( array_filter( $parts, static fn( PickLine $part ): bool => $part->path === $path ) );
+
+			if ( array() === $own ) {
+				/* translators: %s: name of a product. */
+				$found[] = sprintf( __( 'No longer in this order: %s', 'casoware-custom-choices' ), $recorded['name'] );
+				continue;
+			}
+
+			$units = Units::of( array_sum( array_map( static fn( PickLine $part ): int|float => $part->units + $part->returned, $own ) ) );
+
+			if ( $units !== $recorded['units'] ) {
+				/* translators: 1: name of a product, 2: number of units that were bought, 3: number of units that are in the order now. */
+				$found[] = sprintf( __( 'Changed after the purchase: %1$s, bought %2$s, now %3$s', 'casoware-custom-choices' ), $recorded['name'], Units::text( $recorded['units'] ), Units::text( $units ) );
+			}
+
+			$bought = array( $recorded['product']['productId'], $recorded['product']['variationId'] ?? 0 );
+
+			foreach ( $own as $part ) {
+				if ( array( $part->product_id, $part->variation_id ) !== $bought ) {
+					/* translators: 1: name of the product that was bought, 2: name of the product that is in the order now. */
+					$found[] = sprintf( __( 'Changed after the purchase: %1$s was bought, now it is %2$s', 'casoware-custom-choices' ), $recorded['name'], self::title( $part ) );
+				}
+			}
+		}
+
+		foreach ( $parts as $part ) {
+			if ( ! isset( $record->lines[ $part->path ] ) ) {
+				/* translators: 1: name of a product, 2: name of the configured product. */
+				$found[] = sprintf( __( 'Not in the recorded choices of %2$s: %1$s', 'casoware-custom-choices' ), self::title( $part ), $host );
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * What was refunded of a build.
+	 *
+	 * @param list<PickLine> $parts
+	 * @param bool           $has_money Whether money went back without a unit.
+	 * @return list<string>
+	 */
+	private static function refunds( array $parts, bool $has_money ): array {
+		$found = array();
+
+		if ( 0 === count( array_filter( $parts, static fn( PickLine $part ): bool => $part->units > 0 ) ) ) {
+			return array( __( 'Do not build this: all of it was refunded.', 'casoware-custom-choices' ) );
+		}
+
+		foreach ( $parts as $part ) {
+			if ( $part->returned > 0 ) {
+				/* translators: 1: name of a product, 2: number of refunded units, 3: number of units that were bought. */
+				$found[] = sprintf( __( 'Refunded: %1$s, %2$s of %3$s', 'casoware-custom-choices' ), self::title( $part ), Units::text( $part->returned ), Units::text( Units::of( $part->units + $part->returned ) ) );
+			}
+		}
+
+		if ( $has_money ) {
+			$found[] = __( 'Money was refunded for this product without a unit.', 'casoware-custom-choices' );
+		}
+
+		return $found;
+	}
+
+	private static function unnamed( int $refund_id ): string {
+		/* translators: %s: number of a refund. */
+		return sprintf( __( 'Refund #%s returned money and does not say for what. Check whether everything is still wanted.', 'casoware-custom-choices' ), $refund_id );
+	}
+
+	/** Name and SKU. */
+	private static function title( PickLine $line ): string {
+		return '' === $line->sku ? $line->name : "$line->name ($line->sku)";
+	}
+
+	/**
+	 * What WooCommerce and other extensions noted at the item, such as the attributes of a variation.
+	 *
+	 * @return list<string>
+	 */
+	private static function details( WC_Order_Item_Product $item ): array {
+		$details = array();
+
+		// All of it: the name can have the attributes, too, but in the language of the customer.
+		foreach ( $item->get_formatted_meta_data( '_', true ) as $id => $entry ) {
+			// Answers of the customer are added there without being stored, and belong on the build sheet.
+			if ( is_int( $id ) ) {
+				$details[] = self::plain( (string) $entry->display_key ) . ': ' . self::plain( (string) $entry->display_value );
+			}
+		}
+
+		return $details;
+	}
+
+	/**
+	 * The same without asking anybody: whoever shows a damaged record may fail.
+	 *
+	 * @return list<string>
+	 */
+	private static function stored( WC_Order_Item_Product $item, ?WC_Product $product ): array {
+		$details = array();
+
+		foreach ( $item->get_meta_data() as $meta ) {
+			if ( ! str_starts_with( (string) $meta->key, '_' ) && is_scalar( $meta->value ) ) {
+				$details[] = self::plain( wc_attribute_label( (string) $meta->key, $product ) ) . ': ' . self::plain( (string) $meta->value );
+			}
+		}
+
+		return $details;
+	}
+
+	private static function plain( string $html ): string {
+		return trim( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' ) );
+	}
+}
