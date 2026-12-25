@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Storefront\Fields;
 
+use Casoware\CustomChoices\Quote\OfferedProducts;
 use Casoware\CustomChoices\Quote\PriceText;
 use Casoware\CustomChoices\Storefront\Submission;
 use WC_Product;
@@ -73,8 +74,8 @@ final readonly class AddedProducts {
 		}
 
 		foreach ( $products as $product ) {
-			// A product without a price here is not published, or cannot be sold. Its stock is not told.
-			if ( ! $product['available'] && ( null === $product['unitAmount'] || false !== wc_get_product( $product['variationId'] ?? $product['productId'] )?->is_in_stock() ) ) {
+			// The stock is not told of a product that is not published or cannot be sold.
+			if ( ! $product['available'] && ! OfferedProducts::is_out_of_stock( $product ) ) {
 				return __( 'not available', 'casoware-custom-choices' );
 			}
 		}

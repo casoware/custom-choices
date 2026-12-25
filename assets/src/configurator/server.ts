@@ -6,6 +6,8 @@ export interface Issue {
 	error: string;
 	path: string;
 	message: string;
+	/** A choice that is asked for, and nothing there can be had. Not in an answer of the cart. */
+	soldOut?: boolean;
 }
 
 export interface Line {

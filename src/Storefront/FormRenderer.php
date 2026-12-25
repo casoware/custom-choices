@@ -216,7 +216,7 @@ final class FormRenderer {
 			array(
 				'id'      => FormView::id( $id, 'form' ),
 				'product' => $id,
-				'config'  => self::config( $state->is_fresh && 0 !== $state->submission->host_id(), $state->again ),
+				'config'  => self::config( $state->is_fresh && ( 0 !== $state->submission->host_id() || in_array( true, array_column( $quote->issues(), 'soldOut' ), true ) ), $state->again ),
 				'hidden'  => array_filter(
 					array(
 						'cwchoice[hostId]'             => (string) $id,
@@ -375,7 +375,7 @@ final class FormRenderer {
 	/**
 	 * What the script needs to know.
 	 *
-	 * @param bool   $quotes_at_start Whether there is something to pay for before the shopper does anything.
+	 * @param bool   $quotes_at_start Whether there is something to pay for, or nothing to buy, before the shopper does anything.
 	 * @param string $again           See FormState.
 	 * @return array<string, mixed>
 	 */

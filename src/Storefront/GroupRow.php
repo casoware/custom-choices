@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupState;
+use Casoware\CustomChoices\Quote\OfferedProducts;
 use Casoware\CustomChoices\Quote\PriceText;
 
 /**
@@ -55,6 +56,13 @@ final readonly class GroupRow {
 	public function use(): string {
 		$plan = $this->group->assessment?->offer?->plan;
 		$line = $this->is_host() ? null : $plan?->line( $this->path );
+
+		// A plan with an issue has no lines.
+		if ( null === $line && ! $this->is_host() && null !== $plan ) {
+			$products = array_map( static fn( string $key ): int => WC()->cart->get_cart_item( $key )['data']->get_id(), array_flip( $this->group->paths ) );
+
+			return count( array_keys( $products, $products[ $this->path ], true ) ) > 1 ? OfferedProducts::control_of( $this->path, $plan )->label ?? '' : '';
+		}
 
 		foreach ( null === $line ? array() : $plan->lines as $other ) {
 			if ( $other->path !== $line->path && $other->product->concrete_id() === $line->product->concrete_id() ) {

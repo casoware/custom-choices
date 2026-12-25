@@ -27,7 +27,7 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
 | Part of the answer | Meaning |
 |---|---|
 | `sequence` | The number from the request. Ignore an answer that is older than your last request. |
-| `valid`, `issues` | Whether this can be bought, and what is in the way: `error`, `path` and `message` |
+| `valid`, `issues` | Whether this can be bought, and what is in the way: `error`, `path`, `message` and `soldOut`. The last is `true` when a required choice has nothing left that can be had, so that no other answer helps. |
 | `lines`, `preCouponSubtotal` | Products, units and amounts |
 | `summary` | The same as text, with tax as the shop displays it |
 | `controls` | The controls for this selection. `state` changes when something about a control does. A product whose page the shopper cannot open has none, and `issues` only says why it is not sold: the answer is the same as for a product without choices. |

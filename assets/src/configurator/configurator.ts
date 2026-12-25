@@ -36,6 +36,7 @@ export class Configurator {
 	private pending: Promise< Quote | null > | null = null;
 	private wantsToBuy = false;
 	private isSubmitting = false;
+	private isClosed = false;
 	private last = '';
 
 	/**
@@ -270,19 +271,19 @@ export class Configurator {
 			( { error } ) => this.wantsToBuy || ! OPEN.has( error )
 		);
 
+		const soldOut = quote.issues.find( ( issue ) => issue.soldOut );
+		const first = ( soldOut ?? quote.issues[ 0 ] )?.message ?? '';
+
 		this.view.setBusy( false );
 		this.view.showSummary( quote );
 		this.view.showIssues( wrong, this.wantsToBuy );
-		this.view.showStatus(
-			this.wantsToBuy ? '' : ( quote.issues[ 0 ]?.message ?? '' )
-		);
+		this.view.showStatus( this.wantsToBuy ? '' : first );
+		this.closeButtons( soldOut !== undefined );
 
 		this.view.announce(
 			[
 				this.view.boxCount(),
-				quote.valid
-					? this.view.totalOf( quote )
-					: ( quote.issues[ 0 ]?.message ?? '' ),
+				quote.valid ? this.view.totalOf( quote ) : first,
 			]
 				.filter( Boolean )
 				.join( '. ' ),
@@ -290,6 +291,25 @@ export class Configurator {
 		);
 
 		this.emit( 'quote', { quote } );
+	}
+
+	/**
+	 * Nothing that the shopper could choose helps, and the page says why. A later price can open the buttons again.
+	 *
+	 * @param isClosed Whether a part is missing that is needed.
+	 */
+	private closeButtons( isClosed: boolean ): void {
+		if ( this.isClosed === isClosed ) {
+			return;
+		}
+
+		this.isClosed = isClosed;
+
+		for ( const button of this.form.querySelectorAll< HTMLButtonElement >(
+			'[type="submit"]'
+		) ) {
+			button.disabled = isClosed;
+		}
 	}
 
 	private submit( event: Event ): void {
