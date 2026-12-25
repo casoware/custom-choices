@@ -3,6 +3,7 @@ import { Library } from './library/library';
 import { isTemplate } from './model/templates';
 import { NewDefinition, OpenDefinition } from './open';
 import { CatalogContext } from './parts/context';
+import { keepFocus } from './parts/kept-focus';
 import { Catalog } from './session/catalog';
 import './style.scss';
 
@@ -28,6 +29,7 @@ function Screen() {
 const root = document.getElementById( 'cwchoice-editor' );
 
 if ( root ) {
+	keepFocus( root );
 	createRoot( root ).render(
 		<CatalogContext.Provider value={ new Catalog() }>
 			<Screen />

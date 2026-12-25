@@ -204,10 +204,16 @@ function section(
 				list.replaceChildren();
 			}
 
-			list.append(
-				...answer.items.map( ( item ) => row( item, details ) )
-			);
+			const rows = answer.items.map( ( item ) => row( item, details ) );
+			const isPressed = more === more.ownerDocument.activeElement;
+			list.append( ...rows );
 			more.hidden = next >= answer.pages;
+
+			if ( isPressed && more.hidden ) {
+				// The button is gone, so whoever pressed it goes on with what it brought.
+				rows[ 0 ]?.querySelector( 'a' )?.focus();
+			}
+
 			library.hidden = answer.total === 0;
 			said.textContent = answer.total === 0 ? nothing( role ) : '';
 		} catch ( error ) {

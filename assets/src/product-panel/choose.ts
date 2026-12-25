@@ -70,6 +70,11 @@ export function chooseDefinition(
 			}
 
 			act.disabled = false;
+
+			// The browser took the focus from the closed button.
+			if ( dialog.open ) {
+				act.focus();
+			}
 		};
 		act.setAttribute( 'aria-label', `${ label }: ${ name }` );
 		return element(
@@ -114,12 +119,17 @@ export function chooseDefinition(
 				list.inert = false;
 			}
 
-			list.append(
-				...answer.items
-					.filter( ( { status } ) => status !== 'trashed' )
-					.map( row )
-			);
+			const rows = answer.items
+				.filter( ( { status } ) => status !== 'trashed' )
+				.map( row );
+			const isPressed = more === more.ownerDocument.activeElement;
+			list.append( ...rows );
 			more.hidden = next >= answer.pages;
+
+			if ( isPressed && more.hidden ) {
+				( rows[ 0 ]?.querySelector( 'button' ) ?? search ).focus();
+			}
+
 			said.textContent =
 				list.childElementCount > 0
 					? ''

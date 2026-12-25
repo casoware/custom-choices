@@ -410,7 +410,7 @@ function Header( {
 	const key = isApple ? '⌘' : 'Ctrl+';
 
 	return (
-		<header className="cwchoice-header">
+		<div className="cwchoice-header">
 			<h1 className="screen-reader-text">
 				{ title || __( 'New definition', 'casoware-custom-choices' ) }
 			</h1>
@@ -582,7 +582,7 @@ function Header( {
 					</DropdownMenu>
 				) }
 			</div>
-		</header>
+		</div>
 	);
 }
 
