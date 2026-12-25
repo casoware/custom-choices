@@ -18,28 +18,22 @@ Without a package rule, the **weight and the dimensions are those of the main pr
 
 ### Package rules
 
-A definition can say how its products travel, with `package` in its [document](api.md#definitions):
+A definition can say how its products travel. Open it below **WooCommerce → Custom Choices**, select **Settings** and look for **Shipping**. The preview shows the packages for the answers that you try.
 
-| `mode` | What is shipped |
+| **Package** | What is shipped |
 |---|---|
-| `host` | The main product with the installed parts in it, as above |
-| `assembled` | The same, with the weight, size and shipping class of the finished box |
-| `loose` | Only the parts, installed ones too, each with its own weight. The main product stands for them and is not shipped; its price counts as value of the parts. |
-| `virtual` | Nothing. The shop asks for no shipping address if nothing else in the cart needs one. |
+| **Like the main product** | The main product with the installed parts in it, as above |
+| **Assembled in one package** | The same, with the weight, size and shipping class of the finished box |
+| **Only the parts, loose** | Only the parts, installed ones too, each with its own weight. The main product stands for them and is not shipped; its price counts as value of the parts. |
+| **Nothing to ship** | Nothing. The shop asks for no shipping address if nothing else in the cart needs one. |
 
-In every mode, a part that is supplied separately is an item of its own, and a service is not shipped. With `assembled` you can also set:
+Except with the last one, a part that is supplied separately is an item of its own. A service is never shipped. An assembled package has more settings, which are removed when you choose another one:
 
-| Key | Meaning |
+| Setting | Meaning |
 |---|---|
-| `weight` | `fixed` for the weight in `fixedGrams`. `tare_plus_parts` for the weight of the empty box in `tareGrams` and of the installed parts. Otherwise the weight of the main product counts. |
-| `lengthMm`, `widthMm`, `heightMm` | Size of the box in millimeters, all three or none |
-| `shippingClass` | ID of a shipping class of the shop |
-
-For example, a box of 100 g with its parts in it:
-
-```json
-"package": { "mode": "assembled", "weight": "tare_plus_parts", "tareGrams": 100, "lengthMm": 300, "widthMm": 200, "heightMm": 100 }
-```
+| **Weight** | That of the main product, a fixed one, or the empty box and the installed parts together |
+| **Length**, **Width**, **Height** | Size of the box, all three or none. Without them, the size of the main product counts. |
+| **Shipping class** | One of the shop, or that of the main product |
 
 Weight and size are for one finished product, in every shop in grams and millimeters. Shipping methods get them in the units of the shop. The products themselves do not change. When several definitions apply to a product, the first one with a rule counts.
 
