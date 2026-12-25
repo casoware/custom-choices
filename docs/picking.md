@@ -14,7 +14,36 @@ So one box is not paid for twice, and the value of the package is what the custo
 
 WooCommerce notes at the shipping of an order which items are in the package. An installed part is not named there, because it is inside the main product. The order itself lists it as before.
 
-The **weight and the dimensions are those of the main product**. The weight of an installed part is not added: enter for the main product what it weighs when it is finished.
+Without a package rule, the **weight and the dimensions are those of the main product**. The weight of an installed part is not added: enter for the main product what it weighs when it is finished.
+
+### Package rules
+
+A definition can say how its products travel, with `package` in its [document](command-line.md):
+
+| `mode` | What is shipped |
+|---|---|
+| `host` | The main product with the installed parts in it, as above |
+| `assembled` | The same, with the weight, size and shipping class of the finished box |
+| `loose` | Only the parts, installed ones too, each with its own weight. The main product stands for them and is not shipped; its price counts as value of the parts. |
+| `virtual` | Nothing. The shop asks for no shipping address if nothing else in the cart needs one. |
+
+In every mode, a part that is supplied separately is an item of its own, and a service is not shipped. With `assembled` you can also set:
+
+| Key | Meaning |
+|---|---|
+| `weight` | `fixed` for the weight in `fixedGrams`. `tare_plus_parts` for the weight of the empty box in `tareGrams` and of the installed parts. Otherwise the weight of the main product counts. |
+| `lengthMm`, `widthMm`, `heightMm` | Size of the box in millimeters, all three or none |
+| `shippingClass` | ID of a shipping class of the shop |
+
+For example, a box of 100 g with its parts in it:
+
+```json
+"package": { "mode": "assembled", "weight": "tare_plus_parts", "tareGrams": 100, "lengthMm": 300, "widthMm": 200, "heightMm": 100 }
+```
+
+Weight and size are for one finished product, in every shop in grams and millimeters. Shipping methods get them in the units of the shop. The products themselves do not change. When several definitions apply to a product, the first one with a rule counts.
+
+An order keeps the packages of its purchase. A change of the rule is for carts and later orders.
 
 ## Pick lists and build sheets
 
