@@ -24,8 +24,11 @@ final readonly class OffersText {
 
 		return null === $alone || null === $product['unitAmount'] || $product['unitAmount'] >= $alone
 			? ''
-			/* translators: %s: price of one unit when the product is bought alone. */
-			: sprintf( __( 'instead of %s', 'casoware-custom-choices' ), $this->alone( $product ) );
+			: sprintf(
+				/* translators: %s: price of one unit when the product is bought alone. */
+				__( 'instead of %s', 'casoware-custom-choices' ),
+				$this->alone( $product )
+			);
 	}
 
 	/**

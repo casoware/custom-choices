@@ -92,8 +92,13 @@ final class Placement {
 
 		if ( ! $product instanceof WC_Product || ! self::is_visible( $product ) || ! in_array( $product->get_type(), self::TYPES, true ) || null === $this->of( $product ) ) {
 			return current_user_can( 'edit_posts' )
-				/* translators: %d: ID of a product. */
-				? '<p class="cwchoice-staff">' . esc_html( sprintf( __( 'Only staff can see this: there is no form for the product with the ID %d. It has to be published, simple or variable, and have choices.', 'casoware-custom-choices' ), $product_id ) ) . '</p>'
+				? '<p class="cwchoice-staff">' . esc_html(
+					sprintf(
+						/* translators: %d: ID of a product. */
+						__( 'Only staff can see this: there is no form for the product with the ID %d. It has to be published, simple or variable, and have choices.', 'casoware-custom-choices' ),
+						$product_id
+					)
+				) . '</p>'
 				: '';
 		}
 
