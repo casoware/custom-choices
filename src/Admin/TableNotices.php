@@ -21,6 +21,9 @@ use Casoware\CustomChoices\Storage\Schema;
 final readonly class TableNotices {
 	private const ACTION = 'cwchoice_give_up';
 
+	/** Parameter of the page that is shown afterwards. */
+	private const DONE = 'cwchoice_given_up';
+
 	/** Targets in the list. */
 	private const MOST = 50;
 
@@ -32,11 +35,21 @@ final readonly class TableNotices {
 
 	public function register(): void {
 		add_action( 'admin_notices', array( $this, 'render' ) );
+		add_filter( 'removable_query_args', static fn( mixed $names ): array => array( ...(array) $names, self::DONE ) );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'give_up' ) );
 	}
 
 	public function render(): void {
-		if ( ! Repair::is_needed() || ! current_user_can( LibraryPage::CAPABILITY ) ) {
+		if ( ! current_user_can( LibraryPage::CAPABILITY ) ) {
+			return;
+		}
+
+		if ( ! Repair::is_needed() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only says what was done.
+			if ( isset( $_GET[ self::DONE ] ) ) {
+				printf( '<div class="notice notice-success is-dismissible"><p>%s</p></div>', esc_html__( 'The lost definitions were given up. Their products are sold without choices from now on.', 'casoware-custom-choices' ) );
+			}
+
 			return;
 		}
 
@@ -104,7 +117,8 @@ final readonly class TableNotices {
 		}
 
 		$back = wp_get_referer();
-		wp_safe_redirect( false === $back ? admin_url() : $back );
+		$back = false === $back ? admin_url() : $back;
+		wp_safe_redirect( isset( $_POST['lost'] ) ? add_query_arg( self::DONE, '1', $back ) : $back );
 		exit;
 	}
 
