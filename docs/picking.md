@@ -53,7 +53,9 @@ Only orders with the status *Processing* or *Completed* are listed. [The setting
 |---|---|
 | Total | For more than one order: every SKU with all units, and how many go into which order |
 | Pick list | For each order: units, SKU, product and what each item is for. Ordinary products are on it, services are not. |
-| Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, and how they are supplied, every answer with its internal code and its instruction for production, the revision of the choices and that of the order |
+| Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, units in all and in each, and how they are supplied, every answer with its internal code and its instruction for production, the revision of the choices and that of the order |
+
+The main product of a definition with **Assembled in one package** says how it is packed: "Packed with everything that is installed, as ordered: 210 g each, 300 × 200 × 100 mm, Bulky". That is what the order recorded, and a refund of a part does not change it. What is not named there, such as a size, is that of the main product. A part that is in no package says "not shipped".
 
 **Show** leaves out what you do not need. **Print** gives the sheets without the menus, in black on white, with boxes to tick off. With **Print each order and build on its own page** you can hand them to different people. A list that is longer than a page repeats the number of the order.
 
@@ -97,7 +99,9 @@ Another system can fetch [the same as data](api.md#work-orders), and, for orders
 
 ### CSV file
 
-**Download CSV** has every line of the pick lists, of all pages at once. It is in UTF-8, with commas between the columns. The notes of an order are at each of its lines, so that sorting does not separate them. An order without anything to pick has one line with 0 units. The last column is the revision of the order; what a correction changed is in the notes.
+**Download CSV** has every line of the pick lists, of all pages at once. It is in UTF-8, with commas between the columns. The notes of an order are at each of its lines, so that sorting does not separate them. An order without anything to pick has one line with 0 units. The column **Order revision** has the number of the order; what a correction changed is in the notes.
+
+The last three columns come from the build sheet: the units in each finished product (empty for a part that is there once), and the codes and instructions of the answers. What belongs to a part that is not on the list, such as a service, is at the first line of its build. The file does not have the codes and instructions of private answers. It says "private, see the build sheet" instead.
 
 A text that a spreadsheet would take for a formula starts with an apostrophe in the file. If your SKUs consist of digits with a zero in front, import the column as text: spreadsheets drop the zero otherwise.
 

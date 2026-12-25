@@ -26,6 +26,10 @@ final readonly class PickLine {
 	 * @param string       $mark        Changes with everything that the order says about the item, except the units. What
 	 *                                  the catalog says about its product today does not count.
 	 * @param array{length: string, width: string, height: string}|null $dimensions As `$size`, in the unit of the shop.
+	 * @param string|null    $package   `assembly` with the main product, `separate` beside it, empty for what is not shipped.
+	 *                                  Null for an ordinary item and when the record does not say it.
+	 * @param Container|null $container What the main product is packed in. Null for everything else, and when the choices do not
+	 *                                  ask for a container.
 	 */
 	public function __construct(
 		public string $build,
@@ -46,6 +50,8 @@ final readonly class PickLine {
 		public string $size,
 		public string $mark = '',
 		public ?array $dimensions = null,
+		public ?string $package = null,
+		public ?Container $container = null,
 	) {}
 
 	/**

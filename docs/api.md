@@ -195,10 +195,12 @@ What to pick and to build for an order, the same as on its [pick list and build 
 | `changes` | What the last five revisions changed, the latest first: `revision`, `buildId`, `path`, `sku`, `name`, `fromUnits`, `toUnits`. 0 stands for new or gone. When both are the same, only details changed. |
 | `dimensionUnit` | Unit of all `dimensions`, as the shop has it: `mm`, `cm`, `m`, `in` or `yd` |
 | `items` | What to take off the shelf, ordinary products included. Services are left out. |
-| `builds` | Each configured product: `id`, `definition` with its revision, `locale` of the labels, `name`, `units` to build, `parts`, `answers`, `notes`, and `isRecorded`, which is `false` when the record of the purchase cannot be read |
+| `builds` | Each configured product: `id`, `definition` with its revision, `locale` of the labels, `name`, `units` to build, `parts`, `answers`, `notes`, `isRecorded`, which is `false` when the record of the purchase cannot be read, and `container` |
 | `notes` | What a person has to look at, as text |
 
-Each of `items` and `parts` has `buildId` and `path` (`null` for an ordinary product; `host` is the main product), `role`, `label`, `productId`, `variationId`, `sku`, `name`, `details`, `units` after refunds, `fulfillment` (`installed`, `loose`, `virtual`, or `null`) and `dimensions` of the product today, with `length`, `width` and `height` as decimal text. A part also has `unitsEach`, the units in every finished product, or `null` when it is there once for all of them. A part that was refunded stays with 0 units.
+Each of `items` and `parts` has `buildId` and `path` (`null` for an ordinary product; `host` is the main product), `role`, `label`, `productId`, `variationId`, `sku`, `name`, `details`, `units` after refunds, `fulfillment` (`installed`, `loose`, `virtual`, or `null`) and `dimensions` of the product today, with `length`, `width` and `height` as decimal text. A part also has `unitsEach`, the units in every finished product, or `null` when it is there once for all of them, and `package`: `assembly` for the main product and what is installed in it, `separate` for what lies beside it, `none` for what is not shipped, or `null` when the order does not say it. A part that was refunded stays with 0 units.
+
+`container` is what the main product is packed in when the choices ask for [one package](picking.md#package-rules), otherwise `null`. It is as the order recorded it, and refunds do not change it: `unitsOrdered`, `gramsOrdered` for all of them together, `millimeters` of one with `length`, `width` and `height`, and `shippingClass` with `id` and `name`. What is `null` is not known or that of the main product.
 
 Each of `answers` has `path`, `label`, `text` as the customer read it (`null` without an answer), `codes`, `instructions`, `isPrivate` and `isErased`. Private answers are included, as on the order screen: pass them on only to who makes the product.
 

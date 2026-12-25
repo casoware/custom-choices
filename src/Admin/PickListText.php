@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Admin;
 
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
+use Casoware\CustomChoices\Fulfillment\Container;
 use Casoware\CustomChoices\Fulfillment\OrderSheet;
 use Casoware\CustomChoices\Fulfillment\PickLine;
 use Casoware\CustomChoices\Fulfillment\Units;
@@ -46,14 +47,48 @@ final class PickListText {
 		);
 	}
 
-	/** How it is supplied. */
+	/** How it is supplied, and what the main product is packed in. */
 	public static function supply( PickLine $line ): string {
+		$is_shipped = '' !== $line->package;
+
 		return match ( Fulfillment::tryFrom( $line->fulfillment ?? '' ) ) {
-			Fulfillment::Installed => __( 'Installed in the main product', 'casoware-custom-choices' ),
-			Fulfillment::Loose     => __( 'Supplied separately', 'casoware-custom-choices' ),
+			Fulfillment::Installed => $is_shipped ? __( 'Installed in the main product', 'casoware-custom-choices' ) : __( 'Installed in the main product, not shipped', 'casoware-custom-choices' ),
+			Fulfillment::Loose     => $is_shipped ? __( 'Supplied separately', 'casoware-custom-choices' ) : __( 'Supplied separately, not shipped', 'casoware-custom-choices' ),
 			Fulfillment::Virtual   => __( 'Service', 'casoware-custom-choices' ),
-			null                   => $line->fulfillment ?? '',
+			null                   => $is_shipped ? $line->fulfillment ?? self::container( $line->container ) : __( 'Not shipped', 'casoware-custom-choices' ),
 		};
+	}
+
+	/** The container of a kit in the words of the order. Refunds do not change what it says. */
+	private static function container( ?Container $container ): string {
+		if ( null === $container ) {
+			return '';
+		}
+
+		$count = $container->units;
+		$facts = array( $container->shipping_class_name() );
+
+		if ( null !== $container->size ) {
+			/* translators: 1: length, 2: width, 3: height, each in millimeters. */
+			array_unshift( $facts, sprintf( __( '%1$d × %2$d × %3$d mm', 'casoware-custom-choices' ), ...$container->size ) );
+		}
+
+		if ( null !== $container->grams ) {
+			$weight = match ( true ) {
+				/* translators: %s: weight of a container in grams. */
+				1 === $count                      => sprintf( __( '%s g', 'casoware-custom-choices' ), number_format_i18n( $container->grams ) ),
+				/* translators: %s: weight of each container in grams. */
+				0 === $container->grams % $count  => sprintf( __( '%s g each', 'casoware-custom-choices' ), number_format_i18n( intdiv( $container->grams, $count ) ) ),
+				/* translators: 1: weight in grams, 2: number of containers that weigh this together. */
+				default                           => sprintf( __( '%1$s g for all %2$d', 'casoware-custom-choices' ), number_format_i18n( $container->grams ), $count ),
+			};
+			array_unshift( $facts, $weight );
+		}
+
+		$facts = implode( ', ', array_filter( $facts ) );
+
+		/* translators: %s: weight, size and shipping class. */
+		return '' === $facts ? __( 'Packed with everything that is installed', 'casoware-custom-choices' ) : sprintf( __( 'Packed with everything that is installed, as ordered: %s', 'casoware-custom-choices' ), $facts );
 	}
 
 	/** Name of the order. */

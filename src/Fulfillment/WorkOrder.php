@@ -94,9 +94,11 @@ final readonly class WorkOrder {
 			'name'       => $build->name,
 			'units'      => $build->quantity,
 			'isRecorded' => $build->is_known,
+			'container'  => self::container( $build ),
 			'parts'      => array_map(
 				static fn( PickLine $part ): array => self::part( $part ) + array(
 					'unitsEach' => $build->each[ $part->path ] ?? null,
+					'package'   => '' === $part->package ? 'none' : $part->package,
 				),
 				$build->parts
 			),
@@ -113,6 +115,23 @@ final readonly class WorkOrder {
 				$build->answers
 			),
 			'notes'      => $build->notes,
+		);
+	}
+
+	/**
+	 * @return array<string, mixed>|null
+	 */
+	private static function container( Build $build ): ?array {
+		$container = array_values( array_filter( array_column( $build->parts, 'container' ) ) )[0] ?? null;
+
+		return null === $container ? null : array(
+			'unitsOrdered'  => $container->units,
+			'gramsOrdered'  => $container->grams,
+			'millimeters'   => null === $container->size ? null : array_combine( array( 'length', 'width', 'height' ), $container->size ),
+			'shippingClass' => null === $container->shipping_class ? null : array(
+				'id'   => $container->shipping_class,
+				'name' => self::text( $container->shipping_class_name() ),
+			),
 		);
 	}
 

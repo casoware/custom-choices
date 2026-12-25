@@ -159,8 +159,18 @@ final readonly class PickList {
 			$is_same ? isset( $record->packed[ $recorded['path'] ] ) : null === $product || ! $product->is_virtual(),
 			null !== $product && $product->has_dimensions() ? html_entity_decode( wc_format_dimensions( $product->get_dimensions( false ) ), ENT_QUOTES, 'UTF-8' ) : '',
 			self::mark( $item, $meta, null === $record || null === $recorded ? array() : array( $is_same ? $sku : '', $record->snapshot->package( $recorded['path'] ), $record->snapshot->supply( $recorded['path'] ) ) ),
-			null !== $product && $product->has_dimensions() ? array_map( strval( ... ), array_intersect_key( $product->get_dimensions( false ), array_flip( array( 'length', 'width', 'height' ) ) ) ) : null
+			null !== $product && $product->has_dimensions() ? array_map( strval( ... ), array_intersect_key( $product->get_dimensions( false ), array_flip( array( 'length', 'width', 'height' ) ) ) ) : null,
+			$is_same ? self::package( $record->snapshot, $recorded['path'] ) : null,
+			$is_same && Group::HOST === $recorded['path'] ? $record->container : null
 		);
+	}
+
+	/** In which parcel a part of a build travels. Empty for none. */
+	private static function package( Snapshot $snapshot, string $path ): ?string {
+		$own = $snapshot->package( $path );
+
+		// A virtual product that is installed is no goods, and still a part of what it is in.
+		return '' === $own && 'installed' === $snapshot->supply( $path ) ? $snapshot->package( Group::HOST ) : $own;
 	}
 
 	/**

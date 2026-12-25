@@ -21,6 +21,7 @@ final readonly class Package {
 	 * @param int                $value      Minor units of its lines, and of a host that is not shipped but sold for them.
 	 * @param array{int, int, int}|null $size Length, width and height of a container in millimeters. Null for those of the host.
 	 * @param int|null           $shipping_class Term ID. Null for that of the host.
+	 * @param bool               $is_container Whether the definition says that there is one container for each host unit.
 	 */
 	public function __construct(
 		public string $id,
@@ -30,6 +31,7 @@ final readonly class Package {
 		public int $value,
 		public ?array $size = null,
 		public ?int $shipping_class = null,
+		public bool $is_container = false,
 	) {}
 
 	/**
@@ -42,6 +44,6 @@ final readonly class Package {
 			'containers' => $this->containers,
 			'grams'      => $this->grams,
 			'value'      => $this->value,
-		) + ( null === $this->size ? array() : array_combine( array( 'lengthMm', 'widthMm', 'heightMm' ), $this->size ) ) + ( null === $this->shipping_class ? array() : array( 'shippingClass' => $this->shipping_class ) );
+		) + ( null === $this->size ? array() : array_combine( array( 'lengthMm', 'widthMm', 'heightMm' ), $this->size ) ) + ( null === $this->shipping_class ? array() : array( 'shippingClass' => $this->shipping_class ) ) + ( $this->is_container ? array( 'container' => true ) : array() );
 	}
 }

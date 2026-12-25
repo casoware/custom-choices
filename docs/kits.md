@@ -59,6 +59,19 @@ A variable product shows the price of its cheapest variation with the cheapest o
 
 How many kits there are follows from the parts that every kit needs: see [How many are in stock](accessories.md#how-many-are-in-stock).
 
+## The build sheet
+
+An order with a kit or a box has a [build sheet](picking.md#pick-lists-and-build-sheets), on the screen, on paper and as data. For each part it says:
+
+- how many units are in every kit, "2 each", and how many there are in all. "once" is a part that is there once, however many kits were bought.
+- its SKU and its label, such as "Left end",
+- how it travels: "Installed in the main product", "Supplied separately", or "Not shipped",
+- the codes and instructions of the answers that the customer gave.
+
+When the kit is [assembled in one package](picking.md#package-rules), the line of the main product has the weight, size and shipping class of that package, as they were when the kit was bought.
+
+A box has a line for each product in it. With two boxes, "4" and "2 each" are two of this product in either box.
+
 ## Refunds
 
 [Refund configured product](refunds.md) knows the parts of a kit. Enter how many kits come back, and the panel fills in the rest:
@@ -74,4 +87,4 @@ You can change every number, for example when a part of a returned kit is missin
 
 What a kit with all its refunds returns is exactly what was paid for it, after coupons and with tax.
 
-[Shipping, picking and building](picking.md) explains how a kit is packed and what the pick list says.
+[Shipping, picking and building](picking.md) has more about packages and pick lists.

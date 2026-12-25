@@ -73,7 +73,7 @@ final class PackagePlan {
 
 		if ( array() !== $assembly ) {
 			$box        = PackageRule::ASSEMBLED === $mode ? $rule : null;
-			$packages[] = new Package( Package::ASSEMBLY, self::contents( $assembly ), $quantity, self::assembly_grams( $box, $quantity, $grams, $assembly ), self::value( $assembly ), $box?->size, $box?->shipping_class );
+			$packages[] = new Package( Package::ASSEMBLY, self::contents( $assembly ), $quantity, self::assembly_grams( $box, $quantity, $grams, $assembly ), self::value( $assembly ), $box?->size, $box?->shipping_class, null !== $box );
 		}
 
 		if ( array() !== $separate ) {

@@ -19,6 +19,7 @@ final readonly class Record {
 	 * @param list<RecordedAnswer>        $answers
 	 * @param array<string, bool>         $packed  Paths of the goods that were in a parcel.
 	 * @param array<string, int>          $apart   Units of the products that were chosen as items of their own, by name.
+	 * @param Container|null              $container Of the main product, when it was to be packed in one.
 	 */
 	private function __construct(
 		public Snapshot $snapshot,
@@ -28,6 +29,7 @@ final readonly class Record {
 		public array $apart,
 		public string $definition,
 		public string $locale,
+		public ?Container $container,
 	) {}
 
 	/**
@@ -42,6 +44,7 @@ final readonly class Record {
 		$lines  = $data['lines'];
 		$packed = array();
 		$apart  = array();
+		$box    = null;
 
 		if ( ! is_array( $data['packages'] ?? null ) || ! is_string( $data['locale'] ?? null ) || ! is_string( $data['selection']['definitionRevision'] ?? null ) || ! is_array( $data['independent'] ?? array() ) ) {
 			return null;
@@ -53,6 +56,7 @@ final readonly class Record {
 			}
 
 			$packed += array_fill_keys( array_map( strval( ... ), array_keys( $package['contents'] ) ), true );
+			$box   ??= Container::of( $package );
 		}
 
 		foreach ( $data['independent'] ?? array() as $product ) {
@@ -65,6 +69,6 @@ final readonly class Record {
 
 		$own = array_column( array_filter( $lines, static fn( array $line ): bool => ! $line['independent'] ), null, 'path' );
 
-		return new self( $snapshot, $own, $data['answers'], $packed, $apart, $data['selection']['definitionRevision'], $data['locale'] );
+		return new self( $snapshot, $own, $data['answers'], $packed, $apart, $data['selection']['definitionRevision'], $data['locale'], $box );
 	}
 }

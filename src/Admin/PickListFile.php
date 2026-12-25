@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Fulfillment\Build;
 use Casoware\CustomChoices\Fulfillment\OrderSheet;
 use Casoware\CustomChoices\Fulfillment\PickLine;
 use Casoware\CustomChoices\Fulfillment\PickOrders;
@@ -18,6 +20,9 @@ final readonly class PickListFile {
 
 	/** Rows after which the browser gets what there is. */
 	private const CHUNK = 200;
+
+	/** Units in each, codes and instructions of an item that is no part of a build. */
+	private const NOTHING = array( '', '', '' );
 
 	/** Spreadsheets take a file without it for one in an old encoding. */
 	private const BOM = "\u{FEFF}";
@@ -91,24 +96,32 @@ final readonly class PickListFile {
 				__( 'Build ID', 'casoware-custom-choices' ),
 				__( 'Notes', 'casoware-custom-choices' ),
 				__( 'Order revision', 'casoware-custom-choices' ),
+				__( 'Units in each', 'casoware-custom-choices' ),
+				__( 'Code', 'casoware-custom-choices' ),
+				__( 'Instructions', 'casoware-custom-choices' ),
 			)
 		);
 
 		foreach ( $sheets as $sheet ) {
 			if ( $sheet instanceof Unlisted ) {
-				yield self::row( array( $sheet->number, '', 0, '', '', '', '', '', '', $sheet->text(), '' ) );
+				yield self::row( array( $sheet->number, '', 0, '', '', '', '', '', '', $sheet->text(), '', ...self::NOTHING ) );
 				continue;
 			}
 
 			$date  = $sheet->created?->date( 'Y-m-d' ) ?? '';
 			$notes = array( implode( "\n", array( ...PickListText::correction( $sheet ), ...$sheet->notes ) ), $sheet->revision ?? '' );
 
+			$builds = array_column( $sheet->builds, null, 'id' );
+
 			foreach ( $sheet->lines as $line ) {
-				yield self::row( array( $sheet->number, $date, ...self::cells( $sheet, $line ), ...$notes ) );
+				$build = $builds[ $line->build ] ?? null;
+				$work  = null === $build ? self::NOTHING : self::work( $build, $line->path, array_column( array_filter( $sheet->lines, static fn( PickLine $other ): bool => $other->build === $build->id ), 'path' ) );
+
+				yield self::row( array( $sheet->number, $date, ...self::cells( $sheet, $line ), ...$notes, ...$work ) );
 			}
 
 			if ( array() === $sheet->lines ) {
-				yield self::row( array( $sheet->number, $date, 0, '', '', '', '', '', '', ...$notes ) );
+				yield self::row( array( $sheet->number, $date, 0, '', '', '', '', '', '', ...$notes, ...self::NOTHING ) );
 			}
 		}
 	}
@@ -118,6 +131,39 @@ final readonly class PickListFile {
 	 */
 	private static function cells( OrderSheet $sheet, PickLine $line ): array {
 		return array( $line->units, $line->sku, $line->name, implode( "\n", $line->details ), PickListText::purpose( $sheet, $line ), PickListText::supply( $line ), $line->build );
+	}
+
+	/**
+	 * What the build sheet says about a part: units in each finished product, codes and instructions. What is about a
+	 * part that is not on the list, such as a service, is at the first one of the build.
+	 *
+	 * @param list<string> $listed Paths of the parts of the build that are on the list.
+	 * @return list<string|int|float>
+	 */
+	private static function work( Build $build, string $path, array $listed ): array {
+		$codes        = array();
+		$instructions = array();
+
+		foreach ( $build->answers as $answer ) {
+			$owner = Group::owner_of( $answer->path );
+
+			if ( $owner !== $path && ( $path !== $listed[0] || in_array( $owner, $listed, true ) ) ) {
+				continue;
+			}
+
+			// The file gets around more easily than a sheet.
+			$text = static fn( array $texts ): string => "$answer->label: " . ( $answer->is_private ? __( 'private, see the build sheet', 'casoware-custom-choices' ) : implode( ', ', $texts ) );
+
+			if ( array() !== $answer->codes ) {
+				$codes[] = $text( $answer->codes );
+			}
+
+			if ( array() !== $answer->instructions ) {
+				$instructions[] = $text( $answer->instructions );
+			}
+		}
+
+		return array( $build->each[ $path ] ?? '', implode( "\n", $codes ), implode( "\n", $instructions ) );
 	}
 
 	/**

@@ -66,8 +66,8 @@ final class PickListFileTest extends StoreTestCase {
 			)
 		);
 
-		$this->assertSame( array( '7', '2026-12-24', '0', '', '', '', '', '', '', "There is nothing to pick for this order.\n'=2", '1' ), $rows[1] );
-		$this->assertSame( array( '9', '', '0', '', '', '', '', '', '', 'Order #9 is not on the list, because its status is "On hold". Listed are: Processing, Completed.', '' ), $rows[2] );
+		$this->assertSame( array( '7', '2026-12-24', '0', '', '', '', '', '', '', "There is nothing to pick for this order.\n'=2", '1', '', '', '' ), $rows[1] );
+		$this->assertSame( array( '9', '', '0', '', '', '', '', '', '', 'Order #9 is not on the list, because its status is "On hold". Listed are: Processing, Completed.', '', '', '', '' ), $rows[2] );
 		// Whoever sorts the rows does not lose the note.
 		$this->assertSame( array( 'Look here', 'Look here' ), array_column( array_slice( $rows, 3 ), 9 ) );
 	}
