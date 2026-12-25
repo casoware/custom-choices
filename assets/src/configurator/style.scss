@@ -414,3 +414,8 @@
 .cwchoice-status:not(:empty) {
 	margin-block-start: 0.5em;
 }
+
+// Themes tell links in their texts by color alone.
+.cwchoice-status a {
+	text-decoration: underline;
+}
