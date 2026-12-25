@@ -164,9 +164,9 @@ test(
 
 		// The lamp was decided along with it, and nothing else was done to it.
 		await page.goto( IMPORT );
-		await page.getByLabel( 'Choose Demo Lamp' ).check();
+		await page.getByLabel( 'Select Demo Lamp' ).check();
 		await enter( 'Approve the chosen products', '1 product is approved.' );
-		await page.getByLabel( 'Choose Demo Lamp' ).check();
+		await page.getByLabel( 'Select Demo Lamp' ).check();
 		await enter(
 			'Store drafts of the chosen products',
 			'1 draft is stored.'
