@@ -100,9 +100,11 @@ final readonly class OwnerConflicts {
 	}
 
 	/**
+	 * Those that were noticed so far.
+	 *
 	 * @return list<int>
 	 */
-	private static function known(): array {
+	public static function known(): array {
 		$stored = get_option( self::OPTION );
 
 		return is_array( $stored ) ? array_values( array_filter( $stored, is_int( ... ) ) ) : array();

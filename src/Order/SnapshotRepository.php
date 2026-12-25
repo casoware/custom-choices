@@ -18,6 +18,9 @@ use WC_Order_Item_Product;
 final class SnapshotRepository {
 	private const PREFIX = '_cwchoice_snapshot_';
 
+	/** Order metadata: `yes` while the order has private answers. It is how the ones to remove are found. */
+	public const HAS_PRIVATE = '_cwchoice_has_private';
+
 	/**
 	 * @return Snapshot|null Null when there is none, or none that this version can read.
 	 */
@@ -25,6 +28,46 @@ final class SnapshotRepository {
 		$json = $order->get_meta( self::PREFIX . $group_id );
 
 		return is_string( $json ) && '' !== $json ? Snapshot::from_json( $json ) : null;
+	}
+
+	/**
+	 * Every snapshot of an order.
+	 *
+	 * @return array<string, Snapshot|null> By group. Null for one that this version cannot read.
+	 */
+	public function all( WC_Abstract_Order $order ): array {
+		$snapshots = array();
+
+		foreach ( $order->get_meta_data() as $meta ) {
+			if ( str_starts_with( (string) $meta->key, self::PREFIX ) ) {
+				$group               = substr( (string) $meta->key, strlen( self::PREFIX ) );
+				$snapshots[ $group ] = $this->read( $order, $group );
+			}
+		}
+
+		return $snapshots;
+	}
+
+	/**
+	 * Take the private answers out of an order. It is not stored yet. Amounts, items and everything else stay.
+	 *
+	 * @return bool False when a snapshot cannot be read, so that nobody knows what is in it. That one stays as it is.
+	 */
+	public function forget_private( WC_Abstract_Order $order ): bool {
+		$snapshots = $this->all( $order );
+		$is_done   = ! in_array( null, $snapshots, true );
+
+		foreach ( array_filter( $snapshots ) as $group => $snapshot ) {
+			if ( $snapshot->has_private() ) {
+				$order->update_meta_data( self::PREFIX . $group, $snapshot->without_private()->to_json() );
+			}
+		}
+
+		if ( $is_done ) {
+			$order->delete_meta_data( self::HAS_PRIVATE );
+		}
+
+		return $is_done;
 	}
 
 	/**
@@ -98,6 +141,12 @@ final class SnapshotRepository {
 
 		foreach ( $new as $key => $json ) {
 			$order->update_meta_data( $key, $json );
+		}
+
+		if ( array() !== array_filter( $snapshots, static fn( Snapshot $snapshot ): bool => $snapshot->has_private() ) ) {
+			$order->update_meta_data( self::HAS_PRIVATE, 'yes' );
+		} else {
+			$order->delete_meta_data( self::HAS_PRIVATE );
 		}
 	}
 }

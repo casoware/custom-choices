@@ -9,6 +9,7 @@ interface Settings {
 	pageUrl: string;
 	/** The screen that imports old dropdowns. */
 	importUrl: string;
+	settingsUrl: string;
 	decimals: number;
 	currency: {
 		symbol: string;

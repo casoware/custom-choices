@@ -191,7 +191,7 @@ final class PickListSheets {
 			self::row(
 				array(
 					esc_html( $answer->label ) . ( array() === $notes ? '' : ' <small>(' . esc_html( implode( ', ', $notes ) ) . ')</small>' ),
-					$answer->is_answered ? '<strong>' . nl2br( esc_html( AnswerText::literal( $answer->text ) ) ) . '</strong>' : '<em>' . esc_html__( 'not answered', 'casoware-custom-choices' ) . '</em>',
+					$answer->is_answered ? '<strong>' . nl2br( esc_html( AnswerText::literal( $answer->text ) ) ) . '</strong>' : '<em>' . ( $answer->is_erased ? esc_html__( 'removed', 'casoware-custom-choices' ) : esc_html__( 'not answered', 'casoware-custom-choices' ) ) . '</em>',
 					...array_values( array_map( static fn( array $texts ): string => self::lines( $texts[ $index ] ), $extras ) ),
 				)
 			);

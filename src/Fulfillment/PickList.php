@@ -183,7 +183,8 @@ final readonly class PickList {
 				self::OMITTED !== $answer['outcome'],
 				$answer['codes'],
 				$answer['instructions'],
-				! $is_public
+				! $is_public,
+				$answer['erased'] ?? false
 			);
 		}
 

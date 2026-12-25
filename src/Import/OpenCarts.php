@@ -22,6 +22,15 @@ final readonly class OpenCarts {
 	 * Saved carts of customers without a session do not count. They are checked again when the customer returns.
 	 */
 	public function with_product( int $product_id ): int {
+		return $this->holding( "%\"product_id\";i:$product_id;%" );
+	}
+
+	/** How many such sessions hold a configured product, counted in the same way. */
+	public function with_groups(): int {
+		return $this->holding( '%"cwchoice";a:%' );
+	}
+
+	private function holding( string $pattern ): int {
 		$table = Database::store_table( 'woocommerce_sessions' );
 		$count = 0;
 		$from  = 0;
@@ -34,7 +43,7 @@ final readonly class OpenCarts {
 				$from,
 				$next ?? PHP_INT_MAX,
 				Clock::now()->getTimestamp(),
-				"%\"product_id\";i:$product_id;%"
+				$pattern
 			);
 			$from   = (int) $next;
 		} while ( null !== $next );

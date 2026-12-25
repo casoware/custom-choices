@@ -12,6 +12,7 @@ final readonly class BuildAnswer {
 	 * @param list<string> $codes        Internal codes of the chosen options.
 	 * @param list<string> $instructions For production.
 	 * @param bool         $is_private   Not to be shown to anybody else.
+	 * @param bool         $is_erased    Whether there was an answer that was removed with the personal data.
 	 */
 	public function __construct(
 		public string $about,
@@ -21,5 +22,6 @@ final readonly class BuildAnswer {
 		public array $codes,
 		public array $instructions,
 		public bool $is_private,
+		public bool $is_erased = false,
 	) {}
 }

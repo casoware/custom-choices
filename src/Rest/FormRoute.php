@@ -70,7 +70,7 @@ final readonly class FormRoute {
 		$is_hidden = ! $this->quotes->has_page( $product_id, $request['variation'] )
 			|| array() !== array_filter( $offer->issues, static fn( object $issue ): bool => 'host' === $issue->path && 'product_unavailable' === $issue->error->value );
 
-		if ( null === $plan || $is_hidden ) {
+		if ( null === $plan || $is_hidden || ! $this->quotes->accepts_new() ) {
 			return QuoteRoute::respond(
 				array(
 					'code'    => 'cwchoice_product_unavailable',

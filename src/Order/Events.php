@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Order;
 
 use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\ErrorText;
 use Throwable;
 use WC_Order;
 
@@ -68,7 +69,7 @@ final readonly class Events {
 				$order->save_meta_data();
 			}
 		} catch ( Throwable $error ) {
-			wc_get_logger()->error( 'The recorded products of an order could not be announced: ' . $error->getMessage(), array( 'source' => self::GROUP ) );
+			wc_get_logger()->error( 'The recorded products of an order could not be announced: ' . ErrorText::of( $error ), array( 'source' => self::GROUP ) );
 		}
 	}
 
@@ -108,7 +109,7 @@ final readonly class Events {
 			);
 		} catch ( Throwable $error ) {
 			if ( null === $delay ) {
-				wc_get_logger()->error( "A listener failed $attempt times for a product of order $order_id. It will not be told again: " . $error->getMessage(), array( 'source' => self::GROUP ) );
+				wc_get_logger()->error( "A listener failed $attempt times for a product of order $order_id. It will not be told again: " . ErrorText::of( $error ), array( 'source' => self::GROUP ) );
 			}
 
 			throw $error;

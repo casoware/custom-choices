@@ -11,7 +11,7 @@ use Casoware\CustomChoices\Order\Snapshot;
  * order, and a list for the warehouse must not break in the middle because of one of them.
  *
  * @phpstan-type RecordedLine array{path: string, role: string, label: string, name: string, units: int, fulfillment: string|null, independent: bool, product: array{productId: int, variationId?: int|null, effectiveSku: string}, perHost?: bool}
- * @phpstan-type RecordedAnswer array{path: string, label: string, type: string, outcome: string, value: string|bool|list<string>|null, labels: list<string>, codes: list<string>, instructions: list<string>, private?: bool}
+ * @phpstan-type RecordedAnswer array{path: string, label: string, type: string, outcome: string, value: string|bool|list<string>|null, labels: list<string>, codes: list<string>, instructions: list<string>, private?: bool, erased?: bool}
  */
 final readonly class Record {
 	/**

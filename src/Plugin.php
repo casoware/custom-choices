@@ -18,6 +18,8 @@ use Casoware\CustomChoices\Admin\ProductUses;
 use Casoware\CustomChoices\Admin\ProductWatch;
 use Casoware\CustomChoices\Admin\RefundActions;
 use Casoware\CustomChoices\Admin\RefundPanel;
+use Casoware\CustomChoices\Admin\SettingsPage;
+use Casoware\CustomChoices\Admin\SettingsRow;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -28,6 +30,7 @@ use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\BrokenDefinitions;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
+use Casoware\CustomChoices\Catalog\Lockdown;
 use Casoware\CustomChoices\Catalog\OwnerConflicts;
 use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\ProductUsage;
@@ -36,6 +39,15 @@ use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
+use Casoware\CustomChoices\Cli\Commands;
+use Casoware\CustomChoices\Cli\DefinitionCommands;
+use Casoware\CustomChoices\Cli\IndexCommands;
+use Casoware\CustomChoices\Cli\PolicyCommands;
+use Casoware\CustomChoices\Cli\SupportCommands;
+use Casoware\CustomChoices\Cli\TransferCommands;
+use Casoware\CustomChoices\Diagnostics\Health;
+use Casoware\CustomChoices\Diagnostics\Log;
+use Casoware\CustomChoices\Diagnostics\SiteHealth;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Fulfillment\PickList;
 use Casoware\CustomChoices\Fulfillment\PickOrders;
@@ -59,6 +71,8 @@ use Casoware\CustomChoices\Policy\PublicQueries;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
 use Casoware\CustomChoices\Policy\RestGate;
 use Casoware\CustomChoices\Policy\SalesPolicy;
+use Casoware\CustomChoices\Privacy\PersonalData;
+use Casoware\CustomChoices\Privacy\Retention;
 use Casoware\CustomChoices\Quote\ImpactReport;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
@@ -91,6 +105,7 @@ use Casoware\CustomChoices\Storefront\ClassicCart;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormPlaces;
 use Casoware\CustomChoices\Storefront\FormRenderer;
+use Casoware\CustomChoices\Storefront\PausedForms;
 use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Storefront\ReorderPage;
 use Casoware\CustomChoices\Storefront\Reviews;
@@ -162,10 +177,12 @@ final class Plugin {
 		$placement  = new Placement( $quotes );
 		$cart_text  = new CartText( $groups, $placement );
 		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
+		$renderer   = new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement, $reorders );
 
 		$form->register();
-		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement, $reorders ) )->register();
+		$renderer->register();
 		$placement->register();
+		( new PausedForms( $quotes, $renderer ) )->register();
 		( new FormPlaces() )->register();
 		( new Shortcode( $placement ) )->register();
 		( new Block( $placement ) )->register();
@@ -180,6 +197,8 @@ final class Plugin {
 		( new Integration( Definitions::were_published( ... ) ) )->register();
 
 		self::start_library( $database, $leases, $quotes, $conflicts );
+
+		self::start_operations( $database, $leases, $quotes, $snapshots );
 
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
@@ -204,6 +223,34 @@ final class Plugin {
 		( new Events( $snapshots ) )->register();
 		( new Reorder( $snapshots, $reorders ) )->register();
 		$page->register();
+	}
+
+	/** What keeps the plugin running, and what ends it. Everything is made when it is needed; the shop needs none of it. */
+	private static function start_operations( Database $database, Leases $leases, QuoteService $quotes, SnapshotRepository $snapshots ): void {
+		$definitions = static fn(): Definitions => new Definitions( $database, new Revisions( $database ), new References( $database ), new Usage( $database ) );
+		$check       = static fn(): PublicationCheck => new PublicationCheck( $database, new SnapshotBuilder( $database ), $quotes, new ActiveOwner( $database ) );
+		$health      = static fn(): Health => new Health( $database, new Migrator( $database, $leases ), new References( $database ), $definitions(), new BrokenDefinitions( $database, $definitions(), $check() ), new Lockdown( $database ) );
+
+		Log::register();
+		( new Lockdown( $database ) )->register();
+		( new PersonalData( $snapshots ) )->register();
+		add_action( Maintenance::CLEANUP, static fn() => ( new Retention( $snapshots ) )->run() );
+
+		if ( is_admin() ) {
+			( new SettingsPage( $database ) )->register();
+			( new SettingsRow( $database ) )->register();
+		}
+
+		// WordPress also looks once a week in the background.
+		( new SiteHealth( $health ) )->register();
+
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			$publisher = new Publisher( $database, $definitions(), $check() );
+			$commands  = new DefinitionCommands( $definitions(), $publisher, $quotes );
+			$transfer  = new TransferCommands( $definitions(), new Revisions( $database ), new Importer( $database, $definitions(), $publisher, $leases ), $commands );
+
+			( new Commands( $commands, $transfer, new PolicyCommands( $database ), new IndexCommands( new References( $database ) ), new SupportCommands( $snapshots, $health ) ) )->register();
+		}
 	}
 
 	/** After the recorder, because the schedule of a refund is made from the snapshot. */

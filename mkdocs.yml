@@ -44,6 +44,8 @@ nav:
   - Orders: orders.md
   - Refunds: refunds.md
   - 'Shipping, picking and building': picking.md
+  - Settings, health and shutdown: operate.md
+  - Command line: command-line.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md
   - Extend: extend.md

@@ -114,8 +114,10 @@ final readonly class StaffView {
 			$notes[] = __( 'private', 'casoware-custom-choices' );
 		}
 
+		$missing = true === ( $answer['erased'] ?? false ) ? __( 'removed', 'casoware-custom-choices' ) : __( 'not answered', 'casoware-custom-choices' );
+
 		echo '<tr><th>' . esc_html( $answer['label'] ) . ':</th><td>';
-		echo Answer::OMITTED === $answer['outcome'] ? '<em>' . esc_html__( 'not answered', 'casoware-custom-choices' ) . '</em>' : nl2br( esc_html( AnswerText::literal( $snapshot->text( $answer ) ) ) );
+		echo Answer::OMITTED === $answer['outcome'] ? '<em>' . esc_html( $missing ) . '</em>' : nl2br( esc_html( AnswerText::literal( $snapshot->text( $answer ) ) ) );
 		echo array() === $notes ? '' : ' <small>(' . esc_html( implode( ', ', $notes ) ) . ')</small>';
 		echo '</td></tr>';
 	}

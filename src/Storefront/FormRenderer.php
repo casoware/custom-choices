@@ -67,12 +67,26 @@ final class FormRenderer {
 			return;
 		}
 
+		if ( $this->is_paused( $product ) ) {
+			Template::render( 'paused', array() );
+			return;
+		}
+
 		self::enqueue();
 		$this->show( $product, $this->state( $product ) );
 	}
 
+	/** Whether new configurations are paused and the page does not show one from the cart. */
+	public function is_paused( WC_Product $product ): bool {
+		return ! $this->quotes->accepts_new() && null === $this->requested( $product )?->group;
+	}
+
 	/** The styles belong into the head, which is written before the form. */
 	public function prepare_page(): void {
+		if ( ! self::has_request() && ! $this->quotes->accepts_new() ) {
+			return;
+		}
+
 		$product = is_product() ? wc_get_product( get_queried_object_id() ) : null;
 
 		if ( ( $product instanceof WC_Product && $this->placement->is_here( $product ) ) || ( is_singular() && array() !== FormPlaces::products( get_queried_object_id() ) ) ) {
@@ -96,8 +110,9 @@ final class FormRenderer {
 		$fields     = wp_unslash( $_POST );
 		$submission = $this->handler->read( $fields );
 		$product    = wc_get_product( $submission->host_id() );
+		$group      = is_string( $fields['cwchoice_group'] ?? null ) && '' !== $fields['cwchoice_group'] ? sanitize_key( $fields['cwchoice_group'] ) : null;
 
-		if ( ! $product instanceof WC_Product || ! $this->quotes->has_page( $submission->host_id(), $submission->variation_id() ) || null === $this->placement->of( $product ) ) {
+		if ( ! $product instanceof WC_Product || ! $this->quotes->has_page( $submission->host_id(), $submission->variation_id() ) || null === $this->placement->of( $product ) || ( null === $group && ! $this->quotes->accepts_new() ) ) {
 			wp_die( '', '', array( 'response' => 404 ) );
 		}
 
@@ -106,8 +121,6 @@ final class FormRenderer {
 		} catch ( Rejection ) {
 			wp_die( '', '', array( 'response' => 429 ) );
 		}
-
-		$group = is_string( $fields['cwchoice_group'] ?? null ) && '' !== $fields['cwchoice_group'] ? sanitize_key( $fields['cwchoice_group'] ) : null;
 
 		wc_nocache_headers();
 		$this->show( $product, $this->submitted( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );

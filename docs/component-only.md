@@ -42,6 +42,7 @@ Whoever can edit products sees everything, with a notice in place of the add but
 
 ## Good to know
 
+- Only the active plugin protects these products. [Take them off sale](operate.md#before-you-deactivate-the-plugin) before you deactivate it.
 - This is a rule for sales and keeps nothing secret. A customer reads the name of a chosen part in the order.
 - The plugin also sets the catalog visibility of WooCommerce to "Hidden", for exports that run as a scheduled task. When a product is opened again, choose yourself where it is shown.
 - A product with a required choice has the button "Configure" in lists. It leads to the product page.

@@ -127,6 +127,9 @@ export function Library() {
 					{ __( 'Import dropdowns', 'casoware-custom-choices' ) }
 				</a>
 			) }
+			<a className="page-title-action" href={ settings.settingsUrl }>
+				{ __( 'Settings', 'casoware-custom-choices' ) }
+			</a>
 			<hr className="wp-header-end" />
 			{ said && (
 				<Notice

@@ -5,17 +5,13 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Fulfillment;
 
 use Automattic\WooCommerce\Enums\OrderStatus;
+use Casoware\CustomChoices\Settings;
 
 /**
  * The statuses in which an order is ready to be picked and built, by the setting of the shop. Everybody who lists
  * orders for that asks here.
  */
 final class OrderStatuses {
-	/** Key in the option `cwchoice_settings`: a list of statuses without `wc-`. */
-	public const SETTING = 'fulfillment_statuses';
-
-	private const OPTION = 'cwchoice_settings';
-
 	private const DEFAULT = array( OrderStatus::PROCESSING, OrderStatus::COMPLETED );
 
 	/**
@@ -25,12 +21,24 @@ final class OrderStatuses {
 	 * @return non-empty-list<string> Without `wc-`.
 	 */
 	public static function chosen(): array {
-		$settings = get_option( self::OPTION );
-		$chosen   = is_array( $settings ) ? $settings[ self::SETTING ] ?? null : null;
-		$known    = array_map( static fn( string $status ): string => (string) preg_replace( '/^wc-/', '', $status ), array_keys( wc_get_order_statuses() ) );
-		$chosen   = is_array( $chosen ) ? array_values( array_intersect( $known, $chosen ) ) : array();
+		$chosen = array_values( array_intersect( array_keys( self::all() ), Settings::load()->fulfillment_statuses ) );
 
 		return array() === $chosen ? self::DEFAULT : $chosen;
+	}
+
+	/**
+	 * What the shop can choose from.
+	 *
+	 * @return array<string, string> Names by status without `wc-`.
+	 */
+	public static function all(): array {
+		$names = array();
+
+		foreach ( wc_get_order_statuses() as $status => $name ) {
+			$names[ (string) preg_replace( '/^wc-/', '', $status ) ] = $name;
+		}
+
+		return $names;
 	}
 
 	/**

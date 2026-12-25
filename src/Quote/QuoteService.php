@@ -31,6 +31,7 @@ use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Engine\Validation\SelectionReader;
 use Casoware\CustomChoices\Policy\HostPage;
 use Casoware\CustomChoices\Policy\HostRules;
+use Casoware\CustomChoices\Settings;
 use stdClass;
 use Throwable;
 
@@ -76,10 +77,21 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		}
 
 		try {
-			return Offer::of( $this->plan( $read, $this->definitions( $read ), $group_id ) );
+			$definitions = $this->definitions( $read );
+
+			if ( null === $group_id && array() !== $definitions && ! $this->accepts_new() ) {
+				return Offer::closed( array() );
+			}
+
+			return Offer::of( $this->plan( $read, $definitions, $group_id ) );
 		} catch ( UnclearHost $refusal ) {
 			return self::refuse( $refusal );
 		}
+	}
+
+	/** Whether products can be configured. While that is paused, only what is in a cart already goes on. */
+	public function accepts_new(): bool {
+		return ! Settings::load()->is_paused;
 	}
 
 	/** Whether the shopper can open the page of a product. The choices of any other one are not told. */

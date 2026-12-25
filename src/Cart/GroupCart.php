@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Cart;
 
+use Casoware\CustomChoices\ErrorText;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
@@ -289,7 +290,9 @@ final readonly class GroupCart {
 		} catch ( Throwable $error ) {
 			$rejection = Rejection::from( $error );
 
-			if ( null !== $rejection->getPrevious() && 'commit_failed' === $rejection->code() ) {
+			if ( 'commit_failed' !== $rejection->code() ) {
+				wc_get_logger()->info( "The cart operation $operation was refused: {$rejection->code()}.", array( 'source' => 'casoware-custom-choices' ) );
+			} elseif ( null !== $rejection->getPrevious() ) {
 				self::log( $error );
 			}
 
@@ -421,6 +424,6 @@ final readonly class GroupCart {
 	}
 
 	private static function log( Throwable $error ): void {
-		wc_get_logger()->error( 'A cart operation failed: ' . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+		wc_get_logger()->error( 'A cart operation failed: ' . ErrorText::of( $error ), array( 'source' => 'casoware-custom-choices' ) );
 	}
 }

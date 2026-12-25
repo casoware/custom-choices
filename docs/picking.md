@@ -24,7 +24,7 @@ The **weight and the dimensions are those of the main product**. The weight of a
 - In the list of orders, mark some, and choose the bulk action **Pick lists and build sheets**.
 - In one order, press **Pick list** below its items.
 
-Only orders with the status *Processing* or *Completed* are listed. When you ask for another one, the page names it and says why it is missing.
+Only orders with the status *Processing* or *Completed* are listed. [The settings](operate.md) can name others. When you ask for another one, the page names it and says why it is missing.
 
 | Sheet | Has |
 |---|---|

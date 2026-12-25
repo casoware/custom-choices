@@ -74,6 +74,15 @@ final readonly class Importer {
 	 */
 	public function use_file( string $name, string $text ): void {
 		NotAllowed::check();
+		self::read_file( $name, $text )->save();
+	}
+
+	/**
+	 * A product file of WooCommerce for plan(). Nothing is stored.
+	 *
+	 * @throws Unreadable With row and column.
+	 */
+	public static function read_file( string $name, string $text ): WorkingImport {
 		$products = CsvReader::read( $text );
 		$source   = self::file( $name, hash( 'sha256', $text ), $products );
 
@@ -85,7 +94,7 @@ final readonly class Importer {
 			Unreadable::because( 'file_too_long', error: IssueCode::LimitExceeded );
 		}
 
-		( new WorkingImport( Source::FILE, $source->name, $source->digest, $products, WorkingImport::load()->scope ) )->save();
+		return new WorkingImport( Source::FILE, $source->name, $source->digest, $products, WorkingImport::load()->scope );
 	}
 
 	/**
@@ -117,13 +126,14 @@ final readonly class Importer {
 	/**
 	 * What the import would do. It reads and never writes.
 	 *
-	 * @param list<int>|null $ids Products to look at; null for all of the source.
+	 * @param list<int>|null     $ids     Products to look at; null for all of the source.
+	 * @param WorkingImport|null $working Another source than the one that is being reviewed.
 	 */
-	public function plan( ?array $ids = null ): ImportPlan {
-		$working = WorkingImport::load();
-		$all     = $this->source_ids( $working );
-		$ids     = null === $ids ? $all : array_values( array_intersect( $all, $ids ) );
-		$plans   = array();
+	public function plan( ?array $ids = null, ?WorkingImport $working = null ): ImportPlan {
+		$working ??= WorkingImport::load();
+		$all       = $this->source_ids( $working );
+		$ids       = null === $ids ? $all : array_values( array_intersect( $all, $ids ) );
+		$plans     = array();
 
 		foreach ( array() === $ids ? array( array() ) : array_chunk( $ids, self::BATCH ) as $some ) {
 			$plans[] = $this->planner->plan( $this->source( $working, $some, count( $all ) ), array_map( static fn( HostRecord $record ): array => $record->mapping, $this->records->read( $some ) ), $working->scope );

@@ -124,11 +124,14 @@ final readonly class Maintenance {
 		}
 	}
 
+	public static function is_scheduled(): bool {
+		return function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( self::CLEANUP, array(), self::GROUP );
+	}
+
 	public static function unschedule(): void {
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
-			as_unschedule_all_actions( self::CLEANUP, array(), self::GROUP );
-			as_unschedule_all_actions( self::SWEEP, array(), self::GROUP );
-			as_unschedule_all_actions( self::INDEX );
+			// Every action of the plugin is in the group, also those of other modules.
+			as_unschedule_all_actions( '', array(), self::GROUP );
 		}
 	}
 

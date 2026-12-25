@@ -548,11 +548,11 @@ final class PickListTest extends StoreTestCase {
 		$this->assertSame( "Order #$ids[1] is not on the list, because its status is \"On hold\". Listed are: Processing, Completed.", $sheets[1]->text() );
 		$this->assertSame( 'There is no order #999999.', $sheets[2]->text() );
 
-		update_option( 'cwchoice_settings', array( OrderStatuses::SETTING => array( 'on-hold', 'gone' ) ) );
+		update_option( 'cwchoice_settings', array( 'fulfillment_statuses' => array( 'on-hold', 'gone' ) ) );
 		$this->assertSame( array( $ids[1] ), $orders->waiting( array( 'processing' ) ) );
 
 		foreach ( array( array(), 'processing', array( 'gone' ), array( 5 ) ) as $useless ) {
-			update_option( 'cwchoice_settings', array( OrderStatuses::SETTING => $useless ) );
+			update_option( 'cwchoice_settings', array( 'fulfillment_statuses' => $useless ) );
 			$this->assertSame( array( 'processing', 'completed' ), OrderStatuses::chosen() );
 		}
 	}

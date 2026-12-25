@@ -9,8 +9,10 @@ use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan;
+use Casoware\CustomChoices\Engine\Plan\Answer;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use JsonException;
+use stdClass;
 
 /**
  * What a customer bought with one group: everything needed to read it when products, prices and definitions have
@@ -26,12 +28,13 @@ use JsonException;
  * | locale                    | Language of the labels                                                              |
  * | selection                 | Normalized, with `definitionRevision` and the raw answers                           |
  * | contentHashes             | SHA-256 by `id@revision`                                                            |
- * | planFingerprint, quoteFingerprint | Of the accepted plan                                                        |
+ * | planFingerprint, quoteFingerprint | Of the accepted plan. Null after private answers were removed               |
  * | currency, decimals        |                                                                                     |
  * | taxIncluded, taxRemoved   | Whether the amounts of the plan contain tax, and whether WooCommerce took it out    |
  * | priceList                 | Name of the customer's price list; empty for the ordinary prices                    |
  * | subtotal                  | Of the plan, before coupons and shipping                                            |
- * | answers                   | See Plan\Answer; private ones and those that were not given included                |
+ * | answers                   | See Plan\Answer; private ones and those that were not given included. `erased` is   |
+ * |                           | true when a private answer was removed later                                        |
  * | lines                     | See Plan\Line, with `role` and `item`                                               |
  * | lines.item                | What WooCommerce charged, always without tax: subtotal, discount and total, their   |
  * |                           | taxes, and `taxes` by rate. Null for a choice that is no item of the group          |
@@ -154,6 +157,72 @@ final readonly class Snapshot {
 				array_filter( $this->answers(), static fn( array $answer ): bool => false === ( $answer['private'] ?? true ) )
 			)
 		);
+	}
+
+	public function has_private(): bool {
+		return array() !== array_filter( $this->answers(), self::is_private( ... ) );
+	}
+
+	/** The same purchase without private answers. What was sold, and for how much, stays. */
+	public function without_private(): self {
+		if ( ! $this->has_private() ) {
+			return $this;
+		}
+
+		// With objects as they are, because an empty one is not an empty list.
+		$data = json_decode( $this->json, false, 512, JSON_THROW_ON_ERROR );
+
+		foreach ( $data->answers as $answer ) {
+			if ( ! self::is_private( (array) $answer ) ) {
+				continue;
+			}
+
+			self::forget( $data->selection ?? null, (string) $answer->path );
+
+			$answer->outcome      = Answer::OMITTED;
+			$answer->value        = null;
+			$answer->labels       = array();
+			$answer->codes        = array();
+			$answer->instructions = array();
+			$answer->erased       = true;
+		}
+
+		// Whoever guesses an answer could check it with them.
+		$data->planFingerprint  = null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName -- Key of the format.
+		$data->quoteFingerprint = null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName -- Key of the format.
+
+		$json = Json::canonical( $data );
+
+		return new self( $json, json_decode( $json, true, 512, JSON_THROW_ON_ERROR ) );
+	}
+
+	/**
+	 * Whether it is private and there is something to remove. An answer that does not say so counts as private.
+	 *
+	 * @param array<string, mixed> $answer
+	 */
+	private static function is_private( array $answer ): bool {
+		return false !== ( $answer['private'] ?? true ) && Answer::OMITTED !== ( $answer['outcome'] ?? null );
+	}
+
+	/** Take a raw answer out of the selection: a question about the host, or one about a chosen product. */
+	private static function forget( mixed $selection, string $path ): void {
+		$owner = Group::owner_of( $path );
+
+		if ( ! $selection instanceof stdClass ) {
+			return;
+		}
+
+		if ( Group::HOST === $owner ) {
+			unset( $selection->answers->{$path} );
+			return;
+		}
+
+		foreach ( $selection->choices ?? array() as $choice ) {
+			if ( ( $choice->path ?? null ) === $owner ) {
+				unset( $choice->answers->{substr( $path, strlen( $owner ) + 1 )} );
+			}
+		}
 	}
 
 	/**
