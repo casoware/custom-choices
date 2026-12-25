@@ -627,7 +627,10 @@ function Rows( { rows }: { rows: ImpactRow[] } ) {
 							{ __( 'Change', 'casoware-custom-choices' ) }
 						</th>
 						<th scope="col">
-							{ __( 'Prices', 'casoware-custom-choices' ) }
+							{ __(
+								'Price of each product by itself',
+								'casoware-custom-choices'
+							) }
 						</th>
 					</tr>
 				</thead>
