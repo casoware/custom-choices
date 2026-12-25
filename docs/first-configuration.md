@@ -85,7 +85,7 @@ A definition for thousands of products takes a while, because each of them is ch
 | Get rid of a definition | **⋯ → Move to the trash…**. **Restore** in the list brings it back, paused if it was published before. To sell its products without the choices, take them out of **Where it applies** and publish first. |
 | Start from a copy | **⋯ → Clone** makes an independent draft |
 | Use a choice again in another definition | Select it, press ++ctrl+c++, open the other definition and press ++ctrl+v++ |
-| Keep a copy outside the shop | **⋯ → Export** gives a JSON file. It cannot be read back in yet. |
+| Keep a copy outside the shop | **⋯ → Export** gives a JSON file. The editor cannot read it back in; there is [another way](command-line.md#bring-back-an-exported-definition). |
 
 When somebody else changed the same definition in the meantime, the editor says so before it saves anything. You then load the other version or save yours as a copy.
 

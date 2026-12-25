@@ -12,7 +12,7 @@ The order also keeps a record of each configured product: its choices and answer
 | Emails to the shop | The same as the customer gets |
 | Order screen of the staff | In addition private answers, codes, production instructions, questions without an answer, how each part is supplied, the revision of the choices, and the SKU when ordered if the product has another one now, and accessories that the customer bought as [items of their own](accessories.md) |
 
-An answer to a question that is set to private appears only on the order screen of the staff. It is in no email, because an email can be forwarded.
+An answer to a question that is set to private is not shown to customers and is in no email, because an email can be forwarded. Staff see it on the order screen and on the build sheet. **Other systems that may read orders get it too**: the REST API and the webhooks of WooCommerce, and extensions that export orders with their metadata, hand it out with the order. Give access to orders only to systems that may know private answers.
 
 To pack an order and to build what is in it, print its [pick list and build sheets](picking.md). They say when an order was corrected.
 
@@ -55,5 +55,5 @@ The button **Order again** of WooCommerce puts the ordinary items of the order i
 - The record says for each part what the customer paid after coupons, the tax by rate included, rounded to the smallest coin. Together with the other items and shipping, these amounts are the total of the order, also when the shop rounds taxes only once for the whole order. [Refunds](refunds.md) start from them.
 - WooCommerce creates the items of an unpaid order again when the cart changed. The record is then replaced as well.
 - When staff delete items, the record of the purchase stays.
-- The record is stored in the order metadata `_cwchoice_snapshot_…`, private answers included. The REST API and the webhooks of WooCommerce hand it out with the order: give keys and webhooks for orders only to systems that may know private answers. [Erasure and retention](operate.md#personal-data) remove them.
+- The record is stored in the order metadata `_cwchoice_snapshot_…`, private answers included. The REST API and the webhooks of WooCommerce [hand it out with the order](#what-people-see). [Erasure and retention](operate.md#personal-data) remove them.
 - Extensions that write their own emails or order pages show the items without the indentation. The answers appear wherever an extension uses the function of WooCommerce for item metadata.

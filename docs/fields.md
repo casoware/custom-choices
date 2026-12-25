@@ -41,7 +41,7 @@ These parts have no answer: **Section title** and **Heading** for titles, **Para
 | **Selected at first**, **Value at first**, **Text at first** | The answer that is there when the form is shown for the first time |
 | **Example in the empty field** | A hint inside an empty field, for typed answers |
 | **Hidden from shoppers** | Takes the choice out of the form without deleting it |
-| **Private answer** | Only staff see the answer after the purchase. It is in no email and no receipt. See [Orders](orders.md#what-people-see). |
+| **Private answer** | Only staff, and systems that may read orders, see the answer after the purchase. It is in no email and no receipt. See [Orders](orders.md#what-people-see). |
 
 An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which length to use. **Not offered any more** keeps an option for older orders without offering it.
 

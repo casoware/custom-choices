@@ -44,7 +44,7 @@ Definitions are stored in tables of their own. A tool that restores or copies a 
 A notice in the administration then names the tables and the products that are off sale. There are three ways out:
 
 1. Restore the tables that the notice names from a backup of the database. The products are sold again at once.
-2. Publish the same definitions again, for example from an exported file. The ID has to be the same.
+2. Publish the same definitions again, for example [from an exported file](command-line.md#bring-back-an-exported-definition). The ID has to be the same.
 3. Say in the notice that the definitions are lost. Their products are then sold without choices.
 
 ## Personal data
