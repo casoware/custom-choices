@@ -11,6 +11,10 @@ final readonly class Share {
 		public Amounts $amounts,
 	) {}
 
+	public function plus( self $other ): self {
+		return new self( $this->units + $other->units, $this->amounts->plus( $other->amounts ) );
+	}
+
 	public function minus( self $other ): self {
 		return new self( $this->units - $other->units, $this->amounts->minus( $other->amounts ) );
 	}

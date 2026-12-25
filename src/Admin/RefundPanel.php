@@ -6,12 +6,15 @@ namespace Casoware\CustomChoices\Admin;
 
 use Automattic\WooCommerce\Utilities\OrderUtil;
 use Casoware\CustomChoices\Refund\Account;
+use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Balance;
 use Casoware\CustomChoices\Refund\Preview;
 use Casoware\CustomChoices\Refund\Receipt;
 use Casoware\CustomChoices\Refund\RefundPlanner;
+use Casoware\CustomChoices\Refund\Restock;
 use Casoware\CustomChoices\Refund\Schedule;
 use Casoware\CustomChoices\Refund\ScheduledLine;
+use Casoware\CustomChoices\Refund\Verdict;
 use Casoware\CustomChoices\Refund\Way;
 use WC_Order;
 use WC_Order_Item_Tax;
@@ -38,10 +41,12 @@ final readonly class RefundPanel {
 			return;
 		}
 
+		$has_attempts = $this->planner->has_attempts( $order );
+
 		// WooCommerce offers its own refund under the same condition.
 		$is_open = (float) $order->get_total() > (float) $order->get_total_refunded() || $order->get_item_count() > $order->get_item_count_refunded();
 
-		if ( ! apply_filters( 'woocommerce_admin_order_should_render_refunds', $is_open, $order->get_id(), $order ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Of WooCommerce.
+		if ( ! apply_filters( 'woocommerce_admin_order_should_render_refunds', $is_open, $order->get_id(), $order ) && ! $has_attempts ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Of WooCommerce.
 			return;
 		}
 
@@ -49,7 +54,7 @@ final readonly class RefundPanel {
 			'<button type="button" class="button cwchoice-refund-open" data-order="%d" data-nonce="%s" aria-expanded="false">%s</button>',
 			(int) $order->get_id(),
 			esc_attr( wp_create_nonce( RefundActions::nonce( $order->get_id() ) ) ),
-			esc_html__( 'Refund configured product', 'casoware-custom-choices' )
+			$has_attempts ? esc_html__( 'Refund configured product (answer needed)', 'casoware-custom-choices' ) : esc_html__( 'Refund configured product', 'casoware-custom-choices' )
 		);
 	}
 
@@ -83,6 +88,10 @@ final readonly class RefundPanel {
 			self::groups( $accounts, $account );
 		} else {
 			printf( '<input type="hidden" data-cwchoice-group value="%s">', esc_attr( $account->group ) );
+		}
+
+		foreach ( $account->attempts as $attempt ) {
+			self::attempt( $account, $attempt );
 		}
 
 		foreach ( array_unique( array_map( RefundText::doubt( ... ), $account->doubts ) ) as $text ) {
@@ -150,21 +159,27 @@ final readonly class RefundPanel {
 		}
 
 		printf( '</tbody><tfoot><tr><th scope="row" colspan="%d">%s</th><td>%s</td></tr></tfoot></table></div>', count( $rates ) + 3, esc_html__( 'Refund', 'casoware-custom-choices' ), esc_html( $money( $preview->gross() ) ) );
-		printf( '<ul><li>%s</li><li>%s</li></ul>', esc_html( self::stock( $preview ) ), esc_html( self::rest( $preview ) ) );
+		printf( '<ul><li>%s</li><li>%s</li></ul>', esc_html( self::stock( $preview->stocked, $names ) ), esc_html( self::rest( $preview ) ) );
 
-		$gateway = RefundPlanner::gateway( $order );
-		$buttons = '';
+		$is_asked = array() !== $preview->account->attempts;
+		$gateway  = $is_asked ? null : RefundPlanner::gateway( $order );
+		$buttons  = '';
 
 		if ( 0 === $preview->gross() ) {
 			$buttons = self::confirm( __( 'Return without money', 'casoware-custom-choices' ), false );
 		} else {
 			if ( null !== $gateway ) {
 				/* translators: 1: amount, 2: name of the payment method. */
-				$buttons = self::confirm( sprintf( __( 'Refund %1$s via %2$s', 'casoware-custom-choices' ), $money( $preview->gross() ), '' === (string) $gateway->method_title ? $gateway->get_title() : $gateway->method_title ), true );
+				$buttons = self::confirm( sprintf( __( 'Refund %1$s via %2$s', 'casoware-custom-choices' ), $money( $preview->gross() ), RefundText::method( $order ) ), true );
 			}
 
 			/* translators: %s: amount. */
 			$buttons .= self::confirm( sprintf( __( 'Refund %s manually', 'casoware-custom-choices' ), $money( $preview->gross() ) ), false ) . self::tip( __( 'The shop only notes the refund. You return the money yourself.', 'casoware-custom-choices' ) );
+		}
+
+		if ( $is_asked && 0 !== $preview->gross() ) {
+			/* translators: %s: name of the payment method. */
+			printf( '<p class="cwchoice-refund-note">%s</p>', esc_html( sprintf( __( 'An earlier refund of this product is still open, so the money cannot be returned via %s here.', 'casoware-custom-choices' ), RefundText::method( $order ) ) ) );
 		}
 
 		printf(
@@ -187,11 +202,87 @@ final readonly class RefundPanel {
 			)
 			: self::unfinished( $receipt->refund_id );
 
+		return self::settled( $text );
+	}
+
+	/** What was done, after which the order looks different. */
+	public static function settled( string $text ): string {
 		return sprintf(
 			'<h3 tabindex="-1">%s</h3><p class="cwchoice-refund-actions"><button type="button" class="button button-primary" data-cwchoice-do="reload">%s</button></p>',
 			esc_html( $text ),
 			esc_html__( 'Show the order', 'casoware-custom-choices' )
 		);
+	}
+
+	/** What staff have to look up about a refund that was interrupted, and a button for each answer. */
+	private static function attempt( Account $account, Attempt $attempt ): void {
+		$order    = $account->order();
+		$names    = $account->names();
+		$parts    = array();
+		$restock  = Restock::of_attempt( $account, $attempt );
+		$recorded = __( 'This records the refund here. The payment provider is not asked again.', 'casoware-custom-choices' ) . ' ' . self::stock( $restock, $names )
+			. ( null === $attempt->refund_id ? '' : ' ' . __( 'Check the status of the order and the email to the customer afterwards.', 'casoware-custom-choices' ) );
+		$payment  = $order->get_transaction_id();
+		$facts    = array(
+			__( 'Amount', 'casoware-custom-choices' ) => RefundText::money( $attempt->gross(), $attempt ),
+			__( 'Date', 'casoware-custom-choices' )   => RefundText::moment( $attempt ),
+			/* translators: The number that the payment provider gave the payment. */
+			__( 'Transaction ID of the payment', 'casoware-custom-choices' ) => '' === $payment ? __( 'not known', 'casoware-custom-choices' ) : $payment,
+		);
+
+		foreach ( $attempt->shares as $path => $share ) {
+			/* translators: 1: name of a product, 2: number of units. */
+			$parts[] = 0 === $share->units ? $names[ $path ] ?? $path : sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $names[ $path ] ?? $path, $share->units );
+		}
+
+		$facts[ __( 'Items', 'casoware-custom-choices' ) ] = implode( ', ', $parts );
+
+		if ( null !== $attempt->refund_id ) {
+			$facts[ __( 'Refund in the shop', 'casoware-custom-choices' ) ] = "#$attempt->refund_id";
+		}
+
+		if ( '' !== $attempt->detail ) {
+			$facts[ __( 'Message', 'casoware-custom-choices' ) ] = $attempt->detail;
+		}
+
+		printf( '<div class="cwchoice-refund-attempt" data-cwchoice-attempt="%s"><p><strong>%s</strong>', esc_attr( $attempt->id ), esc_html( RefundText::attempt( $attempt, $order ) ) );
+
+		if ( ! $attempt->is_paid ) {
+			/* translators: %s: name of the payment method. */
+			echo ' ' . esc_html( sprintf( __( 'Look at your account with %s for this refund, and then answer here:', 'casoware-custom-choices' ), RefundText::method( $order ) ) );
+		}
+
+		echo '</p><dl>';
+
+		foreach ( $facts as $name => $value ) {
+			printf( '<div><dt>%s</dt><dd>%s</dd></div>', esc_html( $name ), esc_html( $value ) );
+		}
+
+		echo '</dl>';
+
+		if ( $account->can_record( $attempt ) ) {
+			self::answer( Verdict::Paid, $attempt->is_paid ? __( 'Complete the refund', 'casoware-custom-choices' ) : __( 'The money was returned', 'casoware-custom-choices' ), $recorded );
+		} else {
+			self::answer( Verdict::Noted, __( 'The money was returned, and the order has a refund for it', 'casoware-custom-choices' ), __( 'The order has changed since: it does not have these units and amounts left, so the refund cannot be recorded here. If the order has no refund for this money yet, delete the refund that took its place, or note the money with the refund of WooCommerce first. This button only closes the question.', 'casoware-custom-choices' ) );
+		}
+
+		if ( ! $attempt->is_paid ) {
+			self::answer(
+				Verdict::NotPaid,
+				__( 'The money was not returned', 'casoware-custom-choices' ),
+				null === $attempt->refund_id
+					? __( 'Nothing is recorded, and you can refund it again.', 'casoware-custom-choices' )
+					/* translators: %d: number of a refund. */
+					: sprintf( __( 'Refund #%d is deleted, and you can refund it again.', 'casoware-custom-choices' ), $attempt->refund_id )
+			);
+		}
+
+		/* translators: %s: name of the payment method. */
+		printf( '<p>%s</p></div>', esc_html( sprintf( __( 'Until then, no money of this product goes back via %s from here. Do not use the refund of WooCommerce for that, either: the money could be returned twice. If somebody is refunding this order right now, wait for their result.', 'casoware-custom-choices' ), RefundText::method( $order ) ) ) );
+	}
+
+	private static function answer( Verdict $verdict, string $label, string $effect ): void {
+		printf( '<p class="cwchoice-refund-actions"><button type="button" class="button" data-cwchoice-do="settle" data-cwchoice-verdict="%s">%s</button> <span>%s</span></p>', esc_attr( $verdict->value ), esc_html( $label ), esc_html( $effect ) );
 	}
 
 	/**
@@ -311,17 +402,20 @@ final readonly class RefundPanel {
 		echo '</tr>';
 	}
 
-	private static function stock( Preview $preview ): string {
-		if ( array() === $preview->stocked ) {
+	/**
+	 * @param array<string, int>    $stocked By path.
+	 * @param array<string, string> $names   By path.
+	 */
+	private static function stock( array $stocked, array $names ): string {
+		if ( array() === $stocked ) {
 			return __( 'Stock does not change.', 'casoware-custom-choices' );
 		}
 
-		$names = $preview->account->names();
 		$goods = array_map(
 			/* translators: 1: name of a product, 2: number of units. */
 			static fn( string $path, int $units ): string => sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $names[ $path ], $units ),
-			array_keys( $preview->stocked ),
-			$preview->stocked
+			array_keys( $stocked ),
+			$stocked
 		);
 
 		/* translators: %s: names of products with their units. */

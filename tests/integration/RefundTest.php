@@ -10,11 +10,13 @@ use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Choice;
 use Casoware\CustomChoices\Refund\Doubt;
+use Casoware\CustomChoices\Refund\Receipt;
 use Casoware\CustomChoices\Refund\RefundNote;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\Schedule;
 use Casoware\CustomChoices\Refund\ScheduleRepository;
 use Casoware\CustomChoices\Refund\Share;
+use Casoware\CustomChoices\Refund\Verdict;
 use Casoware\CustomChoices\Refund\Way;
 use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
@@ -26,6 +28,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
+use RuntimeException;
 use WC_Coupon;
 use WC_Order;
 use WC_Order_Item_Product;
@@ -505,6 +508,81 @@ final class RefundTest extends StoreTestCase {
 		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
 		$this->assertSame( array( array( '55.00', 'Damaged' ) ), $this->paid_back() );
 		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+	}
+
+	/**
+	 * The provider has the money returned, or perhaps, and WooCommerce has deleted the refund. Nobody asks the provider
+	 * again before staff have said what became of it, and then the refund is recorded once.
+	 */
+	#[DataProvider( 'lost_refunds' )]
+	public function test_a_refund_that_was_lost_after_the_payment_is_not_paid_again( bool $is_known, Verdict $verdict ): void {
+		list( $order, $group ) = $this->buy();
+		$sold                  = $this->stock();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$preview               = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$confirm               = fn( string $request ): Receipt => $this->planner()->create( $order->get_id(), $choice, $preview->version, $request, true, 'It\'s "damaged" \\' );
+		$settle                = fn( string $attempt, Verdict $verdict ): ?Receipt => $this->planner()->settle( $order->get_id(), $attempt, $verdict );
+		$fail                  = static function (): void {
+			throw new RuntimeException( 'An extension failed.' );
+		};
+
+		if ( $is_known ) {
+			add_action( 'woocommerce_order_refunded', $fail );
+		} else {
+			$this->use_double( 'refund', 'lost_response' );
+		}
+
+		$first = $this->refusal_of( static fn() => $confirm( 'the-same-request' ) );
+		remove_action( 'woocommerce_order_refunded', $fail );
+		$this->use_double( 'refund', '' );
+		$again = array_map( fn( string $request ): array => $this->refusal_of( static fn() => $confirm( $request ) ), array( 'the-same-request', 'another-request' ) );
+
+		$this->assertCount( 1, $this->paid_back() );
+		$this->assertSame( array( array( 'unsettled', '' ), array( 'unsettled', '' ) ), $again );
+		$this->assertSame( array( 'lost', $is_known ? 'An extension failed.' : 'The payment provider did not answer in time.' ), $first );
+		$this->assertSame( array( 'unsettled', '' ), $this->refusal_of( fn() => $this->confirm( $order, new Choice( $group, Way::Whole ) ) ), 'Its units are not refunded in another way, either' );
+		$this->assertSame( $sold, $this->stock() );
+
+		$account = $this->account( $order, $group );
+		$attempt = $account->attempts[0];
+		$this->assertSame( array( 5500, $is_known, null, 'It\'s "damaged" \\' ), array( $attempt->gross(), $attempt->is_paid, $attempt->refund_id, $attempt->reason ) );
+		$this->assertSame( 13332, $account->balance->gross() );
+		$this->confirm( $order, self::units( $group, array( 'offer' => 1 ) ) );
+
+		if ( $is_known ) {
+			$this->assertSame( array( 'settled', '' ), $this->refusal_of( static fn() => $settle( $attempt->id, Verdict::NotPaid ) ) );
+		}
+
+		$receipt = $settle( $attempt->id, $verdict );
+		$this->assertSame( array( 'settled', '' ), $this->refusal_of( static fn() => $settle( $attempt->id, $verdict ) ) );
+		$this->assertSame( array(), $this->account( $order, $group )->attempts );
+		$this->assertCount( 1, $this->paid_back() );
+
+		if ( Verdict::NotPaid === $verdict ) {
+			$this->assertNull( $receipt );
+			$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+			$this->assertSame( $sold, $this->stock() );
+			$this->confirm( $order, $choice, true );
+			$this->assertCount( 2, $this->paid_back() );
+		} else {
+			$refund = wc_get_order( $receipt->refund_id );
+			// WooCommerce loses the backslash of any refund when orders are stored as posts.
+			$this->assertSame( array( '55.00', true, 'It\'s "damaged" ' ), array( $refund->get_amount(), $refund->get_refunded_payment(), rtrim( $refund->get_reason(), '\\' ) ) );
+			$this->assertCount( 2, wc_get_order( $order->get_id() )->get_refunds() );
+		}
+
+		$this->assertSame( array( $sold[100] + 1, $sold[300], $sold[601] + 1 ), array_values( $this->stock() ) );
+	}
+
+	/**
+	 * @return array<string, array{bool, Verdict}> Whether the shop knows that the money was returned, and what staff say.
+	 */
+	public static function lost_refunds(): array {
+		return array(
+			'known to be paid' => array( true, Verdict::Paid ),
+			'found to be paid' => array( false, Verdict::Paid ),
+			'found unpaid'     => array( false, Verdict::NotPaid ),
+		);
 	}
 
 	/** Money is returned by the provider only when staff chose that, and only when it can. */

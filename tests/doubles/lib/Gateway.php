@@ -72,6 +72,10 @@ final class Gateway extends WC_Payment_Gateway {
 			)
 		);
 
+		if ( 'lost_response' === option( 'refund' ) ) {
+			throw new Exception( 'The payment provider did not answer in time.' );
+		}
+
 		return true;
 	}
 

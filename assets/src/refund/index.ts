@@ -85,12 +85,16 @@ class Panel {
 		this.button.focus();
 	}
 
-	private async act( { dataset }: HTMLElement ): Promise< void > {
+	private async act( target: HTMLElement ): Promise< void > {
+		const { dataset } = target;
+
 		switch ( dataset.cwchoiceDo ) {
 			case 'preview':
 				return this.show();
 			case 'confirm':
 				return this.confirm( dataset.cwchoiceGateway ?? '0' );
+			case 'settle':
+				return this.settle( target, dataset.cwchoiceVerdict ?? '' );
 			case 'back':
 				this.say( '' );
 				return this.enter( this.form );
@@ -118,17 +122,13 @@ class Panel {
 
 	private async show(): Promise< void > {
 		const fields = this.fields();
-		const { html, error } = await this.ask( { ...fields, do: 'preview' } );
-		this.say( error ?? '' );
 
-		if ( html ) {
-			this.preview.innerHTML = html;
+		if ( this.place( await this.ask( { ...fields, do: 'preview' } ) ) ) {
 			this.chosen = fields;
 			this.request = Array.from(
 				window.crypto.getRandomValues( new Uint8Array( 16 ) ),
 				( byte ) => byte.toString( 16 ).padStart( 2, '0' )
 			).join( '' );
-			this.enter( this.preview );
 		}
 	}
 
@@ -137,13 +137,46 @@ class Panel {
 			this.preview.querySelector< HTMLElement >(
 				'[data-cwchoice-version]'
 			)?.dataset.cwchoiceVersion ?? '';
-		const { html, error } = await this.ask( {
-			...this.chosen,
-			do: 'confirm',
-			version,
-			gateway,
-			request: this.request,
-		} );
+		this.place(
+			await this.ask( {
+				...this.chosen,
+				do: 'confirm',
+				version,
+				gateway,
+				request: this.request,
+			} )
+		);
+	}
+
+	/**
+	 * Say what became of a refund that was interrupted.
+	 *
+	 * @param button  In the text about that refund.
+	 * @param verdict
+	 */
+	private async settle( button: HTMLElement, verdict: string ) {
+		const attempt =
+			button.closest< HTMLElement >( '[data-cwchoice-attempt]' )?.dataset
+				.cwchoiceAttempt ?? '';
+		this.place(
+			await this.ask( {
+				do: 'settle',
+				group: this.value( 'group' ),
+				attempt,
+				verdict,
+			} )
+		);
+	}
+
+	/**
+	 * Show an answer. With an error, its markup is the form as it is now.
+	 *
+	 * @param answer
+	 * @param answer.html
+	 * @param answer.error
+	 * @return Whether it was the next step.
+	 */
+	private place( { html, error }: Answer ): boolean {
 		this.say( error ?? '' );
 
 		if ( html && error ) {
@@ -154,6 +187,8 @@ class Panel {
 			this.preview.innerHTML = html;
 			this.enter( this.preview );
 		}
+
+		return html !== undefined && error === undefined;
 	}
 
 	/**

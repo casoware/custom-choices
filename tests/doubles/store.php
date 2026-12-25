@@ -8,7 +8,7 @@
  * | Option       | Values                                 | Effect                                                    |
  * |--------------|----------------------------------------|-----------------------------------------------------------|
  * | gateway      | paid, declined_once, lost_response     | Payment method "cwchoice_test" (gateway.php)              |
- * | refund       | declined, unsupported                  | That payment method does not return money (gateway.php)   |
+ * | refund       | declined, unsupported, lost_response   | That payment method does not return money, or does and fails afterwards (gateway.php) |
  * | refund_race  | 1                                      | A refund waits for a second one (refund.php)              |
  * | carrier      | 1                                      | Shipping method that quotes by weight and value (carrier.php) |
  * | price_owner  | 1                                      | Charges the options in "_product_addons" (price-owner.php) |

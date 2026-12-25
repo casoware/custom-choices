@@ -22,6 +22,7 @@ final readonly class RefundNote {
 	 * @param array<string, Share> $shares  By path.
 	 * @param bool                 $is_done False while it is made. It stays so when the process dies before payment and
 	 *                                      stock were taken care of.
+	 * @param string               $attempt ID of the Attempt that it belongs to. Empty when the payment provider was not asked.
 	 */
 	public function __construct(
 		public string $group,
@@ -30,6 +31,7 @@ final readonly class RefundNote {
 		public Way $way,
 		public array $shares,
 		public bool $is_done = false,
+		public string $attempt = '',
 	) {}
 
 	/** The caller saves the refund. */
@@ -45,7 +47,7 @@ final readonly class RefundNote {
 					'way'     => $this->way->value,
 					'lines'   => (object) array_map( static fn( Share $share ): array => $share->to_array(), $this->shares ),
 					'isDone'  => $this->is_done,
-				)
+				) + ( '' === $this->attempt ? array() : array( 'attempt' => $this->attempt ) )
 			)
 		);
 	}
@@ -68,7 +70,8 @@ final readonly class RefundNote {
 		}
 
 		$is_done = $data['isDone'] ?? null;
+		$attempt = $data['attempt'] ?? null;
 
-		return new self( $data['group'], $data['request'], $data['version'], $way, $shares, true === $is_done );
+		return new self( $data['group'], $data['request'], $data['version'], $way, $shares, true === $is_done, is_string( $attempt ) ? $attempt : '' );
 	}
 }

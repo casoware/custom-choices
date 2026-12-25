@@ -8,17 +8,21 @@ use Casoware\CustomChoices\Refund\Choice;
 use Casoware\CustomChoices\Refund\Problem;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\RefundRefused;
+use Casoware\CustomChoices\Refund\Verdict;
 use Casoware\CustomChoices\Refund\Way;
 
 /**
- * Answers the refund panel of the order screen: `form`, `preview` and `confirm`. Only a confirmation changes something,
- * and it has to name the preview that staff saw.
+ * Answers the refund panel of the order screen: `form`, `preview`, `confirm` and `settle`. A confirmation has to name the
+ * preview that staff saw. `settle` says what became of a refund that was interrupted. The other two change nothing.
  *
- * An answer is `html` for the panel, or `error` with a text. Of a confirmation that came too late, `html` is the form
- * with what is left now.
+ * An answer is `html` for the panel, or `error` with a text. With both, `html` is the form as it is now: what is left
+ * after a confirmation that came too late, or the refund that has to be settled first.
  */
 final readonly class RefundActions {
 	public const ACTION = 'cwchoice_refund';
+
+	/** After these the form shows something else than before. */
+	private const NEWS = array( Problem::Changed, Problem::Lost, Problem::Unsettled, Problem::Settled, Problem::NoRoom );
 
 	public function __construct( private RefundPlanner $planner ) {}
 
@@ -43,6 +47,7 @@ final readonly class RefundActions {
 			$html = match ( self::text( 'do' ) ) {
 				'preview' => $this->preview( $order_id ),
 				'confirm' => $this->confirm( $order_id ),
+				'settle'  => $this->settle( $order_id ),
 				default   => $this->form( $order_id ),
 			};
 		} catch ( RefundRefused $refused ) {
@@ -89,19 +94,46 @@ final readonly class RefundActions {
 	}
 
 	/**
+	 * @throws RefundRefused When nothing was changed.
+	 */
+	private function settle( int $order_id ): string {
+		$order   = $this->planner->order( $order_id );
+		$verdict = Verdict::tryFrom( self::text( 'verdict' ) ) ?? RefundRefused::because( Problem::Unavailable );
+		$open    = array_column( $this->planner->accounts( $order )[ self::text( 'group' ) ]->attempts ?? array(), null, 'id' );
+		$attempt = $open[ self::text( 'attempt' ) ] ?? RefundRefused::because( Problem::Settled );
+		$receipt = $this->planner->settle( $order_id, $attempt->id, $verdict );
+		$text    = RefundText::verdict( $verdict, $attempt, $order, $receipt->refund_id ?? 0 );
+		$order->add_order_note( $text, 0, true );
+
+		return RefundPanel::settled( $text );
+	}
+
+	/**
 	 * @return array{error: string, html?: string}
 	 */
 	private function refusal( int $order_id, RefundRefused $refused ): array {
+		$order    = null;
+		$accounts = array();
+
 		try {
-			$accounts = $this->planner->accounts( $this->planner->order( $order_id ) );
+			$order    = $this->planner->order( $order_id );
+			$accounts = $this->planner->accounts( $order );
 		} catch ( RefundRefused ) {
-			$accounts = array();
+			$order = null;
 		}
 
 		$account = $accounts[ self::text( 'group' ) ] ?? null;
 		$answer  = array( 'error' => RefundText::problem( $refused, null === $account ? array() : $account->names() ) );
 
-		return $answer + ( null !== $account && Problem::Changed === $refused->problem ? array( 'html' => RefundPanel::form( $accounts, $account->group ) ) : array() );
+		if ( null === $order || null === $account || ! in_array( $refused->problem, self::NEWS, true ) ) {
+			return $answer;
+		}
+
+		if ( Problem::Lost === $refused->problem && array() !== $account->attempts ) {
+			$order->add_order_note( RefundText::attempt( $account->attempts[ array_key_last( $account->attempts ) ], $order ) . ' ' . __( 'Open "Refund configured product" to settle it.', 'casoware-custom-choices' ), 0, true );
+		}
+
+		return $answer + array( 'html' => RefundPanel::form( $accounts, $account->group ) );
 	}
 
 	/**

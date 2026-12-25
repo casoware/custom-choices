@@ -4,21 +4,28 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Doubt;
 use Casoware\CustomChoices\Refund\Problem;
+use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\RefundRefused;
 use Casoware\CustomChoices\Refund\Schedule;
+use Casoware\CustomChoices\Refund\Verdict;
+use WC_Order;
 
 /** What the refund panel says about amounts, and why something is not possible. Plain text. */
 final class RefundText {
-	/** @param int $minor Minor units. */
-	public static function money( int $minor, Schedule $schedule ): string {
+	/**
+	 * @param int              $minor Minor units.
+	 * @param Schedule|Attempt $paid  Knows the currency.
+	 */
+	public static function money( int $minor, Schedule|Attempt $paid ): string {
 		$price = wc_price(
-			$minor / 10 ** $schedule->decimals,
+			$minor / 10 ** $paid->decimals,
 			array(
-				'currency' => $schedule->currency,
-				'decimals' => $schedule->decimals,
+				'currency' => $paid->currency,
+				'decimals' => $paid->decimals,
 			)
 		);
 
@@ -53,6 +60,52 @@ final class RefundText {
 			Problem::NoGateway   => __( 'The payment method cannot return the money. Nothing was refunded.', 'casoware-custom-choices' ),
 			/* translators: %s: message of WooCommerce or of the payment provider. */
 			Problem::Failed      => sprintf( __( 'The refund failed and was not noted in the order. The message was: %s', 'casoware-custom-choices' ), $refused->detail ),
+			Problem::NotStored   => __( 'The shop could not note down the refund, so the payment provider was not asked. Nothing was refunded.', 'casoware-custom-choices' ),
+			Problem::Lost        => __( 'The payment provider was asked, but the refund could not be completed. Do not refund it again before you have looked it up and answered below.', 'casoware-custom-choices' ),
+			Problem::Unsettled   => __( 'Nothing was refunded now, because an earlier refund of this product is still open. Look it up and answer below first.', 'casoware-custom-choices' ),
+			Problem::Settled     => __( 'Nothing was changed. This was answered already, or something else is known now.', 'casoware-custom-choices' ),
+			Problem::NoRoom      => __( 'The refund cannot be recorded, because the order has changed since: it does not have these units and amounts left. Nothing was changed.', 'casoware-custom-choices' ),
 		};
+	}
+
+	/** Which attempt it is, and what is known about it. */
+	public static function attempt( Attempt $attempt, WC_Order $order ): string {
+		$text = $attempt->is_paid
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+			? __( 'The refund of %1$s via %2$s on %3$s was interrupted. The payment provider has returned the money, but the refund is not complete in the shop.', 'casoware-custom-choices' )
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+			: __( 'The refund of %1$s via %2$s on %3$s was interrupted, and the shop does not know whether the money was returned.', 'casoware-custom-choices' );
+
+		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $order ), self::moment( $attempt ) );
+	}
+
+	/** For the notes of the order, after staff have answered. */
+	public static function verdict( Verdict $verdict, Attempt $attempt, WC_Order $order, int $refund_id ): string {
+		$text = match ( $attempt->is_paid && Verdict::Paid === $verdict ? null : $verdict ) {
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time, 4: number of a refund. */
+			null             => __( 'The refund of %1$s via %2$s on %3$s was interrupted after the money was returned. It is now complete as refund #%4$d, and the payment provider was not asked again.', 'casoware-custom-choices' ),
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time, 4: number of a refund. */
+			Verdict::Paid    => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned. It is recorded as refund #%4$d, and the payment provider was not asked again.', 'casoware-custom-choices' ),
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+			Verdict::NotPaid => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was not returned. Nothing is recorded, and it can be refunded again.', 'casoware-custom-choices' ),
+			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+			Verdict::Noted   => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned, and the order has a refund for it already. Nothing more is recorded.', 'casoware-custom-choices' ),
+		};
+
+		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $order ), self::moment( $attempt ), $refund_id );
+	}
+
+	/** Name of the payment method of an order. */
+	public static function method( WC_Order $order ): string {
+		$gateway = RefundPlanner::gateway( $order );
+		$title   = null === $gateway ? '' : (string) $gateway->method_title;
+
+		return '' === $title ? $order->get_payment_method_title() : $title;
+	}
+
+	/** When the payment provider was asked, in the time of the shop. */
+	public static function moment( Attempt $attempt ): string {
+		/* translators: 1: date, 2: time. */
+		return sprintf( __( '%1$s at %2$s', 'casoware-custom-choices' ), wp_date( wc_date_format(), $attempt->at ), wp_date( wc_time_format(), $attempt->at ) );
 	}
 }

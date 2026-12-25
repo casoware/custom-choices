@@ -29,4 +29,19 @@ enum Problem: string {
 
 	/** WooCommerce or the payment provider refused. */
 	case Failed = 'failed';
+
+	/** The attempt could not be stored, so the payment provider was not asked. */
+	case NotStored = 'not_stored';
+
+	/** The payment provider was asked, and the refund was not completed. The money may have been returned. */
+	case Lost = 'lost';
+
+	/** That happened earlier, and nobody has said yet whether the money was returned. */
+	case Unsettled = 'unsettled';
+
+	/** Somebody has settled the attempt already, or it is another question now. */
+	case Settled = 'settled';
+
+	/** The order has no room any more for what the attempt returned. */
+	case NoRoom = 'no_room';
 }

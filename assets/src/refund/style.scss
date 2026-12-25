@@ -80,6 +80,51 @@ $quiet: #50575e;
 		background: #fcf9e8;
 	}
 
+	.cwchoice-refund-attempt {
+		max-width: 80ch;
+		margin: 10px 0 20px;
+		padding: 2px 14px 6px;
+		border: 1px solid $line;
+		border-inline-start: 4px solid #d63638;
+		background: #fff;
+
+		dl {
+			margin: 10px 0;
+		}
+
+		dl > div {
+			display: flex;
+			gap: 10px;
+			margin: 0 0 2px;
+		}
+
+		dt {
+			flex: 0 0 14em;
+			color: $quiet;
+		}
+
+		dd {
+			margin: 0;
+			overflow-wrap: anywhere;
+		}
+
+		.cwchoice-refund-actions {
+			align-items: flex-start;
+			flex-wrap: nowrap;
+			margin-block-end: 10px;
+
+			.button {
+				flex: 0 0 auto;
+				max-width: 50%;
+				white-space: normal;
+			}
+
+			span {
+				padding-block-start: 6px;
+			}
+		}
+	}
+
 	.cwchoice-refund-ways,
 	.cwchoice-refund-options {
 		display: flex;

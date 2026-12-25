@@ -73,10 +73,11 @@ final readonly class Accounts {
 	private function account( WC_Order $order, string $group ): Account {
 		$items    = $this->snapshots->items( $order )[ $group ];
 		$snapshot = $this->snapshots->read( $order, $group );
+		$attempts = self::attempts( $order, $group );
 		$schedule = null === $snapshot ? null : $this->schedules->read( $order, $snapshot );
 
 		if ( null === $snapshot || null === $schedule ) {
-			return new Account( $group, null, null, $items, 0, array( new Doubt( Cause::NotRecorded ) ), array() );
+			return new Account( $group, null, null, $items, 0, array( new Doubt( Cause::NotRecorded ) ), array(), attempts: $attempts );
 		}
 
 		$decimals   = $schedule->decimals;
@@ -85,6 +86,7 @@ final readonly class Accounts {
 		$doubts     = self::is_as_bought( $snapshot, $schedule, $items ) ? array() : array( new Doubt( Cause::ItemsChanged ) );
 		$known      = array_map( static fn( WC_Order_Item $item ): int => $item->get_id(), $order->get_items( self::TYPES ) );
 		$unfinished = array();
+		$asked      = array_map( static fn( Attempt $attempt ): ?int => $attempt->refund_id, $attempts );
 
 		foreach ( array() === $doubts ? self::refunds( $order ) : array() as $refund ) {
 			$note  = RefundNote::of( $refund );
@@ -95,7 +97,7 @@ final readonly class Accounts {
 				continue;
 			}
 
-			if ( null !== $note && $group === $note->group && ! $note->is_done ) {
+			if ( null !== $note && $group === $note->group && ! $note->is_done && ! in_array( $refund->get_id(), $asked, true ) ) {
 				$unfinished[] = $refund->get_id();
 			}
 
@@ -122,7 +124,31 @@ final readonly class Accounts {
 			array_push( $doubts, ...self::deductions( $order, $balance, $limit ) );
 		}
 
-		return new Account( $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ) );
+		return new Account( $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ), $attempts );
+	}
+
+	/**
+	 * The attempts of a group that nobody has settled. One whose refund is complete was only not removed any more.
+	 *
+	 * @return list<Attempt>
+	 */
+	private static function attempts( WC_Order $order, string $group ): array {
+		$attempts = array_column( array_filter( Attempts::of( $order ), static fn( Attempt $attempt ): bool => $group === $attempt->group ), null, 'id' );
+
+		foreach ( array() === $attempts ? array() : self::refunds( $order ) as $refund ) {
+			$note = RefundNote::of( $refund );
+			$id   = $note->attempt ?? '';
+
+			if ( null !== $note && isset( $attempts[ $id ] ) ) {
+				$attempts[ $id ] = $attempts[ $id ]->left( $refund );
+
+				if ( $note->is_done ) {
+					unset( $attempts[ $id ] );
+				}
+			}
+		}
+
+		return array_values( $attempts );
 	}
 
 	/**
