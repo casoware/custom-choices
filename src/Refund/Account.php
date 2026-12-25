@@ -18,6 +18,7 @@ final readonly class Account {
 	 * @param list<int>                            $unfinished IDs of refunds of the group whose process died.
 	 * @param array<string, string>                $labels   What the shopper calls each part, by path.
 	 * @param list<Attempt>                        $attempts That nobody has settled.
+	 * @param array<string, Sold>                  $sold     What each line was when the customer bought it, by path.
 	 */
 	public function __construct(
 		public string $group,
@@ -29,6 +30,7 @@ final readonly class Account {
 		public array $unfinished,
 		public array $labels = array(),
 		public array $attempts = array(),
+		public array $sold = array(),
 	) {}
 
 	public function order(): WC_Order {

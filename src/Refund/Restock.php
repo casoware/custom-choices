@@ -4,7 +4,13 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Refund;
 
-/** Which returned units go back into stock. */
+use WC_Order_Item_Product;
+use WC_Product;
+
+/**
+ * Which returned units go back into stock. WooCommerce puts them back to the product that the item of the order names
+ * now. That has to be the one that was sold, and its units have to be counted where they were taken from.
+ */
 final class Restock {
 	/** What WooCommerce took from stock for an item and has not put back. */
 	private const TAKEN = '_reduced_stock';
@@ -17,11 +23,10 @@ final class Restock {
 	 */
 	public static function of( Account $account, array $shares ): array {
 		$units = array();
-		$taken = self::taken( $account, $shares );
 
-		foreach ( $shares as $path => $share ) {
-			$product        = isset( $account->items[ $path ] ) ? $account->items[ $path ]->get_product() : null;
-			$units[ $path ] = $product && $product->managing_stock() ? min( $share->units, max( 0, $taken[ $path ] ?? 0 ) ) : 0;
+		foreach ( self::owed( $account, $shares ) as $path => $owed ) {
+			$product        = $account->items[ $path ]->get_product();
+			$units[ $path ] = $product && $product->managing_stock() && null === self::obstacle( $account, $path ) ? $owed : 0;
 		}
 
 		return array_filter( $units );
@@ -47,10 +52,79 @@ final class Restock {
 	}
 
 	/**
+	 * The lines whose units would go back, but to something else than what was sold.
+	 *
+	 * @param array<string, Share> $shares By path.
+	 * @return array<string, Obstacle> By path.
+	 */
+	public static function obstacles( Account $account, array $shares ): array {
+		$obstacles = array();
+
+		foreach ( array_keys( self::owed( $account, $shares ) ) as $path ) {
+			$obstacles[ $path ] = self::obstacle( $account, $path );
+		}
+
+		return array_filter( $obstacles );
+	}
+
+	/**
+	 * Where the units of an item would go now: product, variation, and who counts them.
+	 *
+	 * @return array{int, int, int|null}
+	 */
+	public static function target( WC_Order_Item_Product $item ): array {
+		return array( $item->get_product_id(), $item->get_variation_id(), self::owner( $item->get_product() ) );
+	}
+
+	/**
 	 * @param array<string, mixed> $lines By path.
 	 * @return array<string, int> By path.
 	 */
 	public static function taken( Account $account, array $lines ): array {
 		return array_map( static fn( object $item ): int => (int) $item->get_meta( self::TAKEN ), array_intersect_key( $account->items, $lines ) );
+	}
+
+	/**
+	 * Units that were taken from stock for some shares and are not back.
+	 *
+	 * @param array<string, Share> $shares By path.
+	 * @return array<string, int> By path.
+	 */
+	private static function owed( Account $account, array $shares ): array {
+		$owed = array();
+
+		foreach ( self::taken( $account, $shares ) as $path => $taken ) {
+			$owed[ $path ] = min( $shares[ $path ]->units, max( 0, $taken ) );
+		}
+
+		return array_filter( $owed );
+	}
+
+	/** Null also when there is no stock to change, because the product was deleted or its units are not counted. */
+	private static function obstacle( Account $account, string $path ): ?Obstacle {
+		$sold = $account->sold[ $path ] ?? null;
+		$item = $account->items[ $path ];
+
+		list( $product_id, $variation_id, $owner_id ) = self::target( $item );
+
+		if ( null === $owner_id ) {
+			return null;
+		}
+
+		// WooCommerce does not name a variation any more that was deleted. Its main product can have counted the units.
+		$is_deleted = null !== $sold && 0 === $variation_id && 0 !== $sold->variation_id && false === wc_get_product( $sold->variation_id );
+
+		if ( null === $sold || $product_id !== $sold->product_id || ( $variation_id !== $sold->variation_id && ! $is_deleted ) ) {
+			return Obstacle::Product;
+		}
+
+		// Without a recorded owner, only a product without variations leaves no doubt.
+		$was = $sold->owner_id ?? ( 0 === $sold->variation_id ? $sold->product_id : null );
+
+		return $was === $owner_id ? null : Obstacle::Owner;
+	}
+
+	private static function owner( mixed $product ): ?int {
+		return $product instanceof WC_Product && $product->managing_stock() ? $product->get_stock_managed_by_id() : null;
 	}
 }

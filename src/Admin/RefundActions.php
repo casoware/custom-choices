@@ -88,7 +88,12 @@ final readonly class RefundActions {
 		$choice     = self::choice();
 		$at_gateway = '1' === self::text( 'gateway' );
 		$receipt    = $this->planner->create( $order_id, $choice, self::text( 'version' ), $request, $at_gateway, sanitize_text_field( self::text( 'reason' ) ) );
-		$schedule   = $this->planner->accounts( $this->planner->order( $order_id ) )[ $choice->group ]->schedule ?? null;
+		$order      = $this->planner->order( $order_id );
+		$schedule   = $this->planner->accounts( $order )[ $choice->group ]->schedule ?? null;
+
+		if ( ! $receipt->is_stocked ) {
+			$order->add_order_note( RefundText::unstocked(), 0, true );
+		}
 
 		return null === $schedule ? RefundRefused::because( Problem::Unavailable ) : RefundPanel::receipt( $receipt, $schedule );
 	}
@@ -103,9 +108,10 @@ final readonly class RefundActions {
 		$attempt = $open[ self::text( 'attempt' ) ] ?? RefundRefused::because( Problem::Settled );
 		$receipt = $this->planner->settle( $order_id, $attempt->id, $verdict );
 		$text    = RefundText::verdict( $verdict, $attempt, $order, $receipt->refund_id ?? 0 );
-		$order->add_order_note( $text, 0, true );
+		$is_ok   = $receipt->is_stocked ?? true;
+		$order->add_order_note( $is_ok ? $text : $text . ' ' . RefundText::unstocked(), 0, true );
 
-		return RefundPanel::settled( $text );
+		return RefundPanel::settled( $text, $is_ok );
 	}
 
 	/**

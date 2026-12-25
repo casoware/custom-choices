@@ -8,6 +8,7 @@ use Automattic\WooCommerce\Utilities\OrderUtil;
 use Casoware\CustomChoices\Refund\Account;
 use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Balance;
+use Casoware\CustomChoices\Refund\Obstacle;
 use Casoware\CustomChoices\Refund\Preview;
 use Casoware\CustomChoices\Refund\Receipt;
 use Casoware\CustomChoices\Refund\RefundPlanner;
@@ -161,6 +162,8 @@ final readonly class RefundPanel {
 		printf( '</tbody><tfoot><tr><th scope="row" colspan="%d">%s</th><td>%s</td></tr></tfoot></table></div>', count( $rates ) + 3, esc_html__( 'Refund', 'casoware-custom-choices' ), esc_html( $money( $preview->gross() ) ) );
 		printf( '<ul><li>%s</li><li>%s</li></ul>', esc_html( self::stock( $preview->stocked, $names ) ), esc_html( self::rest( $preview ) ) );
 
+		self::obstacles( $preview->account, $preview->obstacles );
+
 		$is_asked = array() !== $preview->account->attempts;
 		$gateway  = $is_asked ? null : RefundPlanner::gateway( $order );
 		$buttons  = '';
@@ -202,14 +205,19 @@ final readonly class RefundPanel {
 			)
 			: self::unfinished( $receipt->refund_id );
 
-		return self::settled( $text );
+		return self::settled( $text, $receipt->is_stocked );
 	}
 
-	/** What was done, after which the order looks different. */
-	public static function settled( string $text ): string {
+	/**
+	 * What was done, after which the order looks different.
+	 *
+	 * @param bool $is_stocked See Receipt.
+	 */
+	public static function settled( string $text, bool $is_stocked ): string {
 		return sprintf(
-			'<h3 tabindex="-1">%s</h3><p class="cwchoice-refund-actions"><button type="button" class="button button-primary" data-cwchoice-do="reload">%s</button></p>',
+			'<h3 tabindex="-1">%s</h3>%s<p class="cwchoice-refund-actions"><button type="button" class="button button-primary" data-cwchoice-do="reload">%s</button></p>',
 			esc_html( $text ),
+			$is_stocked ? '' : sprintf( '<p class="cwchoice-refund-note">%s</p>', esc_html( RefundText::unstocked() ) ),
 			esc_html__( 'Show the order', 'casoware-custom-choices' )
 		);
 	}
@@ -261,6 +269,7 @@ final readonly class RefundPanel {
 		echo '</dl>';
 
 		if ( $account->can_record( $attempt ) ) {
+			self::obstacles( $account, array_intersect_key( Restock::obstacles( $account, $attempt->shares ), $attempt->stocked ) );
 			self::answer( Verdict::Paid, $attempt->is_paid ? __( 'Complete the refund', 'casoware-custom-choices' ) : __( 'The money was returned', 'casoware-custom-choices' ), $recorded );
 		} else {
 			self::answer( Verdict::Noted, __( 'The money was returned, and the order has a refund for it', 'casoware-custom-choices' ), __( 'The order has changed since: it does not have these units and amounts left, so the refund cannot be recorded here. If the order has no refund for this money yet, delete the refund that took its place, or note the money with the refund of WooCommerce first. This button only closes the question.', 'casoware-custom-choices' ) );
@@ -279,6 +288,17 @@ final readonly class RefundPanel {
 
 		/* translators: %s: name of the payment method. */
 		printf( '<p>%s</p></div>', esc_html( sprintf( __( 'Until then, no money of this product goes back via %s from here. Do not use the refund of WooCommerce for that, either: the money could be returned twice. If somebody is refunding this order right now, wait for their result.', 'casoware-custom-choices' ), RefundText::method( $order ) ) ) );
+	}
+
+	/**
+	 * @param array<string, Obstacle> $obstacles By path.
+	 */
+	private static function obstacles( Account $account, array $obstacles ): void {
+		$names = $account->names();
+
+		foreach ( $obstacles as $path => $obstacle ) {
+			printf( '<p class="cwchoice-refund-note">%s</p>', esc_html( RefundText::obstacle( $obstacle, $names[ $path ], $account->sold[ $path ] ) ) );
+		}
 	}
 
 	private static function answer( Verdict $verdict, string $label, string $effect ): void {

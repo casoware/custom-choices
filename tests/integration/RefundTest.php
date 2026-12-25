@@ -10,6 +10,8 @@ use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Choice;
 use Casoware\CustomChoices\Refund\Doubt;
+use Casoware\CustomChoices\Refund\Obstacle;
+use Casoware\CustomChoices\Refund\Preview;
 use Casoware\CustomChoices\Refund\Receipt;
 use Casoware\CustomChoices\Refund\RefundNote;
 use Casoware\CustomChoices\Refund\RefundPlanner;
@@ -34,6 +36,7 @@ use WC_Order;
 use WC_Order_Item_Product;
 use WC_Order_Item_Tax;
 use WC_Order_Refund;
+use WP_REST_Request;
 
 /**
  * Refunds of a configured product, from the preview to what WooCommerce stored.
@@ -806,6 +809,85 @@ final class RefundTest extends StoreTestCase {
 		$this->assertSame( array( 'host' => 1, 'sleeve' => 1, 'offer' => 1 ), $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice )->stocked ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- By path.
 		$this->confirm( $order, $choice );
 		$this->assertSame( array( 10, 8, 5 ), array_values( $this->stock() ) );
+	}
+
+	/**
+	 * The order names another product, or somebody else counts the units since. The money goes back, the units do not,
+	 * and a preview from before is not carried out.
+	 *
+	 * @param callable(WC_Order, array<string, WC_Order_Item_Product>): void $change
+	 */
+	#[DataProvider( 'moved_stock' )]
+	public function test_a_refund_puts_units_back_only_where_they_were_taken_from( callable $change, string $path, Obstacle $obstacle ): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE + array( 'offer' => 1 ), true );
+		$look                  = fn(): Preview => $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$before                = $look();
+		$this->patch_catalog( array( 300 => array( 'active' => 9900 ) ) );
+		$adapter = wc_get_product( 300 );
+		$adapter->set_name( 'Another name' );
+		$adapter->set_sku( 'ANOTHER-SKU' );
+		$adapter->save();
+		$this->assertSame( $before->version, $look()->version, 'A new name, SKU or price is still the same product' );
+
+		$change( $order, ( new SnapshotRepository() )->items( $order )[ $group ] );
+		$stock = fn(): array => $this->stock() + array( 101 => $this->units_of( 101 ) );
+		$sold  = $stock();
+		$this->assertSame( array( 'changed', '' ), $this->refusal_of( fn() => $this->planner()->create( $order->get_id(), $choice, $before->version, wp_generate_uuid4(), true, '' ) ) );
+		$this->assertSame( array( $sold, array() ), array( $stock(), $this->paid_back() ) );
+
+		$after = $look();
+		$this->assertSame( array( $path => $obstacle ), $after->obstacles );
+		$this->assertSame( array_diff_key( $before->stocked, array( $path => 0 ) ), $after->stocked );
+		$this->assertStringContainsString( 'Not put back into stock: ', RefundPanel::preview( $order, $after ) );
+		$this->confirm( $order, $choice, true );
+		$this->assertSame( array( array( '72.82', 'Damaged' ) ), $this->paid_back() );
+		$back  = array( 'host' => 100, 'sleeve' => 601, 'offer' => 300 ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- By path.
+		$owner = $back[ $path ];
+
+		foreach ( $back as $product_id ) {
+			$sold[ $product_id ] += $product_id === $owner ? 0 : 1;
+		}
+
+		// Black counts its units with the cable, or alone.
+		$sold[101] = 'host' === $path && Obstacle::Owner === $obstacle ? 50 : $sold[100];
+		$this->assertSame( $sold, $stock() );
+	}
+
+	/**
+	 * @return array<string, array{callable, string, Obstacle}> The change, the line that it is about, and what stops it.
+	 */
+	public static function moved_stock(): array {
+		return array(
+			'another product'        => array(
+				function ( WC_Order $order, array $items ): void {
+					wp_set_current_user( (int) username_exists( 'admin' ) );
+					$request = new WP_REST_Request( 'PUT', "/wc/v3/orders/{$order->get_id()}" );
+					$request->set_body_params( array( 'line_items' => array( array( 'id' => $items['offer']->get_id(), 'product_id' => 601 ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
+					self::assertSame( 200, rest_do_request( $request )->get_status() );
+				},
+				'offer',
+				Obstacle::Product,
+			),
+			'another variation'      => array(
+				static function ( WC_Order $order, array $items ): void {
+					$items['host']->set_variation_id( 102 );
+					$items['host']->save();
+				},
+				'host',
+				Obstacle::Product,
+			),
+			'a variation of its own' => array(
+				static function (): void {
+					$black = wc_get_product( 101 );
+					$black->set_manage_stock( true );
+					$black->set_stock_quantity( 50 );
+					$black->save();
+				},
+				'host',
+				Obstacle::Owner,
+			),
+		);
 	}
 
 	/** Two configured products of one order have nothing to do with each other. */

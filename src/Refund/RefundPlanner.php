@@ -101,7 +101,7 @@ final readonly class RefundPlanner {
 			RefundRefused::because( Problem::Unsettled );
 		}
 
-		return new Preview( $order, $account, $schedule, $balance->less( $shares ), $choice, $shares, $choice->restocks ? Restock::of( $account, $shares ) : array() );
+		return new Preview( $order, $account, $schedule, $balance->less( $shares ), $choice, $shares, $choice->restocks ? Restock::of( $account, $shares ) : array(), $choice->restocks ? Restock::obstacles( $account, $shares ) : array() );
 	}
 
 	/**
@@ -393,15 +393,22 @@ final readonly class RefundPlanner {
 	 * @param array<string, int> $units By path.
 	 */
 	private static function finish( WC_Order $order, Account $account, WC_Order_Refund $refund, RefundNote $note, array $units ): Receipt {
+		// The payment provider can have taken minutes, in which somebody changed a product.
+		foreach ( array_intersect_key( $account->items, $units ) as $item ) {
+			array_map( clean_post_cache( ... ), array_filter( array( $item->get_product_id(), $item->get_variation_id() ) ) );
+		}
+
+		$allowed = array_intersect_key( Restock::of( $account, $note->shares ), $units );
+
 		// Not by wc_create_refund(), which puts all units back, also those that are in stock already.
-		foreach ( $units as $path => $count ) {
+		foreach ( array_intersect_key( $units, $allowed ) as $path => $count ) {
 			wc_restock_refunded_items( $order, array( $account->items[ $path ]->get_id() => array( 'qty' => $count ) ) );
 		}
 
 		$note->done()->write( $refund );
 		$refund->save();
 
-		return new Receipt( $refund->get_id(), Balance::sum( $note->shares ), true );
+		return new Receipt( $refund->get_id(), Balance::sum( $note->shares ), true, count( $allowed ) === count( $units ) );
 	}
 
 	private static function load( int $order_id ): WC_Order {

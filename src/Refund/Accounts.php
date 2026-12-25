@@ -124,7 +124,7 @@ final readonly class Accounts {
 			array_push( $doubts, ...self::deductions( $order, $balance, $limit ) );
 		}
 
-		return new Account( $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ), $attempts );
+		return new Account( $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ), $attempts, array_map( Sold::of( ... ), $snapshot->lines() ) );
 	}
 
 	/**

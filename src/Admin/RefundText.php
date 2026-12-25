@@ -7,10 +7,12 @@ namespace Casoware\CustomChoices\Admin;
 use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Doubt;
+use Casoware\CustomChoices\Refund\Obstacle;
 use Casoware\CustomChoices\Refund\Problem;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\RefundRefused;
 use Casoware\CustomChoices\Refund\Schedule;
+use Casoware\CustomChoices\Refund\Sold;
 use Casoware\CustomChoices\Refund\Verdict;
 use WC_Order;
 
@@ -66,6 +68,21 @@ final class RefundText {
 			Problem::Settled     => __( 'Nothing was changed. This was answered already, or something else is known now.', 'casoware-custom-choices' ),
 			Problem::NoRoom      => __( 'The refund cannot be recorded, because the order has changed since: it does not have these units and amounts left. Nothing was changed.', 'casoware-custom-choices' ),
 		};
+	}
+
+	/** Why units of a line do not go back into stock, and what staff can do. */
+	public static function obstacle( Obstacle $obstacle, string $name, Sold $sold ): string {
+		return match ( $obstacle ) {
+			/* translators: 1: name of a product, 2: name of the product that was sold, 3: its SKU. */
+			Obstacle::Product => sprintf( __( 'Not put back into stock: %1$s. The customer bought %2$s (SKU %3$s), but the order names another product now. If you have the units back, correct the stock at the product yourself.', 'casoware-custom-choices' ), $name, $sold->name, '' === $sold->sku ? '–' : $sold->sku ),
+			/* translators: %s: name of a product. */
+			Obstacle::Owner   => sprintf( __( 'Not put back into stock: %s. It is not certain that its units were taken from the stock that counts them now, for example because a variation has a stock of its own since. If you have the units back, correct the stock at the product yourself.', 'casoware-custom-choices' ), $name ),
+		};
+	}
+
+	/** After a refund whose units did not all go back as the preview said. */
+	public static function unstocked(): string {
+		return __( 'Some units were not put back into stock, because a product was changed in the meantime. Check the stock.', 'casoware-custom-choices' );
 	}
 
 	/** Which attempt it is, and what is known about it. */

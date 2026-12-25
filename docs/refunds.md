@@ -21,7 +21,9 @@ You need the same permission as for the refund of WooCommerce.
 
 ![The preview of a refund of one cable with its length and sleeve, with tax, stock and what is left](images/refund.png)
 
-Nothing happens before you confirm. If somebody changed or refunded the order in the meantime, nothing is refunded and you see the new amounts. A double click makes one refund.
+Units go back into stock only where they were taken from. If the order names another product or variation now than the customer bought, or if the units are counted elsewhere since, for example because the variation has a stock of its own, the preview says so. You can still refund the money. Correct the stock at the product yourself then. A new name, SKU or price of the product makes no difference.
+
+Nothing happens before you confirm. If somebody changed or refunded the order, or changed where a product counts its stock, in the meantime, nothing is refunded and you see the new amounts. A double click makes one refund.
 
 ## How the money is divided
 
