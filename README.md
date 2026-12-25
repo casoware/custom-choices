@@ -1,12 +1,27 @@
 # Casoware Custom Choices
 
-Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
+Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
 
-**In development.** No version has been released. The current code installs and activates, and changes nothing in the store.
+**In development.** No version has been released yet.
 
-**[Documentation](https://casoware.github.io/custom-choices/)**: [installation](https://casoware.github.io/custom-choices/install/) and [limits and compatibility](https://casoware.github.io/custom-choices/limits/).
+## What it does
 
-Requires WordPress 7.1, WooCommerce 11.3 and PHP 8.3 or newer.
+- **Fields:** text, numbers, amounts, dropdowns, radio buttons, swatches, images, checkboxes and yes/no questions, with rules that hide, disable or require them. No dates, times or file uploads.
+- **Accessories:** offered at a product, with a price of their own and, if you like, a discount on the main product.
+- **Component-only products:** parts and services that are sold only as part of another product.
+- **Cart and orders:** every choice that costs or supplies something is its own row with SKU, stock and tax. The shopper edits or removes the configured product as a whole.
+- **Refunds:** refund single units or an amount of a configured product; the money is divided for you.
+- **Order again:** the customer reviews an earlier configured product, at the price and stock of today, before it goes into the cart.
+- **Pick lists and build sheets:** on paper or as CSV.
+- **Import of old dropdowns:** turns option lists stored in the product field `_product_addons` into choices, one product at a time, after a price comparison, and can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
+
+Kits and guided builds are not part of it yet.
+
+**[Documentation](https://casoware.github.io/custom-choices/)**: [installation](https://casoware.github.io/custom-choices/install/), [first configuration](https://casoware.github.io/custom-choices/first-configuration/) and [limits and compatibility](https://casoware.github.io/custom-choices/limits/).
+
+## Requirements
+
+PHP 8.3, WordPress 7.1 and WooCommerce 11.3, or newer. Tested with WordPress 7.1.5 and WooCommerce 11.3.2, and with WordPress 7.2.0 and WooCommerce 11.4.1.
 
 ## Development
 

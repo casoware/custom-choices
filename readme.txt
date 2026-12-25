@@ -1,6 +1,6 @@
 === Casoware Custom Choices ===
 Contributors: casoware
-Tags: product options, accessories, product kits, configurator
+Tags: product options, accessories, product fields, configurator
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.3
@@ -11,15 +11,26 @@ Version marker: x-release-please-start-version
 Stable tag: 0.0.0
 Version marker: x-release-please-end
 
-Product options, accessories, kits and guided builds for WooCommerce, where every paid or supplied choice is a real product.
+Product options and accessories for WooCommerce, where every paid or supplied choice is a real product with its own SKU, price and stock.
 
 == Description ==
 
-Casoware Custom Choices is in development. No version has been released, and the current code changes nothing in a store.
+Let shoppers choose options and accessories on the product page. Whatever costs or supplies something is a real product with its own SKU, price and stock, so stock, tax and reports stay right.
 
-It is being built to offer product options, accessories, kits and guided builds in which every paid or supplied choice is a real product with its own SKU, price and stock.
+* Fields: text, numbers, amounts, dropdowns, radio buttons, swatches, images, checkboxes and yes/no questions, with rules that hide, disable or require them. No dates, times or file uploads.
+* Accessories with a price of their own and, if you like, a discount on the main product.
+* Component-only products: parts and services that are sold only as part of another product.
+* One configured product in the cart, edited or removed as a whole.
+* Refunds of single units or an amount of a configured product.
+* Order again, after the customer has reviewed the choices at today's price and stock.
+* Pick lists and build sheets, on paper or as CSV.
+* Import of option lists stored in the product field `_product_addons`, one product at a time, after a price comparison. It can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
 
-It requires WooCommerce 11.3 or newer. When WooCommerce is missing or too old, the plugin stays inactive and shows one notice.
+Kits and guided builds are not part of it yet.
+
+Works with High-Performance Order Storage and the older order storage, with the Cart and Checkout blocks and the shortcode pages.
+
+Requires PHP 8.3, WordPress 7.1 and WooCommerce 11.3, or newer. Tested with WordPress 7.1.5 and WooCommerce 11.3.2, and with WordPress 7.2.0 and WooCommerce 11.4.1. When WooCommerce is missing or too old, the plugin stays inactive and shows one notice.
 
 Documentation: https://casoware.github.io/custom-choices/
 
