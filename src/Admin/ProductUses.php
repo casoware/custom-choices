@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Catalog\UsedIn;
 use Casoware\CustomChoices\Naming;
 use Casoware\CustomChoices\Quote\TargetText;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\StorageFailure;
 use stdClass;
 
 /** What the definitions in force need of a product, for the warning in its form before anything is saved. */
@@ -21,9 +22,26 @@ final readonly class ProductUses {
 	public function __construct( private ProductUsage $usage ) {}
 
 	/**
+	 * Nothing when the tables cannot be read. A product must be editable all the same, and TableNotices says what is wrong.
+	 *
 	 * @return array{parts: list<array<string, mixed>>, hosts: list<array<string, mixed>>, more: bool} The type `Uses` of the script.
 	 */
 	public function in_force( int $product_id ): array {
+		try {
+			return $this->look_up( $product_id );
+		} catch ( StorageFailure ) {
+			return array(
+				'parts' => array(),
+				'hosts' => array(),
+				'more'  => false,
+			);
+		}
+	}
+
+	/**
+	 * @return array{parts: list<array<string, mixed>>, hosts: list<array<string, mixed>>, more: bool}
+	 */
+	private function look_up( int $product_id ): array {
 		$parts = $this->usage->as_component( $product_id, 1, self::MOST, DefinitionStatus::Published );
 		$hosts = $this->usage->as_host( $product_id, 1, self::MOST, DefinitionStatus::Published );
 		$found = array(

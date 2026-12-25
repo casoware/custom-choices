@@ -17,6 +17,9 @@ final class Schema {
 	/** Every table, by its name without prefixes. */
 	public const TABLES = array( 'definitions', 'revisions', 'refs', 'requests', 'locks', 'scopes' );
 
+	/** Those with what people have written, and its index. The others hold what a request needs for a moment. */
+	public const CONTENT = array( 'definitions', 'revisions', 'refs', 'scopes' );
+
 	/**
 	 * @return array<int, Closure(Database): void> By version.
 	 */
@@ -44,6 +47,16 @@ final class Schema {
 			) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4',
 			Database::table( 'locks' )
 		);
+	}
+
+	/** A new table of definitions beside old revisions: none of its definitions may get the history of another one. */
+	public static function skip_used_ids( Database $database ): void {
+		$definitions = Database::table( 'definitions' );
+		$last        = (int) $database->value( 'SELECT MAX(definition_id) FROM %i', Database::table( 'revisions' ) );
+
+		if ( $last > (int) $database->value( 'SELECT COALESCE( MAX(id), 0 ) FROM %i', $definitions ) ) {
+			$database->run( 'ALTER TABLE %i AUTO_INCREMENT = %d', $definitions, $last + 1 );
+		}
 	}
 
 	private static function create_definitions( Database $database ): void {

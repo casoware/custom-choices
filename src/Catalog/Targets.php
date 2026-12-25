@@ -14,7 +14,9 @@ use Casoware\CustomChoices\Engine\Resolver;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\References;
+use Casoware\CustomChoices\Storage\Repair;
 use Casoware\CustomChoices\Storage\Revisions;
+use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Storage\Transaction;
 
 /**
@@ -132,7 +134,7 @@ final class Targets {
 		$profiles  = self::need_only_ids( $scopes ) ? array() : $this->hosts->profiles( $ids );
 		$sets      = array_map( static fn( array $host ): ResolvedSet => $resolver->resolve( ( $profiles[ $host[0] ] ?? new HostProfile( $host[0] ) )->with_variation( $host[1] ) ), $hosts );
 		$known     = null === $upcoming ? array() : array( $upcoming->id => $upcoming );
-		$documents = $known + $this->revisions->documents( array_diff_key( array_merge( ...array_column( $sets, 'revisions' ) ), $known ) );
+		$documents = $known + $this->documents( array_diff_key( array_merge( ...array_column( $sets, 'revisions' ) ), $known ), null === $upcoming );
 
 		$found = array();
 
@@ -141,6 +143,26 @@ final class Targets {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * @param array<string, int> $revisions By the ID of the definition.
+	 * @param bool               $is_sale   Whether products without a definition have to be sold also when the table
+	 *                                      cannot be read. Whoever writes has to know that.
+	 * @return array<string, Definition|null> By the same ID. Null, or missing, refuses the products of a definition.
+	 */
+	private function documents( array $revisions, bool $is_sale ): array {
+		try {
+			return $this->revisions->documents( $revisions );
+		} catch ( StorageFailure $error ) {
+			if ( ! $is_sale || Transaction::is_open() ) {
+				throw $error;
+			}
+
+			Repair::suspect();
+
+			return array();
+		}
 	}
 
 	/**

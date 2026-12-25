@@ -20,6 +20,20 @@ While paused, a product with required choices cannot be bought and says so. A pr
 
 Each log entry ends with an ID in brackets, which is the same for all entries of one request. The log never contains what a shopper entered.
 
+## When tables are lost
+
+Definitions are stored in tables of their own. A tool that restores or copies a store can skip tables that it does not know, and a database user without the right to create tables never gets them.
+
+- In a store that never published a definition, nothing depends on these tables, and everything is sold as usual.
+- In every other store, products for which a definition was in force cannot be bought while it is missing, because nobody would be asked for their choices. All other products are sold as usual.
+- The plugin makes missing tables again: when it needs one, with the daily cleanup, and when you activate it. It cannot bring back what was in them.
+
+A notice in the administration then names the tables and the products that are off sale. There are three ways out:
+
+1. Restore the tables that the notice names from a backup of the database. The products are sold again at once.
+2. Publish the same definitions again, for example from an exported file. The ID has to be the same.
+3. Say in the notice that the definitions are lost. Their products are then sold without choices.
+
 ## Personal data
 
 - **Export Personal Data** includes the answers in the orders of a person and in the saved cart of their account.

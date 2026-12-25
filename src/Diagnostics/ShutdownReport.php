@@ -8,7 +8,10 @@ use Casoware\CustomChoices\Catalog\Lockdown;
 use Casoware\CustomChoices\Catalog\LockdownReport;
 use Casoware\CustomChoices\Import\OpenCarts;
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\InForce;
+use Casoware\CustomChoices\Storage\StorageFailure;
 
 /** What happens in the shop when the plugin is switched off now. */
 final readonly class ShutdownReport {
@@ -26,9 +29,22 @@ final readonly class ShutdownReport {
 	public static function make( Database $database ): self {
 		return new self(
 			( new Lockdown( $database ) )->report(),
-			(int) $database->value( 'SELECT COUNT(*) FROM %i WHERE status = %s', Database::table( 'definitions' ), DefinitionStatus::Published->value ),
+			self::definitions( $database ),
 			( new OpenCarts( $database ) )->with_groups()
 		);
+	}
+
+	/** Without their table, those that were in force before. */
+	private static function definitions( Database $database ): int {
+		if ( ! Definitions::were_published() ) {
+			return 0;
+		}
+
+		try {
+			return (int) $database->value( 'SELECT COUNT(*) FROM %i WHERE status = %s', Database::table( 'definitions' ), DefinitionStatus::Published->value );
+		} catch ( StorageFailure ) {
+			return count( ( new InForce( $database ) )->all() );
+		}
 	}
 
 	public function is_harmless(): bool {

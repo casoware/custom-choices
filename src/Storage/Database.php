@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Storage;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use mysqli;
 use wpdb;
 
 /**
@@ -15,6 +16,9 @@ use wpdb;
  */
 final readonly class Database {
 	private const DATE = 'Y-m-d H:i:s';
+
+	/** Error number of the server for a table that does not exist. Its message depends on the language. */
+	private const NO_TABLE = 1146;
 
 	public function __construct( private wpdb $connection ) {}
 
@@ -139,6 +143,12 @@ final readonly class Database {
 
 	private function result( int|bool $result ): int {
 		if ( false === $result ) {
+			$link = $this->connection->__get( 'dbh' );
+
+			if ( $link instanceof mysqli && self::NO_TABLE === $link->errno ) {
+				Repair::suspect();
+			}
+
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- For the log; whoever shows it escapes it.
 			throw new StorageFailure( '' === $this->connection->last_error ? 'The database did not accept the statement.' : $this->connection->last_error );
 		}

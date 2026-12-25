@@ -46,6 +46,12 @@ final class Definitions {
 		return isset( wp_load_alloptions()[ self::PUBLISHED ] );
 	}
 
+	/** Remember that something was published. The cache may know it from a publication that was taken back. */
+	public static function note_publication(): void {
+		wp_cache_delete( 'alloptions', 'options' );
+		update_option( self::PUBLISHED, '1', true );
+	}
+
 	/**
 	 * A number that is another one after this process has changed a definition, or tried to. Whoever keeps an answer
 	 * about definitions asks for a new one then.
@@ -227,7 +233,9 @@ final class Definitions {
 	 */
 	private function next_revision( StoredDefinition $stored, string $json ): Definition {
 		$document = self::decode( $json );
-		$latest   = $this->revisions->latest( $stored->id );
+
+		// Also a number whose document got lost is not used again: carts and orders name it.
+		$latest = $this->revisions->latest( $stored->id ) ?? $stored->published_revision;
 
 		if ( null !== $latest || ! isset( $document->revision ) ) {
 			$document->revision = ( $latest ?? 0 ) + 1;
@@ -253,9 +261,7 @@ final class Definitions {
 		$definition = $this->next_revision( $stored, $json );
 		InvalidInput::throw_if( ( new Publication() )->check( $definition ) );
 
-		// The cache may know the option from a publication that was taken back.
-		wp_cache_delete( 'alloptions', 'options' );
-		update_option( self::PUBLISHED, '1', true );
+		self::note_publication();
 		++self::$changes;
 
 		$this->database->atomically(
@@ -293,6 +299,7 @@ final class Definitions {
 				}
 
 				$this->references->delete_older( $stored->id, $definition->revision );
+				$this->references->enter( $stored->key, $definition->scope() );
 			}
 		);
 
@@ -315,7 +322,7 @@ final class Definitions {
 	}
 
 	/**
-	 * Compare the lock version and write, in one statement.
+	 * Compare the lock version and write, in one statement. What starts or ends to be in force is noted with it.
 	 *
 	 * @param array<string, int|string> $columns
 	 */
@@ -330,9 +337,21 @@ final class Definitions {
 
 		++self::$changes;
 
-		if ( 1 !== $this->database->update( 'definitions', $columns, $expected ) ) {
-			Refused::because( IssueCode::StaleRevision );
-		}
+		$this->database->atomically(
+			function () use ( $stored, $columns, $expected ): void {
+				if ( 1 !== $this->database->update( 'definitions', $columns, $expected ) ) {
+					Refused::because( IssueCode::StaleRevision );
+				}
+
+				$status = $columns['status'] ?? $stored->status->value;
+
+				if ( $status !== $stored->status->value && DefinitionStatus::Published->value === $status ) {
+					$this->references->enter( $stored->key );
+				} elseif ( $status !== $stored->status->value && DefinitionStatus::Published === $stored->status ) {
+					$this->references->leave( $stored->key );
+				}
+			}
+		);
 
 		return $this->reload( $stored->key, $stored->lock_version + 1 );
 	}

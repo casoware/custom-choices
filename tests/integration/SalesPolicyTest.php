@@ -230,9 +230,9 @@ final class SalesPolicyTest extends StoreTestCase {
 
 			return array( substr_count( $html, 'add-to-cart=' ), substr_count( $html, '>Configure</a>' ), count( $statements ) );
 		};
-		$this->assertSame( array( 24, 0, 1 ), $list() );
+		$this->assertSame( array( 24, 0, 0 ), $list() );
 
-		// One more for the documents that apply.
+		// One for the index and one for the documents that apply.
 		DefinitionStore::publish( 'guided@3', array( 'targets' => (object) array( 'include' => array( (object) array( 'productId' => $ids[3] ), (object) array( 'productId' => $ids[20] ) ), 'exclude' => array() ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short.
 		$this->assertSame( array( 22, 2, 2 ), $list() );
 		remove_filter( 'query', $count );

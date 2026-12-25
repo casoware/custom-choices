@@ -17,7 +17,12 @@ use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\Maintenance;
+use Casoware\CustomChoices\Storage\InForce;
+use Casoware\CustomChoices\Storage\Leases;
+use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\References;
+use Casoware\CustomChoices\Storage\Repair;
+use Casoware\CustomChoices\Storage\Schema;
 use Casoware\CustomChoices\Storage\ReferencesReport;
 use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -116,6 +121,40 @@ final class TargetsTest extends StoreTestCase {
 		$this->assertSame( array( 'cable' ), $this->found( 300 ) );
 	}
 
+	/** Tables that are gone, that came back empty, and the way out. Each time only the product with choices waits for it. */
+	public function test_lost_tables_close_only_products_with_a_definition_in_force(): void {
+		$seen  = array();
+		$watch = static function ( string $query ) use ( &$seen ): string {
+			$seen[] = $query;
+			return $query;
+		};
+		add_filter( 'query', $watch );
+		$this->assertSame( array(), $this->refused( 300, 810, 850 ) );
+		remove_filter( 'query', $watch );
+		$this->assertSame( array(), preg_grep( '/' . Database::table( '(' . implode( '|', Schema::TABLES ) . ')' ) . '/', $seen ), 'Nothing was ever published, so nobody asks the tables.' );
+
+		$this->require_length( array( array( 'productId' => 300 ) ) );
+		$break = static fn( string $query ): string => str_replace( Database::table( 'definitions' ), 'nowhere', $query );
+		$GLOBALS['wpdb']->suppress_errors();
+		add_filter( 'query', $break );
+		$this->assertSame( array( 300 ), $this->refused( 300, 810, 850 ) );
+		remove_filter( 'query', $break );
+
+		foreach ( Schema::CONTENT as $table ) {
+			DefinitionStore::database()->run( 'DELETE FROM %i', Database::table( $table ) );
+		}
+
+		$this->assertSame( array( 300 ), $this->refused( 300, 810, 850 ), 'Empty, before anybody has noticed.' );
+		$repair = new Repair( DefinitionStore::database(), new Migrator( DefinitionStore::database(), new Leases() ) );
+		$repair->look();
+		$this->assertSame( array( 'cable' ), array_keys( $repair->lost() ) );
+		DefinitionStore::publish( 'mat@1' );
+		$this->assertSame( array( 300 ), $this->refused( 300, 810, 850 ), 'Another definition does not hide the loss.' );
+
+		$repair->give_up( static fn() => null );
+		$this->assertSame( array( array(), false ), array( $this->refused( 300, 810, 850 ), Repair::is_needed() ) );
+	}
+
 	/**
 	 * @return array<string, array{string, bool, list<int>}>
 	 */
@@ -141,6 +180,7 @@ final class TargetsTest extends StoreTestCase {
 
 		if ( ! $has_index ) {
 			$GLOBALS['wpdb']->query( 'DELETE FROM `' . Database::table( 'scopes' ) . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL
+			( new InForce( DefinitionStore::database() ) )->delete( 'cable' );
 		}
 
 		$GLOBALS['wpdb']->query( 'UPDATE `' . Database::table( 'revisions' ) . "` SET $damage" ); // phpcs:ignore WordPress.DB.PreparedSQL -- Written above.
@@ -301,7 +341,7 @@ final class TargetsTest extends StoreTestCase {
 		( new Targets( DefinitionStore::database() ) )->for_host( 300 );
 		$counts[] = $GLOBALS['wpdb']->num_queries - $before;
 
-		$this->assertSame( array( 1, 1, 1, 4 ), $counts );
+		$this->assertSame( array( 0, 1, 1, 4 ), $counts );
 	}
 
 	private function publisher(): Publisher {

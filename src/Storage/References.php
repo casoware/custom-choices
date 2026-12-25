@@ -27,8 +27,11 @@ final readonly class References {
 
 	private Revisions $revisions;
 
+	private InForce $in_force;
+
 	public function __construct( private Database $database ) {
 		$this->revisions = new Revisions( $database );
+		$this->in_force  = new InForce( $database );
 	}
 
 	/**
@@ -105,14 +108,146 @@ final readonly class References {
 	 * what the document still says and what the index said about an earlier revision. When nothing is known, the
 	 * definition may concern any product, and gets a scope for all of them.
 	 *
+	 * A store that never published anything is not asked. When the tables cannot be read, or definitions are missing in
+	 * them, the answer comes from what InForce knows, so that all other products are sold as usual.
+	 *
 	 * @param int ...$product_ids Leave out definitions that surely concern none of these products. None for every definition.
 	 * @return list<Scope>
 	 */
 	public function in_force( int ...$product_ids ): array {
+		if ( ! Definitions::were_published() ) {
+			return array();
+		}
+
+		try {
+			$scopes = $this->in_tables( array_values( $product_ids ) );
+		} catch ( StorageFailure $error ) {
+			// Whoever writes has to know that it failed.
+			if ( Transaction::is_open() ) {
+				throw $error;
+			}
+
+			// One line in the log until somebody has looked at it again.
+			if ( ! Repair::is_waiting() ) {
+				wc_get_logger()->critical( 'The definitions cannot be read, so their products are not sold: ' . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+			}
+
+			Repair::suspect();
+
+			return array_values( $this->in_force->all() );
+		}
+
+		if ( null !== $scopes && ! Repair::is_lost() ) {
+			return $scopes;
+		}
+
+		$scopes ??= array();
+		$lost     = array_diff_key( $this->lost(), array_column( $scopes, 'revision', 'id' ) );
+
+		// Either nobody knows yet, or it is over.
+		if ( Repair::is_lost() !== ( array() !== $lost ) ) {
+			Repair::suspect();
+		}
+
+		return array( ...$scopes, ...array_values( $lost ) );
+	}
+
+	/**
+	 * What was in force, and what the tables do not have any more as a published revision.
+	 *
+	 * @return array<string, Scope> By key.
+	 */
+	public function lost(): array {
+		try {
+			$rows = $this->database->rows(
+				'SELECT d.definition_key FROM %i d JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision WHERE d.status = %s',
+				Database::table( 'definitions' ),
+				Database::table( 'revisions' ),
+				DefinitionStatus::Published->value
+			);
+		} catch ( StorageFailure ) {
+			$rows = array();
+		}
+
+		return array_diff_key( $this->in_force->all(), array_column( $rows, 'definition_key', 'definition_key' ) );
+	}
+
+	/**
+	 * Note that a definition is in force now, in the transaction that brings it there.
+	 *
+	 * @param Scope|null $scope Of its published revision. Null to look it up.
+	 */
+	public function enter( string $key, ?Scope $scope = null ): void {
+		$scopes = null === $scope ? $this->scopes_of( $key ) : array( $scope );
+
+		if ( array() !== $scopes ) {
+			$this->in_force->write( $scopes );
+		}
+	}
+
+	/** Note that a definition is not in force any more. */
+	public function leave( string $key ): void {
+		$this->in_force->delete( $key );
+	}
+
+	/** Note what is in force and was not noted yet, such as after tables were restored from a backup. */
+	public function write_down(): void {
+		$noted = $this->in_force->all();
+		$found = array();
+
+		foreach ( $this->in_force() as $scope ) {
+			$found[ $scope->id ][] = $scope;
+		}
+
+		foreach ( $found as $scopes ) {
+			$scope = $scopes[0];
+
+			if ( 1 === count( $scopes ) && isset( $noted[ $scope->id ] ) && $noted[ $scope->id ]->to_json() === $scope->to_json() ) {
+				continue;
+			}
+
+			$this->database->atomically(
+				function () use ( $scope, $scopes ): void {
+					// Whoever pauses it at this moment waits here, or has done it already.
+					$revision = $this->database->value( 'SELECT published_revision FROM %i WHERE definition_key = %s AND status = %s FOR UPDATE', Database::table( 'definitions' ), $scope->id, DefinitionStatus::Published->value );
+
+					if ( (string) $scope->revision === $revision ) {
+						$this->in_force->write( $scopes );
+					}
+				}
+			);
+		}
+	}
+
+	/**
+	 * What a published definition is for, as far as anybody knows when it is damaged. See in_force().
+	 *
+	 * @return list<Target>
+	 */
+	public function targets( string $key ): array {
+		return array_merge( ...array_map( static fn( Scope $scope ): array => $scope->include, $this->scopes_of( $key ) ) );
+	}
+
+	/**
+	 * @return list<Scope>
+	 */
+	private function scopes_of( string $key ): array {
+		return array_values( array_filter( $this->in_force(), static fn( Scope $scope ): bool => $scope->id === $key ) );
+	}
+
+	/**
+	 * @param list<int> $product_ids See in_force().
+	 * @return list<Scope>|null Null when there is no definition at all, not even a draft.
+	 */
+	private function in_tables( array $product_ids ): ?array {
 		$scopes  = array();
 		$unknown = array();
 
-		foreach ( $this->entries( array_values( $product_ids ) ) as $row ) {
+		foreach ( $this->entries( $product_ids ) as $row ) {
+			if ( null === $row['definition_key'] ) {
+				return null;
+			}
+
 			$key      = (string) $row['definition_key'];
 			$revision = (int) $row['published_revision'];
 			$scope    = '1' === $row['is_intact'] ? self::scope_in( (string) $row['scope'], $key, $revision ) : null;
@@ -129,17 +264,6 @@ final readonly class References {
 		}
 
 		return $scopes;
-	}
-
-	/**
-	 * What a published definition is for, as far as anybody knows when it is damaged. See in_force().
-	 *
-	 * @return list<Target>
-	 */
-	public function targets( string $key ): array {
-		$scopes = array_filter( $this->in_force(), static fn( Scope $scope ): bool => $scope->id === $key );
-
-		return array_merge( ...array_map( static fn( Scope $scope ): array => $scope->include, array_values( $scopes ) ) );
 	}
 
 	/** Index a revision. The entry of the scope then belongs to this revision. */
@@ -274,7 +398,8 @@ final readonly class References {
 	}
 
 	/**
-	 * Every published definition, except those whose entry says that they are for one other product.
+	 * Every published definition, except those whose entry says that they are for one other product. When the table has no
+	 * definition at all, the only row has no key: where something was published, that is a loss.
 	 *
 	 * @param list<int> $product_ids None for every definition.
 	 * @return list<array<string, string|null>>
@@ -290,16 +415,19 @@ final readonly class References {
 			return $this->database->rows(
 				'SELECT d.definition_key, d.published_revision, s.scope, ' . self::IS_INTACT . " AS is_intact, $is_current AS is_current
 				FROM %i d LEFT JOIN %i s ON s.definition_id = d.id LEFT JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision
-				WHERE d.status = %s AND NOT COALESCE( $is_other AND $is_current AND " . self::IS_INTACT . ', 0 )',
+				WHERE d.status = %s AND NOT COALESCE( $is_other AND $is_current AND " . self::IS_INTACT . ', 0 )
+				UNION ALL SELECT NULL, NULL, NULL, 0, 0 FROM DUAL WHERE NOT EXISTS ( SELECT 1 FROM %i )',
 				$definitions,
 				Database::table( 'scopes' ),
 				Database::table( 'revisions' ),
 				$published,
 				0,
-				...$product_ids
+				...$product_ids,
+				...array( $definitions )
 			);
 		} catch ( StorageFailure $error ) {
 			// Without its table, such as in the middle of an update, there is no index. That is slow, and nothing else.
+			Repair::suspect();
 			wc_get_logger()->warning( 'The index of the definitions cannot be read: ' . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
 
 			return $this->database->rows( 'SELECT definition_key, published_revision, NULL AS scope, 0 AS is_intact, 0 AS is_current FROM %i WHERE status = %s', $definitions, $published );
@@ -324,8 +452,15 @@ final readonly class References {
 		}
 
 		$texts = $this->revisions->texts( $damaged );
+		$noted = array() === $damaged ? array() : $this->in_force->all();
 
 		foreach ( $damaged as $key => $revision ) {
+			// Written with this revision, so nothing else has to be guessed.
+			if ( ( $noted[ $key ]->revision ?? null ) === $revision ) {
+				$scopes[] = $noted[ $key ];
+				continue;
+			}
+
 			$known = array_filter( array( self::scope_in( (string) ( $texts[ $key ]['document'] ?? '' ), $key, $revision ), $definitions[ $key ][1] ) );
 			array_push( $scopes, ...( array() === $known ? array( new Scope( $key, $revision, 0, array( new Target( all: true ) ), array(), null ) ) : array_values( $known ) ) );
 		}

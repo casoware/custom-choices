@@ -8,13 +8,11 @@ use Casoware\CustomChoices\Catalog\BrokenDefinitions;
 use Casoware\CustomChoices\Catalog\Lockdown;
 use Casoware\CustomChoices\Catalog\OwnerConflicts;
 use Casoware\CustomChoices\Settings;
-use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\References;
-use Casoware\CustomChoices\Storage\Schema;
 
 /** Whether the plugin can do its work. It looks and changes nothing. */
 final readonly class Health {
@@ -22,7 +20,6 @@ final readonly class Health {
 	public const SLOW = array( 'index', 'products' );
 
 	public function __construct(
-		private Database $database,
 		private Migrator $migrator,
 		private References $references,
 		private Definitions $definitions,
@@ -49,12 +46,16 @@ final readonly class Health {
 	}
 
 	private function tables(): Finding {
-		$names = array_map( Database::table( ... ), Schema::TABLES );
-		$found = (int) $this->database->value( 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ( %s, %s, %s, %s, %s, %s )', ...$names );
+		$missing = $this->migrator->missing();
+		$lost    = Definitions::were_published() ? array_keys( $this->references->lost() ) : array();
 
-		return $this->migrator->is_current() && count( $names ) === $found
+		if ( $this->migrator->is_current() && array() === $missing && array() !== $lost ) {
+			return new Finding( 'tables', Finding::CRITICAL, __( 'Definitions that were in force are missing in the database', 'casoware-custom-choices' ), __( 'Their products cannot be bought. A notice in the administration names them, and says how to restore the definitions or to give them up.', 'casoware-custom-choices' ), $lost );
+		}
+
+		return $this->migrator->is_current() && array() === $missing
 			? new Finding( 'tables', Finding::GOOD, __( 'The tables for configured products are up to date', 'casoware-custom-choices' ), __( 'Definitions, their revisions and the index are stored in tables of their own.', 'casoware-custom-choices' ) )
-			: new Finding( 'tables', Finding::CRITICAL, __( 'The tables for configured products are missing or not up to date', 'casoware-custom-choices' ), __( 'Products with choices cannot be bought until this is solved. The log of WooCommerce says why the database refused the change. Deactivating and activating the plugin tries it again.', 'casoware-custom-choices' ) );
+			: new Finding( 'tables', Finding::CRITICAL, __( 'The tables for configured products are missing or not up to date', 'casoware-custom-choices' ), __( 'Products with choices cannot be bought until this is solved. Other products are sold as usual. The log of WooCommerce says why the database refused the change. Deactivating and activating the plugin tries it again.', 'casoware-custom-choices' ), $missing );
 	}
 
 	private function cleanup(): Finding {

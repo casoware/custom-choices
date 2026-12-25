@@ -30,22 +30,26 @@ final readonly class Maintenance {
 		private Requests $requests,
 		private Leases $leases,
 		private References $references,
+		private Repair $repair,
 	) {}
 
 	/**
 	 * Bring the tables up to date and add the hooks. A failed migration does not stop the plugin: its guards keep
-	 * working, a purchase that needs the tables fails, and the next request tries again.
+	 * working, a purchase that needs the tables fails, and Repair tries again after a while.
 	 */
 	public function register(): void {
-		// A table that was just created is empty. Until it is filled, purchases read the documents.
-		if ( ! $this->migrator->is_current() ) {
-			add_action( 'init', array( $this, 'start_index' ), 20 );
-		}
+		$this->repair->register();
 
-		try {
-			$this->migrator->migrate();
-		} catch ( StorageFailure $error ) {
-			wc_get_logger()->critical( 'The tables could not be updated: ' . $error->getMessage(), array( 'source' => self::GROUP ) );
+		if ( ! $this->migrator->is_current() && ! Repair::is_waiting() ) {
+			// A table that was just created is empty. Until it is filled, purchases read the documents.
+			add_action( 'init', array( self::class, 'start_index' ), 20 );
+
+			try {
+				$this->migrator->migrate();
+			} catch ( StorageFailure $error ) {
+				Repair::suspect();
+				wc_get_logger()->critical( 'The tables could not be updated: ' . $error->getMessage(), array( 'source' => self::GROUP ) );
+			}
 		}
 
 		add_action( self::CLEANUP, array( $this, 'clean_up' ) );
@@ -59,7 +63,8 @@ final readonly class Maintenance {
 	}
 
 	public function clean_up(): void {
-		$this->start_index();
+		$this->repair->look( true );
+		self::start_index();
 		$this->remove_expired();
 	}
 
@@ -91,6 +96,10 @@ final readonly class Maintenance {
 
 	/** A login must not fail because of this. */
 	public function follow_login( mixed $guest_id, mixed $user_id ): void {
+		if ( ! Definitions::were_published() ) {
+			return;
+		}
+
 		try {
 			$this->requests->move( Requests::session_hash( (string) $guest_id ), Requests::session_hash( (string) $user_id ) );
 		} catch ( StorageFailure $error ) {
@@ -98,7 +107,7 @@ final readonly class Maintenance {
 		}
 	}
 
-	public function start_index(): void {
+	public static function start_index(): void {
 		as_enqueue_async_action( self::INDEX, array( 0 ), self::GROUP, true );
 	}
 

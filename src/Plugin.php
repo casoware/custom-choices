@@ -20,6 +20,7 @@ use Casoware\CustomChoices\Admin\RefundActions;
 use Casoware\CustomChoices\Admin\RefundPanel;
 use Casoware\CustomChoices\Admin\SettingsPage;
 use Casoware\CustomChoices\Admin\SettingsRow;
+use Casoware\CustomChoices\Admin\TableNotices;
 use Casoware\CustomChoices\Cart\Assessor;
 use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
@@ -92,6 +93,7 @@ use Casoware\CustomChoices\Storage\Maintenance;
 use Casoware\CustomChoices\Storage\Migrator;
 use Casoware\CustomChoices\Storage\RateLimits;
 use Casoware\CustomChoices\Storage\References;
+use Casoware\CustomChoices\Storage\Repair;
 use Casoware\CustomChoices\Storage\Requests;
 use Casoware\CustomChoices\Storage\Revisions;
 use Casoware\CustomChoices\Storage\Usage;
@@ -143,7 +145,10 @@ final class Plugin {
 
 		$requests = new Requests( $database );
 
-		( new Maintenance( new Migrator( $database, $leases ), $requests, $leases, new References( $database ) ) )->register();
+		$migrator = new Migrator( $database, $leases );
+		$repair   = new Repair( $database, $migrator );
+
+		( new Maintenance( $migrator, $requests, $leases, new References( $database ), $repair ) )->register();
 
 		$owners    = new ActiveOwner( $database );
 		$conflicts = new OwnerConflicts( $database, $owners );
@@ -232,7 +237,7 @@ final class Plugin {
 	private static function start_operations( Database $database, Leases $leases, QuoteService $quotes, SnapshotRepository $snapshots ): void {
 		$definitions = static fn(): Definitions => new Definitions( $database, new Revisions( $database ), new References( $database ), new Usage( $database ) );
 		$check       = static fn(): PublicationCheck => new PublicationCheck( $database, new SnapshotBuilder( $database ), $quotes, new ActiveOwner( $database ) );
-		$health      = static fn(): Health => new Health( $database, new Migrator( $database, $leases ), new References( $database ), $definitions(), new BrokenDefinitions( $database, $definitions(), $check() ), new Lockdown( $database ) );
+		$health      = static fn(): Health => new Health( new Migrator( $database, $leases ), new References( $database ), $definitions(), new BrokenDefinitions( $database, $definitions(), $check() ), new Lockdown( $database ) );
 
 		Log::register();
 		( new Lockdown( $database ) )->register();
@@ -242,6 +247,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			( new SettingsPage( $database ) )->register();
 			( new SettingsRow( $database ) )->register();
+			( new TableNotices( new Repair( $database, new Migrator( $database, $leases ) ), $definitions(), new LibrarySearch( $database ) ) )->register();
 		}
 
 		// WordPress also looks once a week in the background.
@@ -315,6 +321,12 @@ final class Plugin {
 		}
 
 		Maintenance::schedule();
+
+		// A site can have lost the tables, or never got them, whatever its options say.
+		if ( Requirements::is_met( Requirements::woocommerce_version() ) ) {
+			$database = new Database( $GLOBALS['wpdb'] );
+			( new Repair( $database, new Migrator( $database, new Leases() ) ) )->look( true );
+		}
 	}
 
 	/**

@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Definitions;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Refused;
 use Casoware\CustomChoices\Storage\Request;
@@ -72,6 +73,7 @@ final class RequestsTest extends StoreTestCase {
 		$guest    = $this->session;
 		$customer = Requests::session_hash( '7' );
 		$open     = $this->begin();
+		Definitions::note_publication();
 
 		// The customer has used the same ID before. Their own request stays as it is.
 		$this->session = $customer;
