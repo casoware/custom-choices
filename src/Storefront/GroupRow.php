@@ -51,6 +51,20 @@ final readonly class GroupRow {
 		return $this->is_host() || null === $this->group->host_key ? '' : wp_strip_all_tags( WC()->cart->get_cart_item( $this->group->host_key )['data']->get_name() );
 	}
 
+	/** The choice that a part was made in, when the same product is in the group more than once. Empty otherwise. */
+	public function use(): string {
+		$plan = $this->group->assessment?->offer?->plan;
+		$line = $this->is_host() ? null : $plan?->line( $this->path );
+
+		foreach ( null === $line ? array() : $plan->lines as $other ) {
+			if ( $other->path !== $line->path && $other->product->concrete_id() === $line->product->concrete_id() ) {
+				return $line->label;
+			}
+		}
+
+		return '';
+	}
+
 	/**
 	 * What the shopper answered about the product of the row.
 	 *

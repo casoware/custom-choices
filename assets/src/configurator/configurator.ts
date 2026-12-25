@@ -1,6 +1,7 @@
 import { announceAdd } from './cart-events';
 import { EVENT_VERSION } from './ready';
 import { toSelection, type Selection } from './fields';
+import { takeCounted } from './kit/box';
 import { OpenRequest, type Operation } from './request';
 import {
 	isFinal,
@@ -68,7 +69,10 @@ export class Configurator {
 			);
 		}
 
-		form.addEventListener( 'input', () => this.changed() );
+		form.addEventListener( 'input', ( { target } ) => {
+			takeCounted( target );
+			this.changed();
+		} );
 		form.addEventListener( 'change', () => this.changed() );
 
 		// The fields have their new values only after these events: a reset comes before it is done, and the buttons
@@ -274,9 +278,14 @@ export class Configurator {
 		);
 
 		this.view.announce(
-			quote.valid
-				? this.view.totalOf( quote )
-				: ( quote.issues[ 0 ]?.message ?? '' ),
+			[
+				this.view.boxCount(),
+				quote.valid
+					? this.view.totalOf( quote )
+					: ( quote.issues[ 0 ]?.message ?? '' ),
+			]
+				.filter( Boolean )
+				.join( '. ' ),
 			removed
 		);
 

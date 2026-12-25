@@ -57,6 +57,10 @@ final class CartText {
 			$details[] = self::detail( __( 'Part of', 'casoware-custom-choices' ), $host, 'cwchoice-part-of' . ( $about->group->can_remove( $about->path ) ? '' : ' ' . self::FIXED ) );
 		}
 
+		if ( '' !== $about->use() ) {
+			$details[] = self::detail( __( 'Choice', 'casoware-custom-choices' ), $about->use() );
+		}
+
 		foreach ( $about->answers() as $answer ) {
 			$details[] = self::detail( $answer['label'], $answer['text'] );
 		}

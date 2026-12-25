@@ -4,7 +4,7 @@
  *
  * @var array{
  *     about?: string, chosen: bool, fields: list<array<string, mixed>>, own: string,
- *     units: array{id: string, name: string, value: string, text: string, per: string, min: int, max: int, step: int}|null,
+ *     units: array{id: string, name: string, value: string, text: string, label: string, min: int, max: int, step: int}|null,
  *     independent: array{id: string, name: string, checked: bool}|null
  * } $view
  */
@@ -27,7 +27,7 @@ $cwchoice_own   = $view['independent'];
 		<?php endif; ?>
 	<?php elseif ( null !== $cwchoice_units ) : ?>
 		<p class="cwchoice-units" data-cwchoice-units>
-			<label for="<?php echo esc_attr( $cwchoice_units['id'] ); ?>"><?php echo 'host' === $cwchoice_units['per'] ? esc_html__( 'Quantity for each main product', 'casoware-custom-choices' ) : esc_html__( 'Quantity in total', 'casoware-custom-choices' ); ?></label>
+			<label for="<?php echo esc_attr( $cwchoice_units['id'] ); ?>"><?php echo esc_html( $cwchoice_units['label'] ); ?></label>
 			<input type="number" id="<?php echo esc_attr( $cwchoice_units['id'] ); ?>" name="<?php echo esc_attr( $cwchoice_units['name'] ); ?>" value="<?php echo esc_attr( $cwchoice_units['value'] ); ?>" min="<?php echo esc_attr( (string) ( $cwchoice_units['min'] > 0 ? $cwchoice_units['min'] : $cwchoice_units['step'] ) ); ?>" max="<?php echo esc_attr( (string) $cwchoice_units['max'] ); ?>" step="<?php echo esc_attr( (string) $cwchoice_units['step'] ); ?>" inputmode="numeric">
 		</p>
 	<?php endif; ?>

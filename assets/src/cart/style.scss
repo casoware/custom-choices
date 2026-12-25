@@ -24,6 +24,11 @@
 	}
 }
 
+// Nobody saves the price of something that comes with the product.
+.cwchoice-included .wc-block-components-sale-badge {
+	display: none;
+}
+
 // Next to a price and a quantity, the badge is too wide for a small phone.
 @media (max-width: 480px) {
 

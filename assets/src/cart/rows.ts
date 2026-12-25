@@ -35,20 +35,35 @@ function about( extensions: Record< string, unknown > ): About {
 }
 
 /**
- * The class that makes the rows of a group look like one.
+ * The classes that make the rows of a group look like one.
  *
- * @param value      Of others.
- * @param extensions Of the item.
+ * @param value                      Of others.
+ * @param extensions                 Of the item.
+ * @param args
+ * @param args.cartItem              The item.
+ * @param args.cartItem.prices
+ * @param args.cartItem.prices.price
  */
 export function rowClass(
 	value: string,
-	extensions: Record< string, unknown >
+	extensions: Record< string, unknown >,
+	{ cartItem }: { cartItem?: { prices?: { price?: string } } } = {}
 ): string {
 	const { path } = about( extensions );
 
-	return path
-		? `${ value } cwchoice-${ path === HOST ? 'host' : 'part' }`.trim()
-		: value;
+	if ( ! path ) {
+		return value;
+	}
+
+	const isIncluded = path !== HOST && Number( cartItem?.prices?.price ) === 0;
+
+	return [
+		value,
+		`cwchoice-${ path === HOST ? 'host' : 'part' }`,
+		isIncluded && 'cwchoice-included',
+	]
+		.filter( Boolean )
+		.join( ' ' );
 }
 
 /**

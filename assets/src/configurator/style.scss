@@ -72,6 +72,11 @@
 	font-weight: 400;
 }
 
+.cwchoice-count {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
 .cwchoice-number {
 	display: flex;
 	gap: 0.5em;

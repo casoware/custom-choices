@@ -303,6 +303,8 @@ final readonly class FormView {
 			'name'      => $this->choice_name( $path, 'product' ),
 			'multiple'  => $control['multiple'],
 			'limits'    => $this->limits->of( $control ),
+			'count'     => isset( $control['fill'] ) ? KitText::count( $control['fill']['min'], $control['fill']['max'] ) : '',
+			'filled'    => $control['filled'] ?? 0,
 			'is_empty'  => array() === $chosen,
 			'products'  => $rows,
 			'details'   => $control['multiple'] ? null : $this->details( $control, $path, $chosen[ $path ] ?? null, $control['products'] ),
@@ -323,7 +325,7 @@ final readonly class FormView {
 
 		return array(
 			'chosen'      => null !== $choice,
-			'units'       => null === $units ? null : $units + array(
+			'units'       => null === $units ? null : array( 'label' => isset( $control['fill'] ) ? __( 'Quantity', 'casoware-custom-choices' ) : OffersText::counted( $units ) ) + $units + array(
 				'id'    => self::id( $this->product_id, "$path/units" ),
 				'name'  => $this->choice_name( $path, 'units' ),
 				'value' => is_scalar( $choice->units ?? null ) ? (string) $choice->units : (string) $units['default'],

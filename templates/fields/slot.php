@@ -4,7 +4,7 @@
  *
  * @var array{
  *     id: string, path: string, name: string, state: string, label: string, help: string, required: bool, enabled: bool, reason: string, error: string,
- *     input: 'checkbox'|'radio', multiple: bool, is_empty: bool, limits: string, incentive: string,
+ *     input: 'checkbox'|'radio', multiple: bool, is_empty: bool, limits: string, incentive: string, count: string, filled: int,
  *     products: list<array{id: string, key: string, name: string, label: string, image: string, price: string, instead: string, checked: bool, enabled: bool, reason: string, asks: list<array<string, mixed>>, details: array<string, mixed>|null}>,
  *     details: array<string, mixed>|null
  * } $view
@@ -17,12 +17,15 @@ use Casoware\CustomChoices\Storefront\Template;
 defined( 'ABSPATH' ) || exit;
 
 ?>
-<fieldset id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-field cwchoice-field--slot" tabindex="-1" data-cwchoice-control="<?php echo esc_attr( $view['path'] ); ?>" data-cwchoice-state="<?php echo esc_attr( $view['state'] ); ?>" aria-describedby="<?php echo esc_attr( "{$view['id']}-incentive {$view['id']}-hint {$view['id']}-help {$view['id']}-reason {$view['id']}-error" ); ?>"<?php disabled( ! $view['enabled'] ); ?>>
-	<legend><?php Template::render( 'parts/label', $view ); ?></legend>
+<fieldset id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-field cwchoice-field--slot" tabindex="-1" data-cwchoice-control="<?php echo esc_attr( $view['path'] ); ?>" data-cwchoice-state="<?php echo esc_attr( $view['state'] ); ?>" aria-describedby="<?php echo esc_attr( "{$view['id']}-incentive {$view['id']}-hint {$view['id']}-count {$view['id']}-help {$view['id']}-reason {$view['id']}-error" ); ?>"<?php disabled( ! $view['enabled'] ); ?>>
+	<legend><?php Template::render( 'parts/label', array( 'optional' => ! $view['required'] ) + $view ); ?></legend>
 	<?php if ( '' !== $view['incentive'] ) : ?>
 		<p class="cwchoice-incentive" id="<?php echo esc_attr( $view['id'] ); ?>-incentive"><?php echo esc_html( $view['incentive'] ); ?></p>
 	<?php endif; ?>
 	<?php Template::render( 'parts/hint', array( 'price' => '' ) + $view ); ?>
+	<?php if ( '' !== $view['count'] ) : ?>
+		<p class="cwchoice-count" id="<?php echo esc_attr( $view['id'] ); ?>-count" data-cwchoice-count="<?php echo esc_attr( $view['count'] ); ?>"><?php echo esc_html( str_replace( '%s', (string) $view['filled'], $view['count'] ) ); ?></p>
+	<?php endif; ?>
 	<?php if ( 'radio' === $view['input'] && ! $view['required'] ) : ?>
 		<label class="cwchoice-choice">
 			<input type="radio" name="<?php echo esc_attr( $view['name'] ); ?>" value=""<?php checked( $view['is_empty'] ); ?>>

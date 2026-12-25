@@ -36,7 +36,7 @@ final readonly class OfferView {
 
 	/**
 	 * The controls in display order. `state` changes when anything about a control or the questions inside it does,
-	 * except the answer.
+	 * except the answer and how much of a box it fills.
 	 *
 	 * @return list<array<string, mixed>>
 	 */
@@ -46,7 +46,7 @@ final readonly class OfferView {
 
 		foreach ( $controls as $control ) {
 			$top            = strtok( $control['path'], '/' );
-			$states[ $top ] = md5( ( $states[ $top ] ?? '' ) . wp_json_encode( $control ) );
+			$states[ $top ] = md5( ( $states[ $top ] ?? '' ) . wp_json_encode( array_diff_key( $control, array( 'filled' => true ) ) ) );
 		}
 
 		return array_map( static fn( array $control ): array => $control + array( 'state' => $states[ strtok( $control['path'], '/' ) ] ), $controls );

@@ -3,7 +3,7 @@
 declare module '@woocommerce/blocks-checkout' {
 	interface Row {
 		context: string;
-		cartItem: { key: string };
+		cartItem: { key: string; prices?: { price?: string } };
 	}
 
 	type Filter< T > = (

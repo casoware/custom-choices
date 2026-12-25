@@ -107,10 +107,15 @@ final readonly class Capacity {
 		return $found instanceof UnclearHost ? array() : $found;
 	}
 
-	/** Whether the request shows the page of the product, an add form, or the variation that a shopper chose. */
+	/**
+	 * Whether the request shows the page of the product, an add form, or the variation that a shopper chose. The
+	 * templates of the form write the stock, and the limits of all variations, before they announce the form.
+	 */
 	private static function is_on_offer( WC_Product $product ): bool {
 		return ( is_product() && get_queried_object_id() === self::host( $product )[0] )
 			|| did_action( 'woocommerce_before_add_to_cart_form' ) > did_action( 'woocommerce_after_add_to_cart_form' )
+			|| doing_action( 'woocommerce_simple_add_to_cart' )
+			|| doing_action( 'woocommerce_variable_add_to_cart' )
 			|| doing_action( 'wc_ajax_get_variation' );
 	}
 

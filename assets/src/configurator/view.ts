@@ -1,4 +1,5 @@
 import { openAsks } from './fields/asks';
+import { countAt, countBoxes } from './kit/box';
 import type { Issue, Quote, Texts } from './server';
 
 /** Announcements closer together than this are joined, so that a screen reader is not interrupted all the time. */
@@ -230,9 +231,15 @@ export class View {
 			.join( ' ' );
 	}
 
-	/** Open the attributes of the products that are chosen now, and close the others. */
+	/** Open the attributes of the products that are chosen now, close the others, and count what is in a box. */
 	openAsks(): void {
 		openAsks( this.fields );
+		countBoxes( this.fields );
+	}
+
+	/** Items in the box that the shopper is filling, as text; empty for any other choice. */
+	boxCount(): string {
+		return countAt( this.place );
 	}
 
 	/**

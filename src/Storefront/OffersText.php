@@ -49,6 +49,15 @@ final readonly class OffersText {
 	}
 
 	/**
+	 * What the number is that the shopper enters.
+	 *
+	 * @param array{per: string} $units
+	 */
+	public static function counted( array $units ): string {
+		return 'host' === $units['per'] ? __( 'Quantity for each main product', 'casoware-custom-choices' ) : __( 'Quantity in total', 'casoware-custom-choices' );
+	}
+
+	/**
 	 * How many units there are when the shopper has no say in it. One for each main product goes without saying.
 	 *
 	 * @param array{per: string, min: int, max: int} $units
