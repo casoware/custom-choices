@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
 use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
@@ -88,7 +89,7 @@ final readonly class StaffView {
 	}
 
 	public function enqueue(): void {
-		if ( get_current_screen()?->id !== wc_get_page_screen_id( 'shop-order' ) ) {
+		if ( ! OrderUtil::is_order_edit_screen() ) {
 			return;
 		}
 
