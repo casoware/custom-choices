@@ -202,7 +202,7 @@ Each of `items` and `parts` has `buildId` and `path` (`null` for an ordinary pro
 
 `container` is what the main product is packed in when the choices ask for [one package](picking.md#package-rules), otherwise `null`. It is as the order recorded it, and refunds do not change it: `unitsOrdered`, `gramsOrdered` for all of them together, `millimeters` of one with `length`, `width` and `height`, and `shippingClass` with `id` and `name`. What is `null` is not known or that of the main product.
 
-Each of `answers` has `path`, `label`, `text` as the customer read it (`null` without an answer), `codes`, `instructions`, `isPrivate` and `isErased`. Private answers are included, as on the order screen: pass them on only to who makes the product.
+Each of `answers` has `path`, `label`, `text` as the customer read it (`null` without an answer), `codes`, `instructions`, `isPrivate` and `isErased`. Private answers are included, as on the order screen: pass them on only to who makes the product. Who may not edit the orders of others gets `null` as their `text`, and no `codes` and `instructions`.
 
 There are no prices, and no names or addresses of customers.
 

@@ -103,12 +103,13 @@ final readonly class WorkOrder {
 				$build->parts
 			),
 			'answers'    => array_map(
+				// Codes and instructions tell what was answered.
 				static fn( BuildAnswer $answer ): array => array(
 					'path'         => $answer->path,
 					'label'        => $answer->label,
 					'text'         => $answer->is_answered && ! ( $answer->is_private && $is_private ) ? $answer->text : null,
-					'codes'        => $answer->codes,
-					'instructions' => $answer->instructions,
+					'codes'        => $answer->is_private && $is_private ? array() : $answer->codes,
+					'instructions' => $answer->is_private && $is_private ? array() : $answer->instructions,
 					'isPrivate'    => $answer->is_private,
 					'isErased'     => $answer->is_erased,
 				),
