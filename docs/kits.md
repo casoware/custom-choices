@@ -9,7 +9,7 @@ Both are ordinary definitions that start with a template. Whatever [other choice
 1. Create a simple product for the kit. Its price is what the kit costs with everything that is included.
 2. Open the tab **Choices** of the product and press **Create a kit**. Or go to **WooCommerce → Custom Choices**, choose **Kit** and pick the product yourself.
 3. Open the first part, name it, and press **Add products**. With one product the part is fixed. With several, the shopper takes one of them.
-4. For every other part, press **Add** and choose **Products**. Or open the first one, press **Duplicate** and exchange the product.
+4. For every other part, open the first one, press **Duplicate** and exchange the product. Or press **Add** and choose **Products**. Such a choice starts as an optional extra at the catalog price, supplied separately and counted **once per purchase**, so that three kits get one of it. For a part of every kit, set **Counted** to **for each main product**.
 5. Look at the kit in the preview and publish it.
 
 The first part of the template is **Required**, **Included, no charge** and **Installed in the product**, one for each kit. Change what does not fit:
@@ -57,7 +57,9 @@ A variable product shows the price of its cheapest variation with the cheapest o
 
 ## Stock
 
-How many kits there are follows from the parts that every kit needs: see [How many are in stock](accessories.md#how-many-are-in-stock).
+How many kits there are follows from the parts that every kit needs: see [How many are in stock](accessories.md#how-many-are-in-stock). When one of them is sold out, the page says "Out of stock", the form names the part, and nobody can add the kit.
+
+A box, and a kit in which the shopper chooses between products for a required part, shows only the stock of its main product. What is sold out is marked in the form.
 
 ## The build sheet
 
@@ -81,7 +83,8 @@ A box has a line for each product in it. With two boxes, "4" and "2 each" are tw
 | Required, for each kit | Its units follow, also those of a part that was included for nothing |
 | In a required box | Follows with everything that is in one box |
 | Optional: a spare part, or a whole box that the customer could leave out | Stays with the customer until you enter its units |
-| There once for all kits | Comes back with the last kit |
+| Required, and there once for all kits | Comes back with the last kit |
+| Optional, and there once for all kits | Stays with the customer until you enter its units, also when the last kit comes back |
 
 You can change every number, for example when a part of a returned kit is missing. A single part can be returned alone. One that was included has no price of its own: it goes back into stock and returns no money. If the customer should get something for it, choose **An amount**.
 

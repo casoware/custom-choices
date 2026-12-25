@@ -31,7 +31,7 @@ Except with the last one, a part that is supplied separately is an item of its o
 
 | Setting | Meaning |
 |---|---|
-| **Weight** | That of the main product, a fixed one, or the empty box and the installed parts together |
+| **Weight** | That of the main product, a fixed one, or the empty box and the installed parts together. A fixed weight has to be more than 0 before you can publish. |
 | **Length**, **Width**, **Height** | Size of the box, all three or none. Without them, the size of the main product counts. |
 | **Shipping class** | One of the shop, or that of the main product |
 
@@ -89,7 +89,7 @@ Each sheet has an **order revision**. The first is 1. The number goes up when th
 
 A new status, a second attempt to pay, another address, a refund of money without units and changes in the catalog, such as a new SKU, leave it as it is. So a sheet on the bench is still right as long as its number is that of the order.
 
-From revision 2 on, a box at the top says **Correction: replaces revision 1** and what is different: what was added, what was taken off, and "Now 1 instead of 2". The changes before that follow, for whoever holds an older sheet; the last five revisions are kept. The box on a build sheet names only its own parts, or says that nothing is different in this build. Throw the older sheets of the order away.
+From revision 2 on, a box at the top says **Correction: replaces revision 1** and what is different: what was added, what was taken off, and "Now 1 instead of 2". A product that is in two places of a build is named with its place. The changes before that follow, for whoever holds an older sheet; the last five revisions are kept. The box on a build sheet names only its own parts, or says that nothing is different in this build. Throw the older sheets of the order away.
 
 - The number counts from the first time that the order has one of the [statuses for pick lists](operate.md). What happens before that, or while the order has another status, counts once, when it is back.
 - An order that is cancelled or refunded as a whole leaves the list. It gets no correction: the list names its status.
