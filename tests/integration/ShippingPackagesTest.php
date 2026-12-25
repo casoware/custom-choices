@@ -113,6 +113,36 @@ final class ShippingPackagesTest extends StoreTestCase {
 		return $sets;
 	}
 
+	/**
+	 * K01: two boxes of 100 g with a left end of 50 g and a right one of 60 g in each are 2 × 210 g for 2 × 25.00, and
+	 * two spare adapters of 200 g for 18.00 lie beside them. K03 wants two more boxes than there are, so nothing is added.
+	 */
+	public function test_a_container_weighs_what_is_in_it_and_every_unit_is_quoted_once(): void {
+		$kit = Vectors::get( 'K01' );
+		$this->patch_catalog( $kit->catalog );
+		DefinitionStore::publish( 'kit@2' );
+		LiveCart::add( Json::canonical( $kit->inputs[0] ) );
+		$this->next_request();
+
+		$quoted = array(
+			self::plain(
+				array(
+					'items' => array( array( 400, 2, '50.00' ), array( 300, 2, '36.00' ) ),
+					'grams' => 820,
+					'value' => '86.00',
+				)
+			),
+		);
+		$this->assertSame( $quoted, $this->quoted() );
+		$this->assertSame( array( 210.0, 200.0 ), array_map( static fn( array $item ): float => (float) $item['grams'], Log::read( 'carrier' )[0]['items'] ) );
+
+		$more = Json::canonical( Vectors::get( 'K03' )->inputs[0] );
+		$this->assertSame( 'insufficient_stock', LiveCart::groups()->add( wp_generate_uuid4(), $more, LiveCart::fingerprint( $more ) )->rejection?->code() );
+		$this->next_request();
+		$this->assertSame( $quoted, $this->quoted() );
+		$this->assertSame( '100', wc_get_product( 400 )->get_weight() );
+	}
+
 	public function test_builds_of_the_same_products_stay_apart_from_each_other_and_from_ordinary_rows(): void {
 		$this->weigh();
 		$this->patch_catalog( array( 810 => array( 'stock' => 20 ) ) );

@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Answer;
 use Casoware\CustomChoices\Engine\Plan\Line;
+use Casoware\CustomChoices\Engine\Plan\Package;
 use JsonException;
 use stdClass;
 
@@ -126,6 +127,43 @@ final readonly class Snapshot {
 	 */
 	public function lines(): array {
 		return array_column( $this->data['lines'], null, 'path' );
+	}
+
+	/**
+	 * Which parcel a line was in, as named by Plan\Package.
+	 *
+	 * @return string|null Empty for what is not shipped. Null when the parcels cannot be read.
+	 */
+	public function package( string $path ): ?string {
+		$packages = $this->data['packages'] ?? null;
+
+		if ( ! is_array( $packages ) ) {
+			return null;
+		}
+
+		foreach ( $packages as $package ) {
+			if ( ! is_string( $package['id'] ?? null ) || ! is_array( $package['contents'] ?? null ) ) {
+				return null;
+			}
+
+			if ( isset( $package['contents'][ $path ] ) ) {
+				return $package['id'];
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * How a line is supplied: `installed`, `loose` or `virtual`. A part that can be installed travels loose when the
+	 * purchase said that all parts do.
+	 *
+	 * @return string|null Null for the host.
+	 */
+	public function supply( string $path ): ?string {
+		$supply = $this->lines()[ $path ]['fulfillment'] ?? null;
+
+		return 'installed' === $supply && Package::SEPARATE === $this->package( $path ) ? 'loose' : $supply;
 	}
 
 	/** What was chosen, as JSON. In the decoded data an empty object is an empty list, which means something else. */

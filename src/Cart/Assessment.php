@@ -19,6 +19,7 @@ final readonly class Assessment {
 	 *                                   nothing about that.
 	 * @param bool           $has_form   Whether the shopper can choose again. See HostForm.
 	 * @param bool           $is_plain   Whether the product is sold without any choices now. See HostForm.
+	 * @param bool           $is_repacked Whether the ways of shipping just got other packages to see.
 	 */
 	public function __construct(
 		public GroupState $state,
@@ -28,10 +29,11 @@ final readonly class Assessment {
 		public bool $is_off = false,
 		public bool $has_form = true,
 		public bool $is_plain = false,
+		public bool $is_repacked = false,
 	) {}
 
 	public function without_form( bool $is_plain ): self {
-		return new self( $this->state, $this->reason, $this->offer, $this->is_reduced, $this->is_off, false, $is_plain );
+		return new self( $this->state, $this->reason, $this->offer, $this->is_reduced, $this->is_off, false, $is_plain, $this->is_repacked );
 	}
 
 	/** Why it cannot be paid for, and what the shopper can do. Empty when it can. */

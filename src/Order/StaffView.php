@@ -51,11 +51,12 @@ final readonly class StaffView {
 		$line    = $snapshot->lines()[ $meta->path ] ?? array();
 		$answers = Snapshot::about( $meta->path, $snapshot->answers() );
 		$sku     = $line['product']['effectiveSku'] ?? '';
+		$supply  = $snapshot->supply( $meta->path );
 
 		echo '<div class="cwchoice-item">';
 
-		if ( isset( $line['fulfillment'] ) ) {
-			echo '<div>' . esc_html( self::fulfillment( $line['fulfillment'] ) ) . '</div>';
+		if ( null !== $supply ) {
+			echo '<div>' . esc_html( self::fulfillment( $supply ) ) . '</div>';
 		}
 
 		// WooCommerce shows the SKU of today, and none when the product is gone.

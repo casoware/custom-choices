@@ -142,7 +142,7 @@ final readonly class PickList {
 			$recorded['role'] ?? $meta->role ?? '',
 			$recorded['label'] ?? '',
 			null === $meta || Group::HOST === $meta->path ? '' : $host,
-			$recorded['fulfillment'] ?? null,
+			null === $record || null === $recorded ? null : $record->snapshot->supply( $recorded['path'] ),
 			$is_same ? $bought[0] : $ids[0],
 			$is_same ? $bought[1] : $ids[1],
 			$sku,

@@ -113,7 +113,7 @@ final class Assessor {
 		}
 
 		$this->is_running = true;
-		$is_cheaper       = false;
+		$is_stale         = false;
 
 		try {
 			$groups = array_filter( GroupGraph::read( $cart->cart_contents ), fn( Group $group ): bool => ! isset( $this->found[ $group->id ] ) && ( null === $only || $only === $group->id ) );
@@ -121,10 +121,10 @@ final class Assessor {
 
 			foreach ( $groups as $id => $group ) {
 				$this->found[ $id ] = $this->with_form( $cart, $group, $this->assess( $cart, $group, $offers[ $id ] ?? null ) );
-				$is_cheaper         = $is_cheaper || $this->found[ $id ]->is_reduced;
+				$is_stale           = $is_stale || $this->found[ $id ]->is_reduced || $this->found[ $id ]->is_repacked;
 			}
 
-			if ( $is_cheaper ) {
+			if ( $is_stale ) {
 				$cart->calculate_totals();
 			} else {
 				$this->prices->verify_all( $cart );
@@ -181,31 +181,39 @@ final class Assessor {
 			}
 		}
 
-		$this->adopt( $cart, $group, $offer );
+		$is_repacked = $this->adopt( $cart, $group, $offer );
 
 		if ( 'cheaper' === $change && 'store-api' !== $cart->cart_context ) {
 			/* translators: %s: name of a product. */
 			wc_add_notice( esc_html( sprintf( __( 'The price of "%s" in your cart has gone down.', 'casoware-custom-choices' ), $cart->cart_contents[ $group->host_key ]['data']->get_name() ) ), 'notice' );
 		}
 
-		return new Assessment( GroupState::Ok, null, $offer, 'cheaper' === $change );
+		return new Assessment( GroupState::Ok, null, $offer, 'cheaper' === $change, is_repacked: $is_repacked );
 	}
 
-	/** Keep the newer revision and amounts. The version stays, because the shopper changed nothing. */
-	private function adopt( WC_Cart $cart, Group $group, Offer $offer ): void {
+	/**
+	 * Keep the newer revision, amounts and packages. The version stays, because the shopper changed nothing.
+	 *
+	 * @return bool Whether it is packed in another way than before.
+	 */
+	private function adopt( WC_Cart $cart, Group $group, Offer $offer ): bool {
 		$plan = $offer->plan;
 
 		// Without any definition in force there is no revision to name; the build is still the one that was accepted.
 		if ( null === $plan || '' === $plan->revisions ) {
-			return;
+			return false;
 		}
 
 		$selection = $plan->selection->canonical_json();
 		$record    = $plan->record();
+		$packing   = $plan->packing();
+		$packed    = $cart->cart_contents[ $group->host_key ][ CartRows::KEY ]['packing'] ?? null;
 
-		if ( $selection !== $group->selection || $record !== $group->record ) {
-			$this->writer->restate( $cart, $group, $record['amounts'], $plan->prices->decimals, compact( 'selection', 'record' ) );
+		if ( $selection !== $group->selection || $record !== $group->record || $packing !== $packed ) {
+			$this->writer->restate( $cart, $group, $record['amounts'], $plan->prices->decimals, compact( 'selection', 'record' ) + ( $packing === $packed ? array() : compact( 'packing' ) ) );
 		}
+
+		return $packing !== $packed;
 	}
 
 	/**

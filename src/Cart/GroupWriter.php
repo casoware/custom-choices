@@ -187,7 +187,7 @@ final class GroupWriter {
 			'independent' => array_filter( $bought, static fn( string $path ): bool => null !== $plan->line( $path ), ARRAY_FILTER_USE_KEY ),
 			'apart'       => $apart,
 			'request'     => $request,
-		);
+		) + ( null === $plan->packing() ? array() : array( 'packing' => $plan->packing() ) );
 
 		$this->announce_removed( $cart, array_diff_key( $own, array_flip( $keys ) ) );
 		unset( $cart->removed_cart_contents[ $keys[ Group::HOST ] ] );
