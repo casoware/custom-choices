@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Cart;
 
-use Casoware\CustomChoices\Policy\SalesPolicy;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Throwable;
 use WC_Product;
@@ -18,7 +17,7 @@ final class HostForm {
 	public static function is_shown( QuoteService $quotes, int $product_id ): bool {
 		$product = wc_get_product( $product_id );
 
-		if ( ! $product instanceof WC_Product || 'publish' !== $product->get_status() || SalesPolicy::is_closed( $product_id ) || ! self::has_add_form( $product ) ) {
+		if ( ! $product instanceof WC_Product || ! $quotes->has_page( $product_id, null ) || ! self::has_add_form( $product ) ) {
 			return false;
 		}
 
