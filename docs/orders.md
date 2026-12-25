@@ -14,6 +14,8 @@ The order also keeps a record of each configured product: its choices and answer
 
 An answer to a question that is set to private appears only on the order screen of the staff. It is in no email, because an email can be forwarded.
 
+To pack an order and to build what is in it, print its [pick list and build sheets](picking.md).
+
 ## Good to know
 
 - The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason.

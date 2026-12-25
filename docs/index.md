@@ -17,7 +17,8 @@ Product options, accessories, kits and guided builds for WooCommerce, in which e
 - Puts every paid or supplied choice into the cart as a product of its own, tied to the main product. An edit, a new quantity or a removal applies to all of them together, [in the cart page and in the Cart block](cart.md).
 - Sells accessories with a price of their own and a discount on the main product, or, when the shopper prefers that, as ordinary items: see [Accessories and offers](accessories.md).
 - Records in each order what was chosen and charged, and shows it to the customer and the staff even after products change or go.
-- On activation, gives administrators and shop managers the capabilities `cwchoice_manage`, for the screen, and `cwchoice_fulfill`, which nothing uses yet.
+- Ships installed parts inside their main product, and prints [pick lists and build sheets](picking.md).
+- On activation, gives administrators and shop managers the capabilities `cwchoice_manage`, for the screen, and `cwchoice_fulfill`, for the pick lists.
 
 ## Where to go next
 

@@ -64,6 +64,7 @@ nav:
   - Cart and checkout: cart.md
   - Orders: orders.md
   - Refunds: refunds.md
+  - 'Shipping, picking and building': picking.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md
   - Extend: extend.md

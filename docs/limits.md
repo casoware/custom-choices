@@ -68,6 +68,12 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - When the server stops in the middle of a change, the cart is as it was or completely changed. It can be busy for up to ten seconds afterwards.
 - WooCommerce reports a stock that one order reserves twice within the same second as sold out. This can meet a script that repeats a declined payment at once; a second attempt works.
 
+## Shipping and picking
+
+- A shipping extension that adds up the prices of the products by itself, in place of reading the value of the package, does not count what was paid for installed parts.
+- An extension that divides the cart into several packages can do so before or after the plugin puts installed parts into their main product. When it does so before and separates the two, the value goes to the package with the main product.
+- The [pick lists](picking.md) show what other extensions note at an item of the order, as the order screen does. If such a note has a price or a name, it is on paper as well.
+
 ## Not planned
 
 - A 3D or augmented reality designer
