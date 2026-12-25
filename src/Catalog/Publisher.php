@@ -89,7 +89,7 @@ final readonly class Publisher {
 		$problems                = $is_first ? array( ...$problems, ...$this->products->of( $definition ) ) : $problems;
 		list( $checked, $total ) = $change->progress( $after );
 
-		return new Findings( $issues, $problems, $after, $is_first && array() === $issues ? ( new PriceWarnings( $this->database ) )->of( $definition ) : array(), $checked, $total );
+		return new Findings( $issues, $problems, $after, $is_first && array() === $issues ? $this->products->warnings( $definition ) : array(), $checked, $total );
 	}
 
 	/**

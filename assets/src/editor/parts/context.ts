@@ -7,6 +7,7 @@ import {
 import type { Glossary } from '../model/describe';
 import type { Place } from '../model/issues';
 import type { JsonObject } from '../model/json';
+import type { Warning } from '../session/api';
 import type { EditorSession } from '../session/session';
 import type { Catalog } from '../session/catalog';
 
@@ -31,6 +32,8 @@ export interface Editor {
 	/** Say something to people who do not see the screen. */
 	announce: ( text: string ) => void;
 	catalog: Catalog;
+	/** Of the last check. They keep nothing from being published. */
+	warnings: readonly Warning[];
 	words: Glossary;
 }
 

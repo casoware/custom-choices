@@ -153,7 +153,11 @@ export const present = (
  * @param props
  * @param props.warnings
  */
-export const WarningList = ( { warnings }: { warnings: Warning[] } ) => (
+export const WarningList = ( {
+	warnings,
+}: {
+	warnings: readonly Warning[];
+} ) => (
 	<ul className="cwchoice-issues cwchoice-warnings">
 		{ warnings.map( ( { code, message } ) => (
 			<li key={ code }>
@@ -164,7 +168,7 @@ export const WarningList = ( { warnings }: { warnings: Warning[] } ) => (
 );
 
 export const warningText = () =>
-	__( 'Taxes and coupons to know about', 'casoware-custom-choices' );
+	__( 'To know before publishing', 'casoware-custom-choices' );
 
 export const countText = ( count: number ) =>
 	sprintf(

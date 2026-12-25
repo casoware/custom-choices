@@ -159,6 +159,7 @@ export function EditorScreen( { session }: { session: EditorSession } ) {
 		lead,
 		announce,
 		catalog,
+		warnings,
 		words,
 	};
 	const wrong = ( at: Place ) =>

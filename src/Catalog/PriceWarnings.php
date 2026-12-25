@@ -27,7 +27,7 @@ final readonly class PriceWarnings {
 	public function __construct( private Database $database ) {}
 
 	/**
-	 * @return list<PriceWarning>
+	 * @return list<Warning>
 	 */
 	public function of( Definition $definition ): array {
 		$hosts = $this->hosts( $definition );
@@ -82,7 +82,7 @@ final readonly class PriceWarnings {
 	/**
 	 * @param list<WC_Product>              $hosts
 	 * @param list<array{WC_Product, bool}> $parts
-	 * @return list<PriceWarning>
+	 * @return list<Warning>
 	 */
 	private static function taxes( array $hosts, array $parts ): array {
 		if ( ! wc_tax_enabled() ) {
@@ -105,7 +105,7 @@ final readonly class PriceWarnings {
 	/**
 	 * @param list<WC_Product>              $hosts
 	 * @param list<array{WC_Product, bool}> $parts
-	 * @return list<PriceWarning>
+	 * @return list<Warning>
 	 */
 	private static function coupons( array $hosts, array $parts ): array {
 		// Nothing can be taken off a product that costs nothing.
@@ -195,9 +195,9 @@ final readonly class PriceWarnings {
 
 	/**
 	 * @param array<string, non-empty-list<string>> $names By code.
-	 * @return list<PriceWarning>
+	 * @return list<Warning>
 	 */
 	private static function warnings( array $names ): array {
-		return array_map( static fn( string $code ): PriceWarning => new PriceWarning( $code, array_values( array_unique( $names[ $code ] ) ) ), array_keys( $names ) );
+		return array_map( static fn( string $code ): Warning => new Warning( $code, array_values( array_unique( $names[ $code ] ) ) ), array_keys( $names ) );
 	}
 }

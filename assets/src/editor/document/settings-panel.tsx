@@ -15,6 +15,7 @@ import { Id } from '../parts/buttons';
 import { useEditor } from '../parts/context';
 import { Errors, IntegerField, type Pair, SelectField } from '../parts/fields';
 import { setters } from '../parts/part';
+import { WarningList } from '../screen/problems';
 import { settings, shippingClassName } from '../settings';
 
 const SIZES = [ 'lengthMm', 'widthMm', 'heightMm' ] as const;
@@ -87,13 +88,16 @@ export function SettingsPanel() {
 }
 
 function Shipping() {
-	const { document, edit } = useEditor();
+	const { document, edit, warnings } = useEditor();
 	const pack = objectAt( document, 'package' );
 	const mode = textAt( pack, 'mode' ) || 'host';
 	const weight = textAt( pack, 'weight' ) || 'host';
 	const shippingClass = numberAt( pack, 'shippingClass' );
 	const labels = propertyLabels();
 	const idle = idleIn( pack );
+	const weightless = warnings.filter( ( { code } ) =>
+		code.startsWith( 'no_weight' )
+	);
 	const hasSize = SIZES.some( ( key ) => pack[ key ] !== undefined );
 
 	const write = ( changed: JsonObject, typing?: string ) => {
@@ -225,6 +229,7 @@ function Shipping() {
 					) }
 				</div>
 			) }
+			{ weightless.length > 0 && <WarningList warnings={ weightless } /> }
 			{ idle.length > 0 && (
 				<>
 					<p>

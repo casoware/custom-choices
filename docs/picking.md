@@ -41,6 +41,17 @@ An order keeps the packages of its purchase. A change of the rule is for carts a
 
 Some shipping methods read the weight of the whole cart instead of its packages. They get what the packages weigh together: an installed part does not count twice, and a finished box counts with its own weight. What other extensions change about that weight, and ordinary products, stay as they are.
 
+### When a carrier would get no weight
+
+A carrier that charges by weight asks for too little when a package weighs 0. Before you publish, and next to the settings for shipping, the editor names the products for which that happens:
+
+| The package weighs | Warning when | What to do |
+|---|---|---|
+| As much as the main product | The main product has no weight | Enter it at the product. For a kit, choose **Assembled in one package** and **Packaging and installed parts** instead. |
+| As much as its packaging and the installed parts | No part that is always in it has a weight, and **Packaging in grams** is 0 | Enter the weight of the parts that it names, or that of the packaging |
+
+It is a warning, because a shop may have products without a weight on purpose, and you can publish all the same. The editor looks at up to 100 main products, and says nothing when shipping is switched off in the shop. It does not try out your [rules](first-configuration.md#5-add-a-rule), so look at the packages in the preview when a rule hides a part.
+
 ## Pick lists and build sheets
 
 **WooCommerce → Pick lists** shows the orders that wait. There are three ways to it:

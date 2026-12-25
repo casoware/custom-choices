@@ -17,7 +17,13 @@ final class PriceWarningsTest extends StoreTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->patch_catalog( array( 101 => array( 'active' => 5000 ) ) );
+		// With a weight, which its variations take over, there is nothing to say about carriers.
+		$this->patch_catalog(
+			array(
+				100 => array( 'grams' => 400 ),
+				101 => array( 'active' => 5000 ),
+			)
+		);
 		DefinitionStore::open()->create( 'Cable', DefinitionStore::fixture( 'cable@7' ) );
 		$this->next_request( 'manager' );
 	}

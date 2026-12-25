@@ -6,10 +6,10 @@ namespace Casoware\CustomChoices\Cli;
 
 use Casoware\CustomChoices\Catalog\CheckProgress;
 use Casoware\CustomChoices\Catalog\Operation;
-use Casoware\CustomChoices\Catalog\PriceWarning;
 use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
+use Casoware\CustomChoices\Catalog\Warning;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Quote\QuoteService;
@@ -255,7 +255,7 @@ final readonly class DefinitionCommands {
 	/**
 	 * @param list<Issue>          $issues
 	 * @param list<ProductProblem> $problems
-	 * @param list<PriceWarning>   $warnings
+	 * @param list<Warning>        $warnings
 	 * @return array<string, mixed>
 	 */
 	private static function validated( string $key, array $issues, array $problems, array $warnings, int $checked ): array {

@@ -78,7 +78,7 @@ A coupon works on rows, not on the configured product as a whole. It never chang
 | Fixed amount for the cart, but not for products on sale or excluded ones | Nothing at all once such a product is in the cart: WooCommerce then refuses the coupon |
 | For a limited number of items | Something off that many units, and every part counts as units of its own |
 
-The editor says under "Taxes and coupons to know about" when a tax class or one of your coupons does something like that with the definition, and says it again before publishing. You can publish all the same. It looks at up to 25 main products and the 100 newest coupons, and names coupons only to people who may edit them.
+The editor says under "To know before publishing" when a tax class or one of your coupons does something like that with the definition, and says it again before publishing. You can publish all the same. It looks at up to 25 main products and the 100 newest coupons, and names coupons only to people who may edit them.
 
 ## Checkout and stock
 

@@ -64,7 +64,7 @@ The preview beside the settings is a working form of the draft. Choose a variati
 
 ## 7. Publish
 
-**Publish…** checks the definition and its products, and shows what would change in the shop. A problem has a link to its place.
+**Publish…** checks the definition and its products, and shows what would change in the shop. A problem has a link to its place. What you may want to know, such as a kit that a carrier would get [without a weight](picking.md#when-a-carrier-would-get-no-weight), is below **To know before publishing** and stops nothing.
 
 ![The dialog with the products that get the choices and their prices](images/first-publish.png)
 

@@ -250,6 +250,15 @@ final readonly class PublicationCheck {
 	}
 
 	/**
+	 * What the author should know, and what keeps nothing from being published.
+	 *
+	 * @return list<Warning>
+	 */
+	public function warnings( Definition $definition ): array {
+		return array( ...( new PriceWarnings( $this->database ) )->of( $definition ), ...( new PartWarnings( $this->database, $this->catalog, $this->targets, $this->owners ) )->of( $definition ) );
+	}
+
+	/**
 	 * Products that have required choices of their own. The definition can neither offer nor add them: nobody is asked for
 	 * these choices, and what they add would be missing in the order.
 	 *

@@ -121,7 +121,7 @@ test( 'the editor warns about a coupon and publishes all the same', async ( {
 
 	const text =
 		'These coupons lower the price of the main product, but not of the choices: spring.';
-	await page.getByText( 'Taxes and coupons to know about' ).click();
+	await page.getByText( 'To know before publishing' ).click();
 	await expect( page.getByText( text ) ).toBeVisible();
 
 	await page
