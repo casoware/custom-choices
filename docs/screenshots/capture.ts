@@ -72,7 +72,7 @@ test( 'images of the first configuration', async ( { page } ) => {
 			.click();
 
 	const templates = editor.locator( '.cwchoice-empty__cards' );
-	await expect( templates.getByRole( 'link' ) ).toHaveCount( 2 );
+	await expect( templates.getByRole( 'link' ) ).toHaveCount( 4 );
 	await shoot(
 		page,
 		'first-library',

@@ -18,6 +18,7 @@ The list has every definition that gives this product choices, and how it gets h
 |---|---|
 | **Add fields** | Starts a new definition for this product |
 | **Recommend accessories** | The same, with a first choice of products |
+| **Create a kit**, **Fill a box** | The same, for a [kit or a box](kits.md) |
 | **Attach a definition…** | Adds this product to an existing definition |
 | **Copy a definition…** | Makes a copy for this product alone, and opens it |
 

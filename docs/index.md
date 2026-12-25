@@ -12,6 +12,7 @@ Let shoppers choose options and accessories for a product in WooCommerce. Whatev
 
 - [Fields](fields.md) such as lists, colors, pictures, texts and numbers, with rules that hide or require them.
 - [Accessories](accessories.md) at a price of their own, if you like with a discount on the main product.
+- [Kits, and boxes to fill](kits.md), with a stock for every part.
 - [One configured product in the cart](cart.md), changed or removed as a whole.
 - [Order again](orders.md#order-again), after a look at today's price and stock.
 
@@ -26,7 +27,7 @@ Let shoppers choose options and accessories for a product in WooCommerce. Whatev
 - [A pause, health checks and privacy tools](operate.md): private answers can be exported and erased.
 - [Commands](command-line.md) for WP-CLI.
 
-Kits and guided builds are not included yet.
+Guided builds are not included yet.
 
 ## Where to start
 

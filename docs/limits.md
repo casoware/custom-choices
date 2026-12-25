@@ -2,7 +2,7 @@
 
 ## Status
 
-No version has been released. Kits and guided builds are not included yet. A definition that already contains kits, guided steps or questions inside a choice opens in the editor, and those parts stay unchanged.
+No version has been released. Guided builds are not included yet. A definition that already contains guided steps or questions inside a choice opens in the editor, and those parts stay unchanged.
 
 ## Compatibility
 

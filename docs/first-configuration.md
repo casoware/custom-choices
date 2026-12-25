@@ -22,7 +22,7 @@ You can also skip this and create the parts later, where you need them: the sear
 
 Choices are kept in *definitions*. Go to **WooCommerce → Custom Choices** and choose **Fields**.
 
-![The empty screen with the two templates Fields and Accessories, and the link to import dropdowns](images/first-library.png)
+![The empty screen with the templates Fields, Accessories, Kit and Box, and the link to import dropdowns](images/first-library.png)
 
 Enter a title. Only staff sees it. Every change is saved as a draft a moment later, and shoppers see nothing of it until you publish.
 
