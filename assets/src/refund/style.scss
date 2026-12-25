@@ -9,6 +9,11 @@ $quiet: #50575e;
 	border-inline-start: 4px solid #dba617;
 	background: #fcf9e8;
 	text-align: start;
+
+	&.cwchoice-refund-hint-interrupted {
+		border-inline-start-color: #d63638;
+		background: #fcf0f1;
+	}
 }
 
 #woocommerce-order-items .cwchoice-refund {

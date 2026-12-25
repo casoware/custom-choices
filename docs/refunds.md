@@ -38,7 +38,7 @@ Nothing happens before you confirm. If somebody changed or refunded the order, o
 
 ## Refunds that were made elsewhere
 
-**Refund** of WooCommerce returns only the lines that you fill in. With a main product alone, its parts come back neither to the stock nor in the money. In an order with a configured product, that form says so and leads to **Refund configured product**.
+**Refund** of WooCommerce returns only the lines that you fill in. With a main product alone, its parts come back neither to the stock nor in the money. In an order with a configured product, that form says so and leads to **Refund configured product**; while a refund [is open](#when-a-refund-was-interrupted), it warns first that the money may have been returned already.
 
 **Refund** of WooCommerce, the REST API and other extensions work as before, and their refunds are taken into account. As long as such a refund returned units for what they had cost, you can go on with all choices.
 

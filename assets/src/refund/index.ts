@@ -302,6 +302,11 @@ class Panel {
 
 	/** Only the fields of the chosen way can be filled in. */
 	private arrange(): void {
+		// A refund that was interrupted since the page was loaded.
+		if ( this.find( '[data-cwchoice-attempt]' ) ) {
+			this.button.dataset.cwchoiceInterrupted = '1';
+		}
+
 		const way = this.way();
 		const amount = this.find< HTMLInputElement >(
 			'[data-cwchoice-amount]'
@@ -376,7 +381,7 @@ class Panel {
 
 /**
  * WooCommerce refunds line by line and knows nothing about the parts of a configured product, so its refund says where
- * they come back together.
+ * they come back together. It knows nothing about an interrupted refund either, whose money it would return again.
  *
  * @param box  The items of the order.
  * @param open The button of our refund.
@@ -384,18 +389,35 @@ class Panel {
 function hint( box: HTMLElement, open: HTMLElement ): void {
 	const row = box.querySelector< HTMLElement >( '.wc-order-refund-items' );
 
-	if ( ! row || row.querySelector( '.cwchoice-refund-hint' ) ) {
+	if ( ! row ) {
 		return;
 	}
+
+	// Written anew each time: a refund may have been interrupted since.
+	row.querySelector( '.cwchoice-refund-hint' )?.remove();
 
 	const text = document.createElement( 'p' );
 	const button = document.createElement( 'button' );
 
 	text.className = 'cwchoice-refund-hint';
-	text.textContent = `${ __(
-		'This refund returns only the lines that you fill in. The parts of a configured product do not come back with its main product, neither to the stock nor in the money.',
-		'casoware-custom-choices'
-	) } `;
+
+	if ( open.dataset.cwchoiceInterrupted === '1' ) {
+		const warning = document.createElement( 'strong' );
+
+		text.classList.add( 'cwchoice-refund-hint-interrupted' );
+		warning.textContent = __(
+			'A refund through the payment provider was interrupted, and the money may have been returned already. Settle it in "Refund configured product" before anybody refunds the same money here.',
+			'casoware-custom-choices'
+		);
+		text.append( warning, document.createElement( 'br' ) );
+	}
+
+	text.append(
+		`${ __(
+			'This refund returns only the lines that you fill in. The parts of a configured product do not come back with its main product, neither to the stock nor in the money.',
+			'casoware-custom-choices'
+		) } `
+	);
 	button.type = 'button';
 	button.className = 'button-link';
 	button.textContent = open.textContent;

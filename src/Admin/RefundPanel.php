@@ -52,9 +52,10 @@ final readonly class RefundPanel {
 		}
 
 		printf(
-			'<button type="button" class="button cwchoice-refund-open" data-order="%d" data-nonce="%s" aria-expanded="false">%s</button>',
+			'<button type="button" class="button cwchoice-refund-open" data-order="%d" data-nonce="%s" data-cwchoice-interrupted="%d" aria-expanded="false">%s</button>',
 			(int) $order->get_id(),
 			esc_attr( wp_create_nonce( RefundActions::nonce( $order->get_id() ) ) ),
+			(int) $has_attempts,
 			$has_attempts ? esc_html__( 'Refund configured product (answer needed)', 'casoware-custom-choices' ) : esc_html__( 'Refund configured product', 'casoware-custom-choices' )
 		);
 	}
