@@ -15,8 +15,8 @@ use Casoware\CustomChoices\Engine\Plan\Package;
 /**
  * Sorts the lines into the parcel of the host and separate goods.
  *
- * Without a package rule an installed part counts as part of the host's own weight. Of several definitions, the
- * first one with a rule decides.
+ * Without a package rule an installed part counts as part of the host's own weight. When that host is not shipped, there
+ * is nothing that contains the part, and it is a separate one. Of several definitions, the first one with a rule decides.
  */
 final class PackagePlan {
 	/**
@@ -40,6 +40,7 @@ final class PackagePlan {
 		$rule     = self::rule( $evaluation->definitions );
 		$mode     = $rule->mode ?? PackageRule::HOST;
 		$quantity = $evaluation->selection->quantity;
+		$has_host = PackageRule::LOOSE !== $mode && ( PackageRule::ASSEMBLED === $mode || false === $evaluation->catalog->product( $evaluation->selection->concrete_host_id() )?->virtual );
 		$grams    = array();
 		$assembly = array();
 		$separate = array();
@@ -57,7 +58,7 @@ final class PackagePlan {
 
 			$grams[ $line->path ] = Money::multiply( $product->grams ?? 0, $line->units );
 
-			if ( PackageRule::LOOSE !== $mode && ( $is_host || ( Fulfillment::Installed === $line->fulfillment && ! $line->independent ) ) ) {
+			if ( $has_host && ( $is_host || ( Fulfillment::Installed === $line->fulfillment && ! $line->independent ) ) ) {
 				$assembly[] = $line;
 			} elseif ( ! $is_host ) {
 				$separate[] = $line;

@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Engine\Plan\Package;
 use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
@@ -196,6 +197,11 @@ final class ShippingPackagesTest extends StoreTestCase {
 		$this->weigh();
 		$this->patch_catalog( array( 801 => array( 'virtual' => true ) ) );
 		DefinitionStore::publish( 'lamp@1' );
+
+		// What the order will record: no box, and two clips of 50 g.
+		$packages = LiveCart::quotes()->quote( Selections::lamp( 2, 'fitted' ) )->plan?->packages;
+		$this->assertSame( array( array( 'separate', 100, 2000 ) ), array_map( static fn( Package $package ): array => array( $package->id, $package->grams, $package->value ), $packages ?? array() ) );
+
 		LiveCart::add( Selections::lamp( 2, 'fitted' ) );
 		LiveCart::add( Selections::lamp( 1, 'loose' ) );
 		$this->next_request();
