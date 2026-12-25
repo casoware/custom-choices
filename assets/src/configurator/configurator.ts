@@ -383,6 +383,7 @@ export class Configurator {
 
 		await announceAdd( this.config );
 		this.view.showIssues( [], false );
+		this.view.dropChanges();
 		this.tell( this.config.texts.added, this.cartLink() );
 	}
 

@@ -11,7 +11,7 @@ declare( strict_types=1 );
 defined( 'ABSPATH' ) || exit;
 
 ?>
-<div id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-changes" tabindex="-1">
+<div id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-changes" tabindex="-1" data-cwchoice-changes>
 	<?php if ( array() === $view['texts'] ) : ?>
 		<p>
 			<?php

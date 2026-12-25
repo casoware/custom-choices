@@ -341,6 +341,11 @@ export class View {
 		}
 	}
 
+	/** How the choices differ from an earlier order says nothing any more once they are in the cart. */
+	dropChanges(): void {
+		this.part( 'changes' ).remove();
+	}
+
 	focusMessages(): void {
 		this.messages.focus();
 	}
