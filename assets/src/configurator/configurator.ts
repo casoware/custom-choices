@@ -70,9 +70,14 @@ export class Configurator {
 
 		form.addEventListener( 'input', () => this.changed() );
 		form.addEventListener( 'change', () => this.changed() );
-		form.addEventListener( 'reset', () =>
-			window.setTimeout( () => this.changed() )
-		);
+
+		// The fields have their new values only after these events: a reset comes before it is done, and the buttons
+		// beside the quantity of the Add to Cart + Options block report a change before they write the number.
+		for ( const type of [ 'change', 'reset' ] ) {
+			form.addEventListener( type, () =>
+				window.setTimeout( () => this.changed() )
+			);
+		}
 
 		// First in line, because WooCommerce would add the product without its choices.
 		form.addEventListener( 'submit', ( event ) => this.submit( event ), {
