@@ -26,6 +26,17 @@ use Casoware\CustomChoices\Engine\Definition\UnitBasis;
  */
 final class KitCapacity {
 	/**
+	 * Whether there can be such a number at all. It needs nothing but the definitions.
+	 *
+	 * @param list<Definition> $definitions Of the host.
+	 */
+	public static function has_fixed_parts( array $definitions ): bool {
+		$parts = self::parts( $definitions );
+
+		return null !== $parts && array() !== $parts;
+	}
+
+	/**
 	 * @param list<Definition> $definitions Of the host.
 	 * @param int              $host_id     Product or variation that is sold.
 	 * @param CatalogSnapshot  $catalog     With the host and every product that the definitions offer. What it knows of the

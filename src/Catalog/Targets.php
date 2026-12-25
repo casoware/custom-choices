@@ -78,6 +78,11 @@ final class Targets {
 		return array_values( $found );
 	}
 
+	/** A text that is another one after this request has changed a definition, a product or a term. */
+	public static function basis(): string {
+		return implode( ' ', array( get_current_blog_id(), Definitions::changes(), wp_cache_get_last_changed( 'posts' ), wp_cache_get_last_changed( 'terms' ) ) );
+	}
+
 	/**
 	 * The same as for_hosts() for what a page shows: each host is looked up once per request, and again after this
 	 * request has changed a definition, a product or a term. Nothing may be sold because of it, since another request
@@ -89,7 +94,7 @@ final class Targets {
 	 * @return array<K, list<Definition>|UnclearHost> By the same key.
 	 */
 	public function shown( array $hosts, bool $is_new = false ): array {
-		$basis = implode( ' ', array( get_current_blog_id(), Definitions::changes(), wp_cache_get_last_changed( 'posts' ), wp_cache_get_last_changed( 'terms' ) ) );
+		$basis = self::basis();
 
 		if ( $basis !== $this->basis ) {
 			$this->kept  = array();

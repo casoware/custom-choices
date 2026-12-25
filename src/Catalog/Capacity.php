@@ -4,9 +4,13 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Catalog;
 
-use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\KitCapacity;
+use Casoware\CustomChoices\ErrorText;
+use Casoware\CustomChoices\Storage\Transaction;
+use Throwable;
+use WC_Data;
 use WC_Product;
+use WC_Product_Variable;
 use WC_Product_Variation;
 
 /**
@@ -15,10 +19,16 @@ use WC_Product_Variation;
  * The number is the same for every visitor, because the page can come from a cache: the cart does not count. It
  * promises nothing. Every change of the cart and every checkout is evaluated, and WooCommerce takes from the stock.
  */
-final readonly class Capacity {
+final class Capacity {
+	/** @var array<int, int|null> For what a page shows, by the ID of what is sold. */
+	private array $kept = array();
+
+	/** What the kept numbers depend on. */
+	private string $basis = '';
+
 	public function __construct(
-		private Targets $targets,
-		private SnapshotBuilder $catalog,
+		private readonly Targets $targets,
+		private readonly SnapshotBuilder $catalog,
 	) {}
 
 	public function register(): void {
@@ -27,16 +37,41 @@ final readonly class Capacity {
 	}
 
 	/**
-	 * @return int|null Null for a product that is no kit with fixed parts, and when the stock is enough for any number.
+	 * It never fails, because every product page asks.
+	 *
+	 * @return int|null Null for a product that is no kit with fixed parts, when the stock is enough for any number, and
+	 *                  when it cannot be said.
 	 */
-	public function of( WC_Product $product ): ?int {
-		$definitions = $this->definitions( $product );
+	private function of( WC_Product $product ): ?int {
+		$id       = $product->get_id();
+		$in_cart  = self::in_cart();
+		$is_shown = self::is_on_offer( $product );
 
-		if ( array() === $definitions ) {
+		// Of a variable product, the shopper has to choose a variation first.
+		if ( $product instanceof WC_Product_Variable || ( ! $is_shown && ! in_array( $product, $in_cart, true ) ) ) {
 			return null;
 		}
 
-		return KitCapacity::of( $definitions, $product->get_id(), $this->catalog->build( array( $product->get_id(), ...ProductResolver::offered( $definitions ) ) )->catalog );
+		// WooCommerce writes a balance without a word to WordPress.
+		$basis = Targets::basis() . ' ' . did_action( 'woocommerce_updated_product_stock' );
+
+		if ( $basis !== $this->basis ) {
+			$this->kept  = array();
+			$this->basis = $basis;
+		}
+
+		if ( $is_shown && array_key_exists( $id, $this->kept ) ) {
+			return $this->kept[ $id ];
+		}
+
+		$found = $this->count( array( $id => self::host( $product ) ) + ( $is_shown ? self::siblings( $product ) : array() ), array_map( self::host( ... ), $in_cart ) );
+
+		// What a transaction has written can still be taken back.
+		if ( $is_shown && ! Transaction::is_open() ) {
+			$this->kept = $found + $this->kept;
+		}
+
+		return $found[ $id ];
 	}
 
 	/**
@@ -78,8 +113,13 @@ final readonly class Capacity {
 			) + $availability;
 		}
 
-		// The shop decides in its settings when a number is shown.
+		// A copy like those that WooCommerce keeps, for which it does not read the metadata once more.
+		$mode = $product->get_clone_mode();
+		$product->set_clone_mode( WC_Data::CLONE_MODE_CACHE );
 		$counted = clone $product;
+		$product->set_clone_mode( $mode );
+
+		// The shop decides in its settings when a number is shown.
 		$counted->set_manage_stock( true );
 		$counted->set_stock_quantity( $capacity );
 		$counted->set_backorders( 'no' );
@@ -88,23 +128,66 @@ final readonly class Capacity {
 	}
 
 	/**
-	 * Each look at the store is a statement, and WooCommerce asks about every product of a list and every row of a
-	 * cart. So only the main product of a group in the cart is looked up, all of them together, and a product
-	 * whose own page or form this is.
+	 * Only kits with fixed parts are read, all of them together.
 	 *
-	 * @return list<Definition> None also when nobody can say which.
+	 * @param non-empty-array<int, array{int, int|null}> $hosts   Product and variation by the ID of what is sold.
+	 * @param list<array{int, int|null}>                 $in_cart Hosts whose definitions are needed soon.
+	 * @return non-empty-array<int, int|null> By the same key.
 	 */
-	private function definitions( WC_Product $product ): array {
-		$rows  = null === WC()->cart ? array() : WC()->cart->get_cart_contents();
-		$hosts = array_filter( array_column( array_filter( $rows, static fn( array $row ): bool => 'host' === ( $row['cwchoice']['path'] ?? null ) ), 'data' ), static fn( mixed $record ): bool => $record instanceof WC_Product );
+	private function count( array $hosts, array $in_cart ): array {
+		$found = array_map( static fn(): null => null, $hosts );
+		$kits  = array();
 
-		if ( ! in_array( $product, $hosts, true ) && ! self::is_on_offer( $product ) ) {
-			return array();
+		try {
+			$definitions = $this->targets->shown( array( ...array_values( $hosts ), ...$in_cart ) );
+
+			foreach ( array_keys( $hosts ) as $index => $id ) {
+				if ( is_array( $definitions[ $index ] ) && KitCapacity::has_fixed_parts( $definitions[ $index ] ) ) {
+					$kits[ $id ] = $definitions[ $index ];
+				}
+			}
+
+			if ( array() !== $kits ) {
+				$catalog = $this->catalog->build( array_values( array_unique( array( ...array_keys( $kits ), ...ProductResolver::offered( array_merge( ...array_values( $kits ) ) ) ) ) ) )->catalog;
+
+				foreach ( $kits as $id => $of_kit ) {
+					$found[ $id ] = KitCapacity::of( $of_kit, $id, $catalog );
+				}
+			}
+		} catch ( Throwable $error ) {
+			// WooCommerce then says what it knows of the main product. The cart is checked in any case.
+			wc_get_logger()->error( 'How many kits are in stock could not be counted: ' . ErrorText::of( $error ), array( 'source' => 'casoware-custom-choices' ) );
 		}
 
-		$found = $this->targets->shown( array( self::host( $product ), ...array_map( self::host( ... ), array_values( $hosts ) ) ) )[0];
+		return $found;
+	}
 
-		return $found instanceof UnclearHost ? array() : $found;
+	/**
+	 * WooCommerce asks about every product of a list and every row of a cart. Of a cart, only the main product of a group
+	 * can be a kit.
+	 *
+	 * @return list<WC_Product>
+	 */
+	private static function in_cart(): array {
+		$rows = null === WC()->cart ? array() : WC()->cart->get_cart_contents();
+
+		return array_values( array_filter( array_column( array_filter( $rows, static fn( array $row ): bool => 'host' === ( $row['cwchoice']['path'] ?? null ) ), 'data' ), static fn( mixed $record ): bool => $record instanceof WC_Product ) );
+	}
+
+	/**
+	 * The page of a variable product asks about each of its variations. When a shopper has chosen one, it is only this.
+	 *
+	 * @return array<int, array{int, int|null}> By variation.
+	 */
+	private static function siblings( WC_Product $product ): array {
+		$parent = $product instanceof WC_Product_Variation && ! doing_action( 'wc_ajax_get_variation' ) ? wc_get_product( $product->get_parent_id() ) : null;
+		$hosts  = array();
+
+		foreach ( $parent instanceof WC_Product_Variable ? $parent->get_visible_children() : array() as $id ) {
+			$hosts[ $id ] = array( $parent->get_id(), $id );
+		}
+
+		return $hosts;
 	}
 
 	/**
