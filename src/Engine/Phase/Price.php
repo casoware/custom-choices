@@ -161,7 +161,8 @@ final class Price implements Phase {
 			$this->is_backordered( $evaluation, $occurrence->path, $product ),
 			$product->on_sale,
 			self::mode( $occurrence ),
-			$occurrence->per_host
+			$occurrence->per_host,
+			$occurrence->optional
 		);
 	}
 

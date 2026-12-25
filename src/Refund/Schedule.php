@@ -50,10 +50,28 @@ final readonly class Schedule {
 				return null;
 			}
 
-			$lines[ $path ] = new ScheduledLine( $path, $line['parent'], $line['units'], $line['perHost'], $line['removable'], $paid );
+			$lines[ $path ] = new ScheduledLine( $path, $line['parent'], $line['units'], $line['perHost'], $line['removable'] || true === ( $line['optional'] ?? null ), $paid );
 		}
 
 		return array() === $lines || ! is_int( $snapshot->data['decimals'] ?? null ) ? null : new self( $snapshot->group_id(), $snapshot->data['currency'], $snapshot->data['decimals'], $lines );
+	}
+
+	/**
+	 * Whether every unit of the main product comes back with its share of a line. What the customer could leave out does
+	 * not, and neither does anything that belongs to it.
+	 */
+	public function goes_with_host( string $path ): bool {
+		$line    = $this->lines[ $path ];
+		$is_part = self::HOST !== $path && $line->per_host;
+		$others  = $this->lines;
+
+		while ( null !== $line && ! $line->optional ) {
+			// Each once, whatever somebody wrote into the order.
+			unset( $others[ $line->path ] );
+			$line = $others[ $line->parent ] ?? null;
+		}
+
+		return $is_part && null === $line;
 	}
 
 	/**

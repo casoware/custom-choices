@@ -11,7 +11,7 @@ You need the same permission as for the refund of WooCommerce.
 
     | Choice | Refunds |
     |---|---|
-    | Units | As many units of each item as you enter. The parts that belong to every unit of the main product follow its number; you can change them. Accessories do not follow it. |
+    | Units | As many units of each item as you enter. The parts that belong to every unit of the main product follow its number; you can change them. Accessories do not follow it, and neither does what belongs to them. |
     | Everything that is left | All units and all money that were not refunded yet |
     | An amount | Money without any unit, such as for a scratch. It is taken from every item in proportion to what is left of it. |
 
@@ -27,6 +27,7 @@ Nothing happens before you confirm. If somebody changed or refunded the order in
 
 - Each unit has the share that was paid for it. Three units for 10.00 are 3.34, 3.33 and 3.33. All partial refunds together are exactly what was paid, for each tax rate as well.
 - What was charged once for the whole product, such as a setup, shows **at the end**. It is refunded with the last unit of what it belongs to.
+- [A kit](kits.md#refunds) comes back with its required parts, and a required box with everything in it. A box that the customer could leave out stays, like an accessory.
 - An accessory that the customer could leave out can be returned alone, and it stays with the customer until you enter its units.
 - Returning an accessory does not change the price of the rest, even if the accessory had made the main product cheaper.
 - A part that cost nothing can go back into stock without money.

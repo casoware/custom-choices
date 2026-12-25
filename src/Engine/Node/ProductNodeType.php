@@ -81,7 +81,8 @@ abstract class ProductNodeType implements NodeType {
 					$node->fulfillment,
 					$is_independent,
 					! $control->is_required() && $this->is_removable( $control ),
-					$is_independent ? null : $this->incentive( $node )
+					$is_independent ? null : $this->incentive( $node ),
+					optional: ! $control->is_required()
 				);
 			},
 			$control->choices

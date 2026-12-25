@@ -29,6 +29,8 @@ final readonly class Line {
 	 * @param PriceMode            $price_mode     The rule that gave the amount. A price of zero is `included` or not.
 	 * @param bool                 $per_host       Whether every unit of the host has its share of the line. Otherwise
 	 *                                             it is there once for the group, such as a setup.
+	 * @param bool                 $optional       Whether the shopper could leave out the choice that it was made in, such as a
+	 *                                             whole box. A product of it need not be removable alone.
 	 */
 	public function __construct(
 		public string $path,
@@ -48,6 +50,7 @@ final readonly class Line {
 		public bool $on_sale,
 		public PriceMode $price_mode,
 		public bool $per_host,
+		public bool $optional = false,
 	) {}
 
 	/**
@@ -106,6 +109,6 @@ final readonly class Line {
 			'onSale'        => $this->on_sale,
 			'priceMode'     => $this->price_mode->value,
 			'perHost'       => $this->per_host,
-		);
+		) + ( $this->optional && ! $this->removable ? array( 'optional' => true ) : array() );
 	}
 }

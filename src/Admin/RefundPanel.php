@@ -120,6 +120,7 @@ final readonly class RefundPanel {
 	/** What the refund will do, with the buttons that do it. */
 	public static function preview( WC_Order $order, Preview $preview ): string {
 		$schedule = $preview->schedule;
+		$names    = $preview->account->names();
 		$money    = static fn( int $minor ): string => RefundText::money( $minor, $schedule );
 		$rates    = array();
 
@@ -145,7 +146,7 @@ final readonly class RefundPanel {
 				$cells[] = $money( $share->amounts->taxes[ $rate ] ?? 0 );
 			}
 
-			self::row( $preview->account->items[ $path ]->get_name(), array( ...$cells, $money( $share->amounts->gross() ) ) );
+			self::row( $names[ $path ], array( ...$cells, $money( $share->amounts->gross() ) ) );
 		}
 
 		printf( '</tbody><tfoot><tr><th scope="row" colspan="%d">%s</th><td>%s</td></tr></tfoot></table></div>', count( $rates ) + 3, esc_html__( 'Refund', 'casoware-custom-choices' ), esc_html( $money( $preview->gross() ) ) );
@@ -191,15 +192,6 @@ final readonly class RefundPanel {
 			esc_html( $text ),
 			esc_html__( 'Show the order', 'casoware-custom-choices' )
 		);
-	}
-
-	/**
-	 * What staff call the lines.
-	 *
-	 * @return array<string, string> By path.
-	 */
-	public static function names( Account $account ): array {
-		return array_map( static fn( object $item ): string => $item->get_name(), $account->items );
 	}
 
 	/**
@@ -250,7 +242,8 @@ final readonly class RefundPanel {
 	}
 
 	private static function lines( Account $account, Schedule $schedule, Balance $balance, bool $has_units ): void {
-		$host = $schedule->lines[ Schedule::HOST ]->units ?? 1;
+		$host  = $schedule->lines[ Schedule::HOST ]->units ?? 1;
+		$names = $account->names();
 
 		printf( '<div class="cwchoice-refund-scroll"><table class="widefat"><thead><tr><th scope="col">%s</th><th scope="col">%s</th>', esc_html__( 'Item', 'casoware-custom-choices' ), esc_html__( 'Left', 'casoware-custom-choices' ) );
 		echo $has_units ? '<th scope="col">' . esc_html__( 'Return', 'casoware-custom-choices' ) . '</th>' : '';
@@ -258,10 +251,12 @@ final readonly class RefundPanel {
 
 		foreach ( $schedule->lines as $path => $line ) {
 			$left = $balance->left[ $path ];
-			$name = $account->items[ $path ]->get_name();
+			$name = $names[ $path ];
+			// How many come back with one unit of the main product.
+			$each = $schedule->goes_with_host( $path ) ? intdiv( $line->units, $host ) : 0;
 
 			printf( '<tr><th scope="row"%s>%s</th><td>%d</td>', Schedule::HOST === $path ? '' : ' class="cwchoice-refund-part"', esc_html( $name ), (int) $left->units );
-			echo $has_units ? '<td>' . self::units( $line, $left->units, $host, $name ) . '</td>' : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in units().
+			echo $has_units ? '<td>' . self::units( $line, $left->units, $each, $name ) . '</td>' : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in units().
 			printf( '<td>%s</td></tr>', esc_html( RefundText::money( $left->amounts->gross(), $schedule ) ) );
 		}
 
@@ -269,7 +264,7 @@ final readonly class RefundPanel {
 	}
 
 	/** A field for the units, or why there is none. */
-	private static function units( ScheduledLine $line, int $left, int $host, string $name ): string {
+	private static function units( ScheduledLine $line, int $left, int $each, string $name ): string {
 		if ( $line->is_last() ) {
 			return esc_html__( 'at the end', 'casoware-custom-choices' ) . self::tip( __( 'Charged once. It is refunded with the last unit of what it belongs to.', 'casoware-custom-choices' ) );
 		}
@@ -278,8 +273,7 @@ final readonly class RefundPanel {
 			'<input type="number" min="0" max="%1$d" step="1" value="0" data-cwchoice-units="%2$s"%3$s aria-label="%4$s"%5$s>',
 			$left,
 			esc_attr( $line->path ),
-			// How many come back with one unit of the main product. What the customer could leave out can be kept.
-			$line->per_host && ! $line->optional && Schedule::HOST !== $line->path ? sprintf( ' data-cwchoice-each="%d"', intdiv( $line->units, $host ) ) : '',
+			$each > 0 ? sprintf( ' data-cwchoice-each="%d"', $each ) : '',
 			/* translators: %s: name of a product. */
 			esc_attr( sprintf( __( 'Units to return: %s', 'casoware-custom-choices' ), $name ) ),
 			disabled( $left, 0, false )
@@ -322,15 +316,16 @@ final readonly class RefundPanel {
 			return __( 'Stock does not change.', 'casoware-custom-choices' );
 		}
 
-		$names = array_map(
+		$names = $preview->account->names();
+		$goods = array_map(
 			/* translators: 1: name of a product, 2: number of units. */
-			static fn( string $path, int $units ): string => sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $preview->account->items[ $path ]->get_name(), $units ),
+			static fn( string $path, int $units ): string => sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $names[ $path ], $units ),
 			array_keys( $preview->stocked ),
 			$preview->stocked
 		);
 
 		/* translators: %s: names of products with their units. */
-		return sprintf( __( 'Back into stock: %s', 'casoware-custom-choices' ), implode( ', ', $names ) );
+		return sprintf( __( 'Back into stock: %s', 'casoware-custom-choices' ), implode( ', ', $goods ) );
 	}
 
 	private static function rest( Preview $preview ): string {

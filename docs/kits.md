@@ -59,4 +59,19 @@ A variable product shows the price of its cheapest variation with the cheapest o
 
 How many kits there are follows from the parts that every kit needs: see [How many are in stock](accessories.md#how-many-are-in-stock).
 
+## Refunds
+
+[Refund configured product](refunds.md) knows the parts of a kit. Enter how many kits come back, and the panel fills in the rest:
+
+| Part | When you enter units of the kit |
+|---|---|
+| Required, for each kit | Its units follow, also those of a part that was included for nothing |
+| In a required box | Follows with everything that is in one box |
+| Optional: a spare part, or a whole box that the customer could leave out | Stays with the customer until you enter its units |
+| There once for all kits | Comes back with the last kit |
+
+You can change every number, for example when a part of a returned kit is missing. A single part can be returned alone. One that was included has no price of its own: it goes back into stock and returns no money. If the customer should get something for it, choose **An amount**.
+
+What a kit with all its refunds returns is exactly what was paid for it, after coupons and with tax.
+
 [Shipping, picking and building](picking.md) explains how a kit is packed and what the pick list says.

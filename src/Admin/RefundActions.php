@@ -99,7 +99,7 @@ final readonly class RefundActions {
 		}
 
 		$account = $accounts[ self::text( 'group' ) ] ?? null;
-		$answer  = array( 'error' => RefundText::problem( $refused, null === $account ? array() : RefundPanel::names( $account ) ) );
+		$answer  = array( 'error' => RefundText::problem( $refused, null === $account ? array() : $account->names() ) );
 
 		return $answer + ( null !== $account && Problem::Changed === $refused->problem ? array( 'html' => RefundPanel::form( $accounts, $account->group ) ) : array() );
 	}

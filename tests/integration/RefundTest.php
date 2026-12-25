@@ -646,6 +646,77 @@ final class RefundTest extends StoreTestCase {
 		$this->assertTrue( $this->account( $order, $group )->balance->is_empty() );
 	}
 
+	/**
+	 * Two kits of 25.00 with two ends from one shared stock for nothing, and a box that could be left out, filled with
+	 * one end of 9.00 and two adapters of 18.00 each. 15 % off, 10 % tax. A kit comes back with its ends, and the box
+	 * stays with the customer until somebody enters what is in it.
+	 */
+	public function test_a_kit_comes_back_with_its_parts_and_without_what_could_be_left_out(): void {
+		$nodes = json_decode( DefinitionStore::fixture( 'kit@2' ) )->nodes;
+		$box   = array(
+			'id'          => 'gift',
+			'kind'        => 'box',
+			'label'       => 'Gift box',
+			'required'    => false,
+			'fill'        => array(
+				'min' => 3,
+				'max' => 3,
+			),
+			'source'      => array( 'products' => array( array( 'productId' => 203 ), array( 'productId' => 300 ) ) ),
+			'price'       => array( 'mode' => 'catalog' ),
+			'link'        => 'linked',
+			'fulfillment' => 'loose',
+		);
+		DefinitionStore::publish( 'kit@2', array( 'nodes' => array( $nodes[0], $nodes[1], json_decode( (string) wp_json_encode( $box ) ) ) ) );
+
+		$selection            = clone Vectors::get( 'K05' )->inputs[0];
+		$selection->choices   = array( ...$selection->choices );
+		$selection->choices[] = (object) array(
+			'path'      => 'gift/a',
+			'productId' => 203,
+			'units'     => 1,
+		);
+		$selection->choices[] = (object) array(
+			'path'      => 'gift/b',
+			'productId' => 300,
+			'units'     => 2,
+		);
+		$group                = LiveCart::add( Json::canonical( $selection ) )->id;
+		$coupon               = new WC_Coupon();
+		$coupon->set_props(
+			array(
+				'code'          => 'coupon',
+				'discount_type' => 'percent',
+				'amount'        => '15',
+			)
+		);
+		$coupon->save();
+		$this->assertTrue( WC()->cart->apply_coupon( 'coupon' ) );
+		wc_clear_notices();
+		$this->next_request();
+		$order = $this->place( 'Store API', 'cwchoice_test' );
+		$stock = fn(): array => array_map( $this->units_of( ... ), array( 200, 203, 300, 400 ) );
+		$this->assertSame( array( 0, 3, 4, 1 ), $stock() );
+
+		$account = $this->account( $order, $group );
+		$this->assertSame( array( 'left', 'right' ), array_values( array_filter( array_keys( $account->items ), $account->schedule->goes_with_host( ... ) ) ) );
+		$this->assertSame( 2, substr_count( RefundPanel::form( array( $group => $account ), $group ), 'data-cwchoice-each="1"' ) );
+		$this->assertSame( 13090, $account->balance->gross() );
+
+		$one_kit = array(
+			'host'  => 1,
+			'left'  => 1,
+			'right' => 1,
+		);
+		$this->assertSame( 2338, $this->confirm( $order, self::units( $group, $one_kit, true ) )->gross );
+		$this->assertSame( array( 2, 3, 4, 2 ), $stock() );
+		$this->assertSame( 1683, $this->confirm( $order, self::units( $group, array( 'gift/b' => 1 ), true ) )->gross );
+		$this->assertSame( array( 2, 3, 5, 2 ), $stock() );
+		$this->assertSame( 9069, $this->confirm( $order, new Choice( $group, Way::Whole, restocks: true ) )->gross );
+		$this->assertSame( array( 4, 5, 8, 3 ), $stock() );
+		$this->assertSame( 1200, LiveCart::minor( wc_get_order( $order->get_id() )->get_remaining_refund_amount() ) );
+	}
+
 	/** A unit that came back stays in stock when the refund is deleted. The next refund does not put it there again. */
 	public function test_no_unit_goes_back_twice(): void {
 		list( $order, $group ) = $this->buy();

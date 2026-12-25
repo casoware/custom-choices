@@ -30,6 +30,7 @@ final readonly class Occurrence {
 	 * @param bool                  $removable   Whether the group stays complete without it.
 	 * @param HostIncentive|null    $incentive   What the host gets for this product.
 	 * @param int|null              $entered     Minor units that the shopper entered, for the price mode `answer`.
+	 * @param bool                  $optional    Whether the group stays complete without everything that was chosen with it.
 	 */
 	public function __construct(
 		public string $path,
@@ -48,6 +49,7 @@ final readonly class Occurrence {
 		public bool $removable = false,
 		public ?HostIncentive $incentive = null,
 		public ?int $entered = null,
+		public bool $optional = false,
 	) {}
 
 	/**
