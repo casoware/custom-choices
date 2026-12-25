@@ -16,6 +16,24 @@ An answer to a question that is set to private appears only on the order screen 
 
 To pack an order and to build what is in it, print its [pick list and build sheets](picking.md). They say when an order was corrected.
 
+## Orders that staff or other systems change
+
+The order screen of WooCommerce has no place to choose parts, so it does not let a configured product get out of step:
+
+| On the order screen | What happens |
+|---|---|
+| **Add product** with a product that needs parts | It is not added, and the message has the address of its page, where it can be ordered |
+| Another quantity for a main product or for one of its parts | It is not saved. Delete the main product and order it again on its page, or use [Refund configured product](refunds.md). |
+| Deleting the main product | Its parts are deleted with it, and WooCommerce puts the stock of each back once. [Items of their own](accessories.md) stay. |
+| Deleting one part | Only this part goes. The order screen and the [build sheet](picking.md#pick-lists-and-build-sheets) name it. |
+
+Orders that come over the REST API or from another plugin, such as those of a marketplace, are never refused, because they would be lost. Instead, the order gets a private note:
+
+- when a product was added that needs parts. The order screen, the pick list and the build sheets say it at the item, too. Ask the customer for the choices before anybody packs it.
+- when the quantities of a main product and its parts do not fit together any more after a change, or one of them was deleted.
+
+The same state is noted once, however often the order is saved. The checkout, **Order again** and refunds are not affected.
+
 ## Order again
 
 The button **Order again** of WooCommerce puts the ordinary items of the order into the cart. A configured product waits above the cart until the customer has reviewed it, because its price, stock and choices can have changed.
@@ -36,6 +54,6 @@ The button **Order again** of WooCommerce puts the ordinary items of the order i
 - The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason.
 - The record says for each part what the customer paid after coupons, the tax by rate included, rounded to the smallest coin. Together with the other items and shipping, these amounts are the total of the order, also when the shop rounds taxes only once for the whole order. [Refunds](refunds.md) start from them.
 - WooCommerce creates the items of an unpaid order again when the cart changed. The record is then replaced as well.
-- Staff can remove an item from an order that is not paid. The order screen then names the missing part; the record of the purchase stays.
+- When staff delete items, the record of the purchase stays.
 - The record is stored in the order metadata `_cwchoice_snapshot_…`, private answers included. The REST API and the webhooks of WooCommerce hand it out with the order: give keys and webhooks for orders only to systems that may know private answers. [Erasure and retention](operate.md#personal-data) remove them.
 - Extensions that write their own emails or order pages show the items without the indentation. The answers appear wherever an extension uses the function of WooCommerce for item metadata.

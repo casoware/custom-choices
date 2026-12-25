@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices;
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
+use Casoware\CustomChoices\Admin\OrderLines;
 use Casoware\CustomChoices\Admin\OwnerNotices;
 use Casoware\CustomChoices\Admin\PickListFile;
 use Casoware\CustomChoices\Admin\PickListLinks;
@@ -295,6 +296,7 @@ final class Plugin {
 
 		$schedules->register();
 		( new RefundPanel( $planner ) )->register();
+		( new OrderLines() )->register();
 		( new RefundActions( $planner ) )->register();
 	}
 
