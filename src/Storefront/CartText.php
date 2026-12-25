@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Storefront;
 use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Cart\GroupCart;
+use WC_Product;
 
 /**
  * Says at each row of a group what was chosen, what it costs together and what the shopper has to decide. WooCommerce
@@ -25,6 +26,9 @@ final class CartText {
 
 	/** @var array<string, true> Rows of which the page said already what there is to decide. */
 	private array $told = array();
+
+	/** @var array<int, true> Main products whose places were looked up together. */
+	private array $prepared = array();
 
 	public function __construct(
 		private readonly GroupCart $groups,
@@ -148,11 +152,24 @@ final class CartText {
 
 			$links[ self::EDIT ] = array(
 				'text' => null === $group->assessment?->reason ? __( 'Edit choices', 'casoware-custom-choices' ) : __( 'Reconfigure', 'casoware-custom-choices' ),
-				'url'  => add_query_arg( FormHandler::EDIT, $group->id, FormPlaces::url( $product, false === $host ? null : $this->placement->of( $host ) ) ),
+				'url'  => add_query_arg( FormHandler::EDIT, $group->id, FormPlaces::url( $product, $host instanceof WC_Product ? $this->place_of( $host ) : null ) ),
 			);
 		}
 
 		return $links;
+	}
+
+	/** The first question looks at the main products of all groups. */
+	private function place_of( WC_Product $host ): ?string {
+		if ( ! isset( $this->prepared[ $host->get_id() ] ) ) {
+			$ids      = array_filter( array_map( static fn( Group $group ): int => (int) ( WC()->cart->get_cart_item( (string) $group->host_key )['product_id'] ?? 0 ), $this->groups->groups() ) );
+			$products = array_filter( array_map( wc_get_product( ... ), array_values( array_unique( $ids ) ) ) );
+
+			$this->prepared = array_fill_keys( array( $host->get_id(), ...$ids ), true );
+			$this->placement->prepare( ...array_values( $products ) );
+		}
+
+		return $this->placement->of( $host );
 	}
 
 	/**

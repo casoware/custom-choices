@@ -52,6 +52,11 @@ final class Transaction {
 
 	private function __construct( private readonly wpdb $connection ) {}
 
+	/** Whether what this request reads now may still be taken back. */
+	public static function is_open(): bool {
+		return null !== self::$current;
+	}
+
 	/**
 	 * @template T
 	 * @param Closure(): T $work

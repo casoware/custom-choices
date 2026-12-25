@@ -282,6 +282,29 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertIsString( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
 	}
 
+	/** A page knows from before which definitions apply. Another request can have changed that, and a purchase has to see it. */
+	public function test_a_purchase_does_not_trust_what_a_page_was_told(): void {
+		$quotes  = LiveCart::quotes();
+		$lamp    = array( array( 800, 801 ) );
+		$stored  = DefinitionStore::publish( 'lamp@1' );
+		$group   = LiveCart::add( Selections::lamp() );
+		$status  = static fn( string $status ): int => DefinitionStore::database()->update( 'definitions', array( 'status' => $status ), array( 'id' => $stored->id ) );
+		$in_cart = static fn(): ?string => $quotes->again_all( array( $group->id => $group->selection ) )[ $group->id ]->plan?->revisions;
+		$status( 'paused' );
+		$this->assertNull( $quotes->placement( 800, array( 801 ) ) );
+		$this->assertSame( array( false ), $quotes->need_configuration( $lamp, is_shown: true ) );
+
+		$status( 'published' );
+		$this->assertNull( $quotes->placement( 800, array( 801 ) ), 'Only a page may still say this.' );
+		$this->assertSame( array( true ), $quotes->need_configuration( $lamp ) );
+		$this->assertFalse( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
+		$this->assertTrue( $quotes->quote( Selections::lamp() )->is_valid() );
+		$this->assertSame( 'lamp@1', $in_cart() );
+
+		$status( 'paused' );
+		$this->assertSame( '', $in_cart() );
+	}
+
 	/** Without the tables nothing can be said about a host, so it is not sold. */
 	public function test_a_check_that_fails_refuses(): void {
 		$break = static fn( string $query ): string => str_contains( $query, 'cwchoice_definitions' ) ? 'SELECT broken FROM nowhere' : $query;

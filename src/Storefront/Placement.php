@@ -65,7 +65,25 @@ final class Placement {
 
 	/** See QuoteService::placement(). */
 	public function of( WC_Product $product ): ?string {
-		return $this->quotes->placement( $product->get_id(), $product->is_type( 'variable' ) ? array_map( intval( ... ), $product->get_children() ) : array() );
+		return $this->quotes->placement( $product->get_id(), self::variations( $product ) );
+	}
+
+	/** Look at these products at once, before each is asked about. */
+	public function prepare( WC_Product ...$products ): void {
+		$variations = array();
+
+		foreach ( $products as $product ) {
+			$variations[ $product->get_id() ] = self::variations( $product );
+		}
+
+		$this->quotes->prepare_placements( $variations );
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private static function variations( WC_Product $product ): array {
+		return $product->is_type( 'variable' ) ? array_values( array_map( intval( ... ), $product->get_children() ) ) : array();
 	}
 
 	/** True for the first form of a product on the page. */

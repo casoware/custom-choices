@@ -116,12 +116,11 @@ final class Assessor {
 		$is_cheaper       = false;
 
 		try {
-			foreach ( GroupGraph::read( $cart->cart_contents ) as $id => $group ) {
-				if ( isset( $this->found[ $id ] ) || ( null !== $only && $only !== $group->id ) ) {
-					continue;
-				}
+			$groups = array_filter( GroupGraph::read( $cart->cart_contents ), fn( Group $group ): bool => ! isset( $this->found[ $group->id ] ) && ( null === $only || $only === $group->id ) );
+			$offers = $this->quotes->again_all( array_map( static fn( Group $group ): string => $group->selection, array_filter( $groups, static fn( Group $group ): bool => null !== $group->host_key && null !== $group->record ) ) );
 
-				$this->found[ $id ] = $this->with_form( $cart, $group, $this->assess( $cart, $group ) );
+			foreach ( $groups as $id => $group ) {
+				$this->found[ $id ] = $this->with_form( $cart, $group, $this->assess( $cart, $group, $offers[ $id ] ?? null ) );
 				$is_cheaper         = $is_cheaper || $this->found[ $id ]->is_reduced;
 			}
 
@@ -153,12 +152,14 @@ final class Assessor {
 		return null !== $group->host_key && ! $is_owned && HostForm::is_shown( $this->quotes, (int) $cart->cart_contents[ $group->host_key ]['product_id'] ) ? $found : $found->without_form();
 	}
 
-	private function assess( WC_Cart $cart, Group $group ): Assessment {
-		if ( null === $group->host_key || null === $group->record ) {
+	/**
+	 * @param Offer|null $offer What the group buys now. Null when it does not say what it is.
+	 */
+	private function assess( WC_Cart $cart, Group $group, ?Offer $offer ): Assessment {
+		if ( null === $group->host_key || null === $group->record || null === $offer ) {
 			return new Assessment( GroupState::Blocked, Rejection::because( 'linked_item', $group->broken[0] ?? '' ), null );
 		}
 
-		$offer  = $this->quotes->again( $group->selection, $group->id );
 		$change = $offer->change_since( $group->record );
 
 		if ( array() !== $offer->issues ) {

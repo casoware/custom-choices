@@ -37,7 +37,8 @@ use Throwable;
 /**
  * The one way from a selection to a plan, for the customer and the cart of this request.
  *
- * It changes nothing. Every call reads the products, prices and balances again.
+ * It changes nothing. Every call reads the products, prices and balances again. Which definitions apply is read again
+ * for everything that is sold, and known from before for what a page only shows: see Targets::shown().
  */
 final readonly class QuoteService implements HostRules, RequiredChoices {
 	/** Combinations of open attributes that are tried before a host counts as one to configure. */
@@ -95,7 +96,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 */
 	public function form( int $product_id, ?int $variation_id = null, array $attributes = array(), ?string $locale = null ): Offer {
 		try {
-			$definitions = self::translated( $this->in_force( $product_id, $variation_id ), $locale );
+			$definitions = self::translated( $this->undisputed( $this->targets->shown( array( array( $product_id, $variation_id ) ) )[0], $product_id ), $locale );
 		} catch ( UnclearHost $refusal ) {
 			return self::refuse( $refusal );
 		}
@@ -113,6 +114,21 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		$definitions = $this->targets->around( $product_id, $variation_ids );
 
 		return array() === $definitions ? null : ( in_array( 'manual', array_column( $definitions, 'placement' ), true ) ? 'manual' : 'form' );
+	}
+
+	/**
+	 * Look at many products at once, before placement() is asked for each.
+	 *
+	 * @param array<int, list<int>> $variation_ids By product.
+	 */
+	public function prepare_placements( array $variation_ids ): void {
+		$hosts = array();
+
+		foreach ( $variation_ids as $product_id => $ids ) {
+			array_push( $hosts, ...array_map( static fn( ?int $id ): array => array( $product_id, $id ), array( null, ...$ids ) ) );
+		}
+
+		$this->targets->shown( $hosts );
 	}
 
 	/**
@@ -149,6 +165,40 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	/**
+	 * The same as again() for several groups of the cart, all about one moment. It reads the store now, with as many
+	 * statements as for one group.
+	 *
+	 * @param array<string, string> $stored Selection by group.
+	 * @return array<string, Offer> By group.
+	 */
+	public function again_all( array $stored ): array {
+		$offers = array();
+		$reads  = array();
+		$builds = array();
+
+		foreach ( $stored as $group_id => $selection ) {
+			try {
+				$reads[ $group_id ] = Selection::from_json( $selection );
+			} catch ( InvalidInput $error ) {
+				$offers[ $group_id ] = Offer::unreadable( $error );
+			}
+		}
+
+		$found = $this->targets->shown( array_map( static fn( Selection $read ): array => array( $read->host_id, $read->variation_id ), $reads ), true );
+
+		foreach ( $reads as $group_id => $read ) {
+			try {
+				$definitions         = self::translated( $this->undisputed( $found[ $group_id ], $read->host_id, (string) $group_id ), null );
+				$builds[ $group_id ] = array( $read->with_revisions( self::revisions( $definitions ) ), $definitions, (string) $group_id );
+			} catch ( UnclearHost $refusal ) {
+				$offers[ $group_id ] = self::refuse( $refusal );
+			}
+		}
+
+		return $offers + array_map( Offer::of( ... ), $this->plans( $builds ) );
+	}
+
+	/**
 	 * The part of an offer that stays together in the cart: the same without the choices that become ordinary rows
 	 * beside the group. When the group would be another one without them, such as with a required choice, the offer
 	 * stays whole.
@@ -176,10 +226,12 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * {@inheritDoc}
 	 *
 	 * It evaluates each host without any answer.
+	 *
+	 * @param bool $is_shown Whether the answer is only for a page that is shown, see Targets::shown().
 	 */
-	public function need_configuration( array $hosts, ?Definition $upcoming = null, bool $is_owner_known = false ): array {
+	public function need_configuration( array $hosts, ?Definition $upcoming = null, bool $is_owner_known = false, bool $is_shown = false ): array {
 		try {
-			$definitions = $this->targets->for_hosts( $hosts, $upcoming );
+			$definitions = $is_shown ? $this->targets->shown( $hosts ) : $this->targets->for_hosts( $hosts, $upcoming );
 			$definitions = null === $upcoming && ! $is_owner_known ? $this->with_one_owner( $hosts, $definitions ) : $definitions;
 			$reachable   = array();
 
@@ -192,7 +244,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			$view = array() === $reachable ? null : $this->catalog->build( array_values( array_unique( $reachable ) ) );
 		} catch ( Throwable $error ) {
 			// One product that cannot be read is no reason to refuse the others.
-			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming, $is_owner_known )[0], $hosts );
+			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming, $is_owner_known, $is_shown )[0], $hosts );
 		}
 
 		$answers = array();
@@ -399,15 +451,18 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * @throws UnclearHost When the host may not be sold.
 	 */
 	private function definitions( Selection $selection, ?string $group_id = null ): array {
-		return self::translated( $this->in_force( $selection->host_id, $selection->variation_id, $group_id ), null );
+		return self::translated( $this->undisputed( $this->targets->for_host( $selection->host_id, $selection->variation_id ), $selection->host_id, $group_id ), null );
 	}
 
 	/**
+	 * @param list<Definition>|UnclearHost $found What applies to the product.
 	 * @return list<Definition> None when the product has no choices, whoever else charges for it.
 	 * @throws UnclearHost When it cannot be said which ones apply, or when another plugin charges for options as well.
 	 */
-	private function in_force( int $product_id, ?int $variation_id, ?string $group_id = null ): array {
-		$found = $this->targets->for_host( $product_id, $variation_id );
+	private function undisputed( array|UnclearHost $found, int $product_id, ?string $group_id = null ): array {
+		if ( $found instanceof UnclearHost ) {
+			throw $found;
+		}
 
 		if ( array() !== $found && ( null === $group_id ? array() !== $this->owners->charging_for( array( $product_id ) ) : $this->cart_owners->charge_for( $product_id, $group_id ) ) ) {
 			$this->conflicts->note( array( $product_id ) );
@@ -458,19 +513,46 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * @param list<Definition> $definitions
 	 */
 	private function plan( Selection $selection, array $definitions, ?string $group_id ): Plan {
-		$contents = null === WC()->cart ? array() : WC()->cart->get_cart();
-		$view     = $this->catalog->build( ProductResolver::reachable( $definitions, $selection ), CartRows::units_beside( $contents, $group_id ) );
-
-		return $this->evaluate( $definitions, $selection, new ShopView( $view->catalog->with_unfinished( $this->unfinished( $definitions ) ), $view->prices ) );
+		return $this->plans( array( array( $selection, $definitions, $group_id ) ) )[0];
 	}
 
 	/**
-	 * Products that the definitions offer as items of their own, although a shopper has to configure them first.
+	 * @template K of array-key
+	 * @param array<K, array{Selection, list<Definition>, string|null}> $builds Each with the group in the cart that is evaluated again.
+	 * @return array<K, Plan>
+	 */
+	private function plans( array $builds ): array {
+		if ( array() === $builds ) {
+			return array();
+		}
+
+		$contents = null === WC()->cart ? array() : WC()->cart->get_cart();
+		$views    = $this->catalog->build_all(
+			array_map( static fn( array $build ): array => ProductResolver::reachable( $build[1], $build[0] ), $builds ),
+			array_map( static fn( array $build ): array => CartRows::units_beside( $contents, $build[2] ), $builds )
+		);
+
+		// Products that are offered as items of their own, although a shopper has to configure them first.
+		$alone      = array_map( static fn( array $build ): array => self::sold_alone( $build[1] ), $builds );
+		$all        = array_replace( ...array_values( $alone ) );
+		$unfinished = array() === $all ? array() : array_filter( $this->need_configuration( $all ), static fn( bool|Throwable $answer ): bool => false !== $answer );
+		$plans      = array();
+
+		foreach ( $builds as $key => list( $selection, $definitions ) ) {
+			$catalog       = $views[ $key ]->catalog->with_unfinished( array_keys( array_intersect_key( $alone[ $key ], $unfinished ) ) );
+			$plans[ $key ] = $this->evaluate( $definitions, $selection, new ShopView( $catalog, $views[ $key ]->prices ) );
+		}
+
+		return $plans;
+	}
+
+	/**
+	 * What the definitions offer as items of their own.
 	 *
 	 * @param list<Definition> $definitions
-	 * @return list<int>
+	 * @return array<int, array{int, int|null}> Product and variation, by the ID of what is sold.
 	 */
-	private function unfinished( array $definitions ): array {
+	private static function sold_alone( array $definitions ): array {
 		$alone = array();
 
 		foreach ( $definitions as $definition ) {
@@ -481,7 +563,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			}
 		}
 
-		return array() === $alone ? array() : array_keys( array_filter( $this->need_configuration( $alone ), static fn( bool|Throwable $answer ): bool => false !== $answer ) );
+		return $alone;
 	}
 
 	/**

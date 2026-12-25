@@ -38,19 +38,59 @@ final readonly class SnapshotBuilder {
 	 *                                     group being evaluated.
 	 */
 	public function build( array $product_ids, array $cart_units = array() ): ShopView {
-		$records = $this->records->load( array( ...$product_ids, ...array_keys( $cart_units ) ) );
-		$prices  = CustomerPrices::read( array_keys( $records ) );
+		return $this->build_all( array( $product_ids ), array( $cart_units ) )[0];
+	}
+
+	/**
+	 * Several views of the same moment, with as many statements as one. Each has only its own products.
+	 *
+	 * @template K of array-key
+	 * @param array<K, list<int>>       $product_ids See build().
+	 * @param array<K, array<int, int>> $cart_units  By the same key.
+	 * @return array<K, ShopView>
+	 */
+	public function build_all( array $product_ids, array $cart_units ): array {
+		$needed  = array_map( static fn( array $ids, array $units ): array => array( ...$ids, ...array_keys( $units ) ), $product_ids, $cart_units );
+		$records = $this->records->load( array_merge( ...$needed ) );
 		$axes    = Axes::of( array_filter( $records, static fn( WC_Product $record ): bool => ProductType::Variable === self::type( $record, $records ) ) );
 		$found   = $this->facts->variations( array_map( static fn( array $domains ): array => array_map( strval( ... ), array_keys( $domains ) ), $axes ) );
 		$shared  = $this->facts->with_shared_sku( array_keys( array_filter( $records, static fn( WC_Product $record ): bool => '' !== self::own_sku( $record ) ) ) );
+		$held    = $this->facts->held_units( array_values( array_unique( array_filter( array_map( self::stock_owner( ... ), $records ) ) ) ) );
+		$views   = array();
 
-		$products = array();
+		foreach ( array_combine( array_keys( $product_ids ), $needed ) as $key => $ids ) {
+			$own      = self::with_parents( $records, $ids );
+			$prices   = CustomerPrices::read( array_keys( $own ) );
+			$products = array();
 
-		foreach ( $records as $id => $record ) {
-			$products[ $id ] = self::product( $record, self::type( $record, $records ), $axes, $found[ $id ] ?? array(), ! isset( $shared[ $id ] ), $prices );
+			foreach ( $own as $id => $record ) {
+				$products[ $id ] = self::product( $record, self::type( $record, $records ), $axes, $found[ $id ] ?? array(), ! isset( $shared[ $id ] ), $prices );
+			}
+
+			$views[ $key ] = new ShopView( new CatalogSnapshot( $products, self::pools( $products, $own, $held ), self::demand( $products, $cart_units[ $key ] ), $cart_units[ $key ] ), $prices->context );
 		}
 
-		return new ShopView( new CatalogSnapshot( $products, $this->pools( $products, $records ), self::demand( $products, $cart_units ), $cart_units ), $prices->context );
+		return $views;
+	}
+
+	/**
+	 * @param array<int, WC_Product> $records
+	 * @param list<int>              $ids
+	 * @return array<int, WC_Product> Those of the products that are there, and their parents.
+	 */
+	private static function with_parents( array $records, array $ids ): array {
+		$own = array_intersect_key( $records, array_flip( $ids ) );
+
+		foreach ( $own as $record ) {
+			$ids[] = $record instanceof WC_Product_Variation ? $record->get_parent_id() : $record->get_id();
+		}
+
+		return array_intersect_key( $records, array_flip( $ids ) );
+	}
+
+	/** Which product or variation counts the stock of this one. Null when nothing does. */
+	private static function stock_owner( WC_Product $record ): ?int {
+		return $record->managing_stock() ? $record->get_stock_managed_by_id() : null;
 	}
 
 	/**
@@ -78,7 +118,7 @@ final readonly class SnapshotBuilder {
 			null === $active ? null : $prices->amounts[ $id ] ?? $active,
 			ProductType::Variable === $type ? null : ShopNumber::amount( $record->get_regular_price(), $decimals ),
 			null !== $active && $record->is_on_sale(),
-			$record->managing_stock() ? $record->get_stock_managed_by_id() : null,
+			self::stock_owner( $record ),
 			match ( true ) {
 				! $record->is_in_stock()                                       => StockStatus::OutOfStock,
 				StockStatus::OnBackorder->value === $record->get_stock_status() => StockStatus::OnBackorder,
@@ -119,9 +159,10 @@ final readonly class SnapshotBuilder {
 	/**
 	 * @param array<int, Product>    $products
 	 * @param array<int, WC_Product> $records
+	 * @param array<int, int>        $held     Units that unpaid orders hold, by stock owner.
 	 * @return array<int, StockPool>
 	 */
-	private function pools( array $products, array $records ): array {
+	private static function pools( array $products, array $records, array $held ): array {
 		$owners = array();
 
 		foreach ( $products as $id => $product ) {
@@ -130,7 +171,6 @@ final readonly class SnapshotBuilder {
 			}
 		}
 
-		$held  = $this->facts->held_units( array_keys( $owners ) );
 		$pools = array();
 
 		foreach ( $owners as $id => $record ) {

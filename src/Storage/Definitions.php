@@ -20,7 +20,7 @@ use stdClass;
  * Every change names the lock version that its author has seen, and is refused with stale_revision when the
  * definition has changed since. The author reads it again and decides anew.
  */
-final readonly class Definitions {
+final class Definitions {
 	/** Loaded with every request. There as soon as a definition was published, and from then on. */
 	public const PUBLISHED = 'cwchoice_published';
 
@@ -29,11 +29,13 @@ final readonly class Definitions {
 	/** A document from elsewhere can bring any number. The later ones have to fit behind it, also in an address. */
 	private const MAX_FIRST_REVISION = 1_000_000;
 
+	private static int $changes = 0;
+
 	public function __construct(
-		private Database $database,
-		private Revisions $revisions,
-		private References $references,
-		private Usage $usage,
+		private readonly Database $database,
+		private readonly Revisions $revisions,
+		private readonly References $references,
+		private readonly Usage $usage,
 	) {}
 
 	/**
@@ -42,6 +44,14 @@ final readonly class Definitions {
 	 */
 	public static function were_published(): bool {
 		return isset( wp_load_alloptions()[ self::PUBLISHED ] );
+	}
+
+	/**
+	 * A number that is another one after this process has changed a definition, or tried to. Whoever keeps an answer
+	 * about definitions asks for a new one then.
+	 */
+	public static function changes(): int {
+		return self::$changes;
 	}
 
 	/** @phpstan-impure */
@@ -246,6 +256,7 @@ final readonly class Definitions {
 		// The cache may know the option from a publication that was taken back.
 		wp_cache_delete( 'alloptions', 'options' );
 		update_option( self::PUBLISHED, '1', true );
+		++self::$changes;
 
 		$this->database->atomically(
 			function () use ( $stored, $definition ): void {
@@ -316,6 +327,8 @@ final readonly class Definitions {
 			'id'           => $stored->id,
 			'lock_version' => $stored->lock_version,
 		);
+
+		++self::$changes;
 
 		if ( 1 !== $this->database->update( 'definitions', $columns, $expected ) ) {
 			Refused::because( IssueCode::StaleRevision );

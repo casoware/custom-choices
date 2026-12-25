@@ -115,7 +115,7 @@ final class ArchiveButtons {
 
 		$this->loaded = array();
 
-		foreach ( $this->quotes->need_configuration( $hosts ) as $host => $answer ) {
+		foreach ( $this->quotes->need_configuration( $hosts, is_shown: true ) as $host => $answer ) {
 			wp_cache_set( $host, $answer instanceof Throwable ? self::UNKNOWN : ( $answer ? self::CONFIGURE : self::PLAIN ), self::CACHE );
 		}
 
