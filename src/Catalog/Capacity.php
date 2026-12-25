@@ -34,6 +34,7 @@ final class Capacity {
 	public function register(): void {
 		add_filter( 'woocommerce_quantity_input_max', array( $this, 'limit' ), 10, 2 );
 		add_filter( 'woocommerce_get_availability', array( $this, 'describe' ), 10, 2 );
+		add_filter( 'woocommerce_structured_data_product_offer', array( $this, 'offer' ), 10, 2 );
 	}
 
 	/**
@@ -125,6 +126,20 @@ final class Capacity {
 		$counted->set_backorders( 'no' );
 
 		return array( 'availability' => wc_format_stock_for_display( $counted ) ) + $availability;
+	}
+
+	/**
+	 * What search engines read about the stock is what the page says.
+	 *
+	 * @param mixed $offer Of schema.org.
+	 */
+	public function offer( mixed $offer, mixed $product ): mixed {
+		if ( ! is_array( $offer ) || ! $product instanceof WC_Product || 0 !== $this->of( $product ) ) {
+			return $offer;
+		}
+
+		// WooCommerce has no link to the checkout for what is out of stock.
+		return array( 'availability' => 'https://schema.org/OutOfStock' ) + array_diff_key( $offer, array( 'checkoutPageURLTemplate' => true ) );
 	}
 
 	/**
