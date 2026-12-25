@@ -41,6 +41,15 @@ An offer can take a percentage or an amount off the main product. It counts once
 
 Limits and steps apply to the number in the field, not to the total.
 
+## How many are in stock
+
+When a slot is required and offers a single product, every unit of the main product needs that product. The same goes for several products of which the shopper has to take all. The product page then names the number that all these stocks allow together, and the quantity field stops there. With 5 sleeves, 2 for each main product and 10 main products, it says "2 in stock". Whether a number is shown at all follows your WooCommerce setting "Stock display format".
+
+- Two parts that share one stock, such as variations of one product, share it here as well.
+- What the shopper can leave out does not count. When the shopper decides which product a required slot gets, or a rule changes a required slot, the page shows the stock of the main product alone.
+- A part that can be ordered late, or whose stock is not counted, sets no limit.
+- What is in the cart does not count for this number. The shop looks at it when the product is added and again at the checkout.
+
 ## In the order
 
 An accessory that belongs to the main product is an item of the configured product. An item of its own is an ordinary item without any mark. The order screen names it at the main product: "Chosen as an item of its own". That is a note about the moment of the choice; the customer may have changed the item in the cart afterwards.
