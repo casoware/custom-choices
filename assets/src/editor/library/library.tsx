@@ -2,7 +2,7 @@ import { Button, Notice, Spinner } from '@wordpress/components';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { named, presetLabels, statusLabels } from '../labels';
+import { named, presetLabels, statusLabels, templateLabels } from '../labels';
 import {
 	type Change,
 	changeStatus,
@@ -114,12 +114,7 @@ export function Library() {
 						className="page-title-action"
 						href={ pageUrl( { template } ) }
 					>
-						{ template === 'fields'
-							? __( 'Add fields', 'casoware-custom-choices' )
-							: __(
-									'Add accessories',
-									'casoware-custom-choices'
-								) }
+						{ templateLabels()[ template ] }
 					</a>
 				) ) }
 			{ ! isEmpty && (
@@ -241,6 +236,24 @@ const Empty = () => (
 				<span>
 					{ __(
 						'Products to buy with it, at a price of their own, such as an adapter with 10% off.',
+						'casoware-custom-choices'
+					) }
+				</span>
+			</a>
+			<a href={ pageUrl( { template: 'kit' } ) }>
+				<strong>{ __( 'Kit', 'casoware-custom-choices' ) }</strong>
+				<span>
+					{ __(
+						'A product made of parts that have stock of their own, such as a kit with a left and a right end.',
+						'casoware-custom-choices'
+					) }
+				</span>
+			</a>
+			<a href={ pageUrl( { template: 'box' } ) }>
+				<strong>{ __( 'Box', 'casoware-custom-choices' ) }</strong>
+				<span>
+					{ __(
+						'The shopper fills a box with a number of items, such as any six of ten kinds.',
 						'casoware-custom-choices'
 					) }
 				</span>

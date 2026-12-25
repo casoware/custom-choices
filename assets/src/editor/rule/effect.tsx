@@ -11,7 +11,7 @@ import {
 	textAt,
 	withMembers,
 } from '../model/json';
-import { typeOf } from '../model/nodes';
+import { offersProducts, typeOf } from '../model/nodes';
 import { canAim, nodesForRules, productIds } from '../model/operators';
 import {
 	EFFECTS,
@@ -55,7 +55,7 @@ function aims( document: JsonObject, effect: EffectName ): OptionGroup[] {
 	const nodes = nodesForRules( document );
 	const key = ( node: JsonObject, option?: JsonObject ) =>
 		keyOf( {
-			word: typeOf( node ) === 'slot' ? 'slot' : 'field',
+			word: offersProducts( typeOf( node ) ) ? 'slot' : 'field',
 			node: textAt( node, 'id' ),
 			...( option ? { option: textAt( option, 'id' ) } : {} ),
 		} );

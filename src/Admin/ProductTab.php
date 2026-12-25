@@ -57,7 +57,7 @@ final class ProductTab {
 		}
 
 		if ( 'auto-draft' === $post->post_status ) {
-			printf( '<p class="cwchoice-empty">%s</p>', esc_html__( 'Save the product first. Then you can add fields and accessories here.', 'casoware-custom-choices' ) );
+			printf( '<p class="cwchoice-empty">%s</p>', esc_html__( 'Save the product first. Then you can add fields, accessories and kits here.', 'casoware-custom-choices' ) );
 		} else {
 			echo '<div id="cwchoice-product-panel"></div>';
 		}

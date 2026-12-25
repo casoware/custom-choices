@@ -4,6 +4,7 @@ import {
 	concreteId,
 	familyOf,
 	isMultiple,
+	offersProducts,
 	productsOf,
 	takesInput,
 	typeOf,
@@ -81,6 +82,11 @@ export function comparisonOf(
 
 const isMany = ( node: JsonObject | undefined ) => {
 	const select = node?.select;
+
+	if ( node?.kind === 'box' ) {
+		return true;
+	}
+
 	return (
 		typeof select === 'object' &&
 		select !== null &&
@@ -127,7 +133,7 @@ export function canAim(
 
 	return (
 		! option &&
-		( effect === 'require' ? takesInput( type ) : type === 'slot' )
+		( effect === 'require' ? takesInput( type ) : offersProducts( type ) )
 	);
 }
 

@@ -29,6 +29,7 @@ import {
 	selectionOf,
 	type Trial,
 	trialOf,
+	withForced,
 	withoutAnswers,
 } from './trial';
 import { type PreviewAnswer, usePreview } from './use-preview';
@@ -117,9 +118,12 @@ export function Preview( { definitionKey }: { definitionKey: string } ) {
 				.filter( ( { error: code } ) => code === 'inactive_answer' )
 				.map( ( { path } ) => path );
 
-			if ( refused.length > 0 ) {
-				setTrial( ( now ) => withoutAnswers( now, refused ) );
-			}
+			setTrial( ( now ) =>
+				withForced(
+					refused.length > 0 ? withoutAnswers( now, refused ) : now,
+					next.form
+				)
+			);
 		}
 	);
 	const write = ( control: FormControl, value: Json ) =>

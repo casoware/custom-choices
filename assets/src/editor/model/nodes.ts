@@ -36,11 +36,15 @@ export type FieldType =
 	| 'toggle';
 export type DisplayType = ( typeof DISPLAY_TYPES )[ number ];
 
-/** What the editor calls a node: the type of a field or display node, or `slot`. */
-export type NodeType = FieldType | DisplayType | 'slot';
+/** Kinds that offer products. Rules call both a slot. */
+export const PRODUCT_KINDS = [ 'slot', 'box' ] as const;
+
+/** What the editor calls a node: the type of a field or display node, or the kind of one that offers products. */
+export type NodeType =
+	FieldType | DisplayType | ( typeof PRODUCT_KINDS )[ number ];
 
 export type Family =
-	'text' | 'number' | 'choice' | 'toggle' | 'display' | 'slot';
+	'text' | 'number' | 'choice' | 'toggle' | 'display' | 'slot' | 'box';
 
 const FAMILIES: Record< Family, readonly NodeType[] > = {
 	text: TEXT_TYPES,
@@ -49,6 +53,7 @@ const FAMILIES: Record< Family, readonly NodeType[] > = {
 	toggle: [ 'toggle' ],
 	display: DISPLAY_TYPES,
 	slot: [ 'slot' ],
+	box: [ 'box' ],
 };
 
 const isIn = < T extends string >(
@@ -64,8 +69,8 @@ const isIn = < T extends string >(
 export function typeOf( node: JsonObject ): NodeType | null {
 	const kind = textAt( node, 'kind' );
 
-	if ( kind === 'slot' && node.type === undefined ) {
-		return 'slot';
+	if ( isIn( PRODUCT_KINDS, kind ) ) {
+		return node.type === undefined ? kind : null;
 	}
 
 	const type = textAt( node, 'type' );
@@ -77,7 +82,7 @@ export function typeOf( node: JsonObject ): NodeType | null {
 			: kind === 'field' &&
 				family !== null &&
 				family !== 'display' &&
-				family !== 'slot';
+				! offersProducts( type );
 
 	return isKnown ? ( type as NodeType ) : null;
 }
@@ -99,6 +104,9 @@ export const relatives = ( type: NodeType ): readonly NodeType[] =>
 
 export const isMultiple = ( type: string ) => isIn( MULTIPLE_TYPES, type );
 export const isChoice = ( type: string ) => familyOf( type ) === 'choice';
+
+export const offersProducts = ( type: string | null ) =>
+	isIn( PRODUCT_KINDS, type ?? '' );
 
 /**
  * Whether rules can read an answer of it.
@@ -125,6 +133,18 @@ export function newNode( type: NodeType ): JsonObject {
 			units: { per: 'group', min: 1, max: 1, step: 1, default: 1 },
 			price: { mode: 'catalog' },
 			link: 'linked',
+			fulfillment: 'loose',
+		};
+	}
+
+	if ( type === 'box' ) {
+		return {
+			id,
+			kind: 'box',
+			required: true,
+			source: { products: [] },
+			fill: { min: 6, max: 6 },
+			price: { mode: 'catalog' },
 			fulfillment: 'loose',
 		};
 	}

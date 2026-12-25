@@ -36,19 +36,22 @@ export function drawPanel( root: HTMLElement ): void {
 		element(
 			'div',
 			{ class: 'cwchoice-buttons' },
-			...( [ 'fields', 'accessories' ] as const ).map( ( template ) =>
+			...Object.entries( {
+				fields: __( 'Add fields', 'casoware-custom-choices' ),
+				accessories: __(
+					'Recommend accessories',
+					'casoware-custom-choices'
+				),
+				kit: __( 'Create a kit', 'casoware-custom-choices' ),
+				box: __( 'Fill a box', 'casoware-custom-choices' ),
+			} ).map( ( [ template, label ] ) =>
 				element(
 					'a',
 					{
 						class: 'button',
 						href: pageUrl( { template, product: productId } ),
 					},
-					template === 'fields'
-						? __( 'Add fields', 'casoware-custom-choices' )
-						: __(
-								'Recommend accessories',
-								'casoware-custom-choices'
-							)
+					label
 				)
 			),
 			button(

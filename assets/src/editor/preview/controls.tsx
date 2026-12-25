@@ -10,7 +10,13 @@ import {
 	TextField,
 } from '../parts/fields';
 import { moneyFormat } from '../settings';
-import type { Choice, FormControl, Offered, Trial } from './trial';
+import {
+	type Choice,
+	firstChoice,
+	type FormControl,
+	type Offered,
+	type Trial,
+} from './trial';
 
 interface ControlProps {
 	control: FormControl;
@@ -114,8 +120,21 @@ export function PreviewControl( props: ControlProps ) {
 	);
 }
 
-const labelOf = ( { label = '', required }: FormControl ) =>
-	required ? `${ label } *` : label;
+const labelOf = ( { label = '', required, fill, filled }: FormControl ) => {
+	const name = required ? `${ label } *` : label;
+
+	return fill
+		? sprintf(
+				/* translators: 1: label of a box, 2: items in it, 3: items that it takes, such as 6 or 4–6. */
+				__( '%1$s (%2$d of %3$s)', 'casoware-custom-choices' ),
+				name,
+				filled ?? 0,
+				fill.min === fill.max || fill.min === 0
+					? String( fill.max )
+					: `${ fill.min }–${ fill.max }`
+			)
+		: name;
+};
 
 function Answer( {
 	control,
@@ -294,14 +313,6 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 		( choice ) =>
 			choice.path === path || choice.path.startsWith( `${ path }/` )
 	);
-	const start = ( product: Offered ): Choice => ( {
-		path: multiple
-			? `${ path }/${ keyOf( product ).replace( ':', '-' ) }`
-			: path,
-		productId: product.productId,
-		...( product.variationId ? { variationId: product.variationId } : {} ),
-		units: units?.default ?? 1,
-	} );
 	const change = ( choice: Choice, next: Partial< Choice > ) =>
 		onChoices(
 			path,
@@ -336,7 +347,7 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 											( one ) =>
 												keyOf( one ) ===
 												keyOf( product )
-										) ?? start( product )
+										) ?? firstChoice( control, product )
 								)
 						)
 					}
@@ -361,7 +372,10 @@ function Slot( { control, selection, onChoices }: ControlProps ) {
 						const product = products.find(
 							( one ) => keyOf( one ) === key
 						);
-						onChoices( path, product ? [ start( product ) ] : [] );
+						onChoices(
+							path,
+							product ? [ firstChoice( control, product ) ] : []
+						);
 					} }
 				/>
 			) }

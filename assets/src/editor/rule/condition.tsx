@@ -22,7 +22,7 @@ import {
 	textAt,
 	withItem,
 } from '../model/json';
-import { takesInput, typeOf } from '../model/nodes';
+import { offersProducts, takesInput, typeOf } from '../model/nodes';
 import { comparisonOf, firstLiteral, nodesForRules } from '../model/operators';
 import { useEditor } from '../parts/context';
 import { type OptionGroup, SelectField, TextField } from '../parts/fields';
@@ -34,7 +34,7 @@ const TODAY = 'today:';
 const ATTRIBUTE = 'attribute:';
 
 const operandOf = ( node: JsonObject ): Operand => ( {
-	source: typeOf( node ) === 'slot' ? 'slot' : 'field',
+	source: offersProducts( typeOf( node ) ) ? 'slot' : 'field',
 	name: textAt( node, 'id' ),
 } );
 
@@ -536,7 +536,7 @@ function operands(
 			label: __( 'Number of chosen products', 'casoware-custom-choices' ),
 			options: Object.fromEntries(
 				nodes
-					.filter( ( node ) => typeOf( node ) === 'slot' )
+					.filter( ( node ) => offersProducts( typeOf( node ) ) )
 					.map( ( node ) => [
 						`count:${ textAt( node, 'id' ) }`,
 						nodeLabel( node ),

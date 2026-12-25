@@ -15,9 +15,11 @@ import {
 	familyOf,
 	isMultiple,
 	type NodeType,
+	offersProducts,
 	relatives,
 	typeOf,
 } from '../model/nodes';
+import { BoxSettings } from '../kit/box';
 import { withAnswerCount } from '../model/rules';
 import { useAnchor } from '../parts/anchors';
 import { Id } from '../parts/buttons';
@@ -201,6 +203,16 @@ function NodeSettings( { node, index, type }: NodeProps & { type: NodeType } ) {
 					}
 				/>
 			) }
+			{ family === 'box' && (
+				<BoxSettings
+					{ ...part }
+					onRemoveProduct={ ( at ) =>
+						edit( ( document ) =>
+							removeProduct( document, index, at )
+						)
+					}
+				/>
+			) }
 			{ ( family === 'text' ||
 				family === 'number' ||
 				family === 'toggle' ) && (
@@ -281,7 +293,7 @@ const Flags = ( {
 				)
 			}
 		/>
-		{ family !== 'display' && family !== 'slot' && (
+		{ family !== 'display' && ! offersProducts( family ) && (
 			<CheckField
 				label={ __( 'Private answer', 'casoware-custom-choices' ) }
 				tip={ __(
@@ -305,7 +317,7 @@ const Flags = ( {
 const Answer = ( { type, ...part }: PartProps & { type: NodeType } ) => {
 	const family = familyOf( type );
 
-	return family === 'display' || family === 'slot' ? null : (
+	return family === 'display' || offersProducts( type ) ? null : (
 		<section className="cwchoice-section">
 			<h3>
 				{ family === 'toggle' ||

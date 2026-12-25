@@ -26,6 +26,7 @@ import {
 	newNode,
 	type NodeType,
 	NUMBER_TYPES,
+	PRODUCT_KINDS,
 	SINGLE_TYPES,
 	TEXT_TYPES,
 	typeOf,
@@ -400,7 +401,10 @@ function AddNode() {
 	const groups: [ string, readonly NodeType[] ][] = [
 		[ __( 'Choose', 'casoware-custom-choices' ), SINGLE_TYPES ],
 		[ __( 'Choose several', 'casoware-custom-choices' ), MULTIPLE_TYPES ],
-		[ __( 'Products', 'casoware-custom-choices' ), [ 'slot', 'toggle' ] ],
+		[
+			__( 'Products', 'casoware-custom-choices' ),
+			[ ...PRODUCT_KINDS, 'toggle' ],
+		],
 		[
 			__( 'Enter', 'casoware-custom-choices' ),
 			[ ...TEXT_TYPES, ...NUMBER_TYPES ],

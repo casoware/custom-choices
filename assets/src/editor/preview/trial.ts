@@ -8,7 +8,7 @@ import {
 	objectsAt,
 	textAt,
 } from '../model/json';
-import { familyOf, isMultiple, typeOf } from '../model/nodes';
+import { familyOf, isMultiple, offersProducts, typeOf } from '../model/nodes';
 
 /** A product of the shop as the form shows it. */
 export interface Offered {
@@ -51,6 +51,10 @@ export interface FormControl {
 	}[];
 	products?: Offered[];
 	units?: { min: number; max: number; step: number; default: number };
+	/** Of a box: how many items it takes, and how many are in it. */
+	fill?: { min: number; max: number };
+	filled?: number;
+	select?: { min: number; max: number };
 }
 
 export interface Choice {
@@ -159,7 +163,7 @@ export function selectionOf(
 		const [ id = '' ] = path.split( '/' );
 		const node = own.get( id );
 		return node
-			? typeOf( node ) === 'slot' || ! typeOf( node )
+			? offersProducts( typeOf( node ) ) || ! typeOf( node )
 			: ! gone( id );
 	} );
 
@@ -198,6 +202,68 @@ export function withoutAnswers( trial: Trial, paths: string[] ): Trial {
 					: choice;
 			} ),
 	};
+}
+
+const keyOf = ( { productId, variationId }: Offered ) =>
+	variationId ? `${ productId }-${ variationId }` : String( productId );
+
+/**
+ * The choice of a product as the shopper starts with it.
+ *
+ * @param control          That offers it.
+ * @param control.path
+ * @param control.multiple
+ * @param control.units
+ * @param product
+ */
+export const firstChoice = (
+	{ path, multiple, units }: FormControl,
+	product: Offered
+): Choice => ( {
+	path: multiple ? `${ path }/${ keyOf( product ) }` : path,
+	productId: product.productId,
+	...( product.variationId ? { variationId: product.variationId } : {} ),
+	units: units?.default ?? 1,
+} );
+
+/**
+ * The trial with the products that every shopper has to take, which the form of the shop chooses by itself.
+ *
+ * @param trial
+ * @param form  Of the last answer.
+ */
+export function withForced( trial: Trial, form: FormControl[] ): Trial {
+	const forced = form.filter(
+		( { path, kind, visible, enabled, required, products = [], select } ) =>
+			kind === 'slot' &&
+			visible &&
+			enabled &&
+			required &&
+			products.length > 0 &&
+			products.length <= Math.max( 1, select?.min ?? 1 ) &&
+			products.every(
+				( product ) => product.enabled && product.available
+			) &&
+			! trial.choices.some(
+				( choice ) =>
+					choice.path === path ||
+					choice.path.startsWith( `${ path }/` )
+			)
+	);
+
+	return forced.length === 0
+		? trial
+		: {
+				...trial,
+				choices: [
+					...trial.choices,
+					...forced.flatMap( ( control ) =>
+						( control.products ?? [] ).map( ( product ) =>
+							firstChoice( control, product )
+						)
+					),
+				],
+			};
 }
 
 /**

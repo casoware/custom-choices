@@ -111,7 +111,7 @@ final class LibraryPage {
 			// The language of the shop first; its texts are the ones in the document itself.
 			'locales'         => array_values( array_unique( array( get_locale(), 'en_US', ...get_available_languages() ) ) ),
 			'canUpload'       => $can_upload,
-			'templates'       => array( 'fields', 'accessories' ),
+			'templates'       => array( 'fields', 'accessories', 'kit', 'box' ),
 			'canCreate'       => current_user_can( $product_caps->create_posts ),
 			'canPublish'      => current_user_can( $product_caps->publish_posts ),
 			'taxClasses'      => $tax_classes,

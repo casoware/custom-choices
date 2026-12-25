@@ -67,7 +67,7 @@ export function SlotSettings( {
 
 	return (
 		<>
-			<Products { ...part } onRemove={ onRemoveProduct } />
+			<SlotProducts { ...part } onRemove={ onRemoveProduct } />
 			<section className="cwchoice-section" aria-labelledby={ id }>
 				<h3 id={ id } tabIndex={ -1 }>
 					{ __( 'Number and units', 'casoware-custom-choices' ) }
@@ -251,7 +251,16 @@ function Incentive( { value, onChange, path }: PartProps ) {
 	);
 }
 
-function Products( {
+/**
+ * The products that a slot or box offers.
+ *
+ * @param props
+ * @param props.value
+ * @param props.onChange
+ * @param props.path
+ * @param props.onRemove Takes one out, with everything that names it.
+ */
+export function SlotProducts( {
 	value,
 	onChange,
 	path,

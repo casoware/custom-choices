@@ -1,6 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import type { EffectName } from './model/rules';
 import type { NodeType, PriceMode } from './model/nodes';
+import type { Template } from './model/templates';
 import type { Status } from './session/api';
 
 /** Words for the values of a document. Functions, because translations are loaded after the script. */
@@ -20,6 +21,7 @@ export const typeLabels = (): Record< NodeType, string > => ( {
 	images: __( 'Images', 'casoware-custom-choices' ),
 	toggle: __( 'Yes or no', 'casoware-custom-choices' ),
 	slot: __( 'Products', 'casoware-custom-choices' ),
+	box: __( 'Box to fill', 'casoware-custom-choices' ),
 	section: __( 'Section title', 'casoware-custom-choices' ),
 	heading: __( 'Heading', 'casoware-custom-choices' ),
 	paragraph: __( 'Paragraph', 'casoware-custom-choices' ),
@@ -79,6 +81,14 @@ export const charsetLabels = (): Record< string, string > => ( {
 	letters: __( 'Letters', 'casoware-custom-choices' ),
 	digits: __( 'Digits', 'casoware-custom-choices' ),
 	alphanumeric: __( 'Letters and digits', 'casoware-custom-choices' ),
+} );
+
+/** What a merchant starts with. */
+export const templateLabels = (): Record< Template, string > => ( {
+	fields: __( 'Add fields', 'casoware-custom-choices' ),
+	accessories: __( 'Add accessories', 'casoware-custom-choices' ),
+	kit: __( 'Create a kit', 'casoware-custom-choices' ),
+	box: __( 'Fill a box', 'casoware-custom-choices' ),
 } );
 
 export const presetLabels = (): Record< string, string > => ( {
