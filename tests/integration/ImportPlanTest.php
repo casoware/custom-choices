@@ -157,11 +157,13 @@ final class ImportPlanTest extends StoreTestCase {
 		$ceiling = wp_insert_term( 'Ceiling', 'product_cat', array( 'parent' => $lamps ) )['term_id'];
 		wp_set_object_terms( 800, array( $ceiling ), 'product_cat' );
 		self::global_group( array( $lamps ) );
+		$this->assertSame( array(), ImportStore::review( $this->legacy )->plan()->host( 800 )->global_ids, 'A category does not stand for the ones below it.' );
+		wp_set_object_terms( 800, array( $lamps, $ceiling ), 'product_cat' );
 		$importer = ImportStore::review( $this->legacy );
 
 		$plan = $importer->plan();
 		$this->assertSame( 1, $plan->global_count );
-		$this->assertCount( 1, $plan->host( 800 )->global_ids, 'A category stands for the ones below it.' );
+		$this->assertCount( 1, $plan->host( 800 )->global_ids );
 		$this->assertSame( array(), $plan->host( 850 )->global_ids );
 		$this->assertSame( array( 'scope_contradicted', 'global_group' ), array_column( $plan->issues(), 'reason' ), 'Somebody said that there are none.' );
 		$this->assertFalse( json_decode( $plan->to_json(), true )['globalScope']['parity'] );

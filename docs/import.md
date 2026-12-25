@@ -21,7 +21,7 @@ A product from a file must have the same ID, SKU and dropdowns in this store. If
 
 ## 2. Answer the question about groups
 
-The plugin that made the dropdowns can also have groups that apply to all products or to categories. Such a group would go on charging beside the new definition. The import does not convert these groups. It counts the ones in this store and shows which products they apply to.
+The plugin that made the dropdowns can also have groups that apply to all products or to categories. Such a group would go on charging beside the new definition. The import does not convert these groups. It counts the ones in this store and shows which products they apply to: a published group for all products, or for a category that the product itself is in. A category above that one does not count, because the other plugin does not look there either.
 
 | Answer | Effect |
 |---|---|

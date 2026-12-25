@@ -81,7 +81,8 @@ final class OtherOwnerTest extends StoreTestCase {
 	}
 
 	public function test_a_group_for_many_products_is_an_owner_as_well(): void {
-		$category = $this->category_above( 850 );
+		$above    = $this->category_above( 850 );
+		$category = (int) wc_get_product( 850 )->get_category_ids()[0];
 		$stored   = $this->draft(
 			array(
 				array( 'productId' => 810 ),
@@ -104,6 +105,19 @@ final class OtherOwnerTest extends StoreTestCase {
 		$this->assertSame( array(), $found() );
 
 		register_taxonomy_for_object_type( 'product_cat', 'global_product_addon' );
+		wp_set_object_terms( $group, $above, 'product_cat' );
+		$this->assertSame( array(), $found(), 'The other plugin does not look at the categories above.' );
+		wp_set_object_terms( $group, $category, 'product_cat' );
+		$this->assertSame( array( 850 ), $found() );
+
+		foreach ( array( 'private', 'future', 'draft', 'publish' ) as $status ) {
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => $status ), array( 'ID' => $group ) );
+			$this->assertSame( 'publish' === $status ? array( 850 ) : array(), $found(), $status );
+		}
+
+		wp_set_object_terms( $group, array(), 'product_cat' );
+		delete_post_meta( $group, '_all_products' );
+		$this->assertSame( array(), $found(), 'It is for nobody.' );
 		wp_set_object_terms( $group, $category, 'product_cat' );
 		$this->assertSame( array( 850 ), $found() );
 
@@ -158,7 +172,8 @@ final class OtherOwnerTest extends StoreTestCase {
 		);
 		register_taxonomy_for_object_type( 'product_cat', 'global_product_addon' );
 		update_post_meta( $group, '_all_products', '0' );
-		wp_set_object_terms( $group, $this->category_above( 850 ), 'product_cat' );
+		$this->category_above( 850 );
+		wp_set_object_terms( $group, wc_get_product( 850 )->get_category_ids(), 'product_cat' );
 		$owner  = new WaitingOwner();
 		$counts = array();
 
