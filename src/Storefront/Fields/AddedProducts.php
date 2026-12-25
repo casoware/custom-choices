@@ -68,7 +68,18 @@ final readonly class AddedProducts {
 	 * @param list<array<string, mixed>> $products
 	 */
 	public static function reason( string $reason, array $products ): string {
-		return '' === $reason && ! self::are_available( $products ) ? __( 'not available', 'casoware-custom-choices' ) : $reason;
+		if ( '' !== $reason || self::are_available( $products ) ) {
+			return $reason;
+		}
+
+		foreach ( $products as $product ) {
+			// A product without a price here is not published, or cannot be sold. Its stock is not told.
+			if ( ! $product['available'] && ( null === $product['unitAmount'] || false !== wc_get_product( $product['variationId'] ?? $product['productId'] )?->is_in_stock() ) ) {
+				return __( 'not available', 'casoware-custom-choices' );
+			}
+		}
+
+		return __( 'out of stock', 'casoware-custom-choices' );
 	}
 
 	/**
