@@ -84,6 +84,7 @@ final readonly class Switchover {
 			array( ( $state->record->approval['digest'] ?? null ) !== $planned?->digest, IssueCode::SourceChanged, 'changed_since_approval' ),
 			array( DefinitionStatus::Trashed === $state->definition?->status, IssueCode::StaleRevision, 'definition_trashed' ),
 			array( $state->has_edited_draft(), IssueCode::SourceChanged, 'draft_changed' ),
+			array( $this->has_other_products( $state ), IssueCode::OwnerConflict, 'other_products' ),
 		);
 
 		foreach ( $refusals as list( $applies, $error, $reason ) ) {
@@ -139,7 +140,7 @@ final readonly class Switchover {
 				$this->check_way_back( $state );
 
 				if ( null !== $state->definition ) {
-					$this->retire( $state->definition );
+					$this->retire( $state->definition, $host_id );
 				}
 
 				$this->bring_back( $state );
@@ -184,7 +185,7 @@ final readonly class Switchover {
 					$active    = $state->record->active;
 
 					if ( array() !== $state->legacy && $state->is_published() && null !== $state->definition ) {
-						$this->retire( $state->definition );
+						$this->retire( $state->definition, $host_id );
 						$active = null;
 						$event  = $undone;
 					} elseif ( $is_moving && array() === $state->legacy ) {
@@ -363,9 +364,10 @@ final readonly class Switchover {
 
 	/**
 	 * Take the definition out of force, and leave nothing that would sell the options again when somebody resumes it:
-	 * its last revision is for no product. Carts and orders name the revision that they were made with, which stays.
+	 * its last revision is for no product. Carts and orders name the revision that they were made with, which stays, and
+	 * so do other products that somebody has put into the draft.
 	 */
-	private function retire( StoredDefinition $stored ): void {
+	private function retire( StoredDefinition $stored, int $host_id ): void {
 		if ( ! in_array( $stored->status, array( DefinitionStatus::Published, DefinitionStatus::Paused ), true ) || null === $stored->published_revision ) {
 			return;
 		}
@@ -384,10 +386,21 @@ final readonly class Switchover {
 			$now = $this->definitions->pause( $stored->key, $now->lock_version );
 		}
 
-		$this->definitions->save_draft( $stored->key, $now->lock_version, $stored->title, self::for_nobody( $stored->draft ) );
+		$draft = self::document( $stored->draft );
+
+		if ( isset( $draft->targets->include ) && is_array( $draft->targets->include ) ) {
+			$draft->targets->include = self::other_targets( $draft, $host_id );
+		}
+
+		$this->definitions->save_draft( $stored->key, $now->lock_version, $stored->title, Json::canonical( $draft ) );
 	}
 
 	private static function for_nobody( string $json ): string {
+		return Json::canonical( DocumentBuilder::with_host( self::document( $json ), null ) );
+	}
+
+	/** Without its revision, so that it can become the next one. */
+	private static function document( string $json ): stdClass {
 		$document = Json::decode( $json, null, 128 );
 
 		if ( ! $document instanceof stdClass ) {
@@ -396,7 +409,18 @@ final readonly class Switchover {
 
 		unset( $document->revision );
 
-		return Json::canonical( DocumentBuilder::with_host( $document, null ) );
+		return $document;
+	}
+
+	/**
+	 * What a document is for besides this product. A category that contains the product is meant for others, too.
+	 *
+	 * @return list<mixed>
+	 */
+	private static function other_targets( stdClass $document, int $host_id ): array {
+		$included = $document->targets->include ?? null;
+
+		return is_array( $included ) ? array_values( array_filter( $included, static fn( mixed $target ): bool => ! $target instanceof stdClass || ( $target->productId ?? null ) !== $host_id ) ) : array(); // phpcs:ignore WordPress.NamingConventions.ValidVariableName -- As in the document.
 	}
 
 	/**
@@ -418,21 +442,20 @@ final readonly class Switchover {
 		}
 	}
 
-	/** Whether the definition is in force for more than this product. Those would lose their options. */
+	/**
+	 * Whether the last revision is for more than this product. Those would lose their options, also when the definition
+	 * is paused at the moment: whoever resumes it expects them back.
+	 */
 	private function has_other_products( HostState $state ): bool {
-		if ( ! $state->is_published() || null === $state->definition?->published_revision ) {
+		$stored = $state->definition;
+
+		if ( null === $stored || null === $stored->published_revision || ! in_array( $stored->status, array( DefinitionStatus::Published, DefinitionStatus::Paused ), true ) ) {
 			return false;
 		}
 
-		$document = ( new Revisions( $this->database ) )->get( $state->definition->id, $state->definition->published_revision );
+		$document = ( new Revisions( $this->database ) )->get( $stored->id, $stored->published_revision );
 
-		foreach ( $document->include ?? array() as $target ) {
-			if ( $target->product_id !== $state->record->host_id ) {
-				return true;
-			}
-		}
-
-		return false;
+		return array() !== self::other_targets( self::document( null === $document ? $stored->draft : $document->canonical_json() ), $state->record->host_id );
 	}
 
 	/**

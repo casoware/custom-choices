@@ -293,6 +293,29 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertSame( $this->original, ImportStore::raw( 800, ImportStore::LEGACY ) );
 	}
 
+	/** Whoever resumes the definition expects the choices of the other product back. */
+	public function test_the_way_back_takes_nothing_from_other_products(): void {
+		$this->importer->activate( 800 );
+		$definitions = DefinitionStore::open();
+		$stored      = $this->stored();
+		$draft       = json_decode( $stored->draft );
+		$targets     = static fn( string $json ): array => array_column( json_decode( $json, true )['targets']['include'], 'productId' );
+
+		$draft->targets->include[] = (object) array( 'productId' => 850 );
+
+		$stored = $definitions->save_draft( $stored->key, $stored->lock_version, $stored->title, (string) wp_json_encode( $draft ) );
+		$stored = $definitions->publish( $stored->key, $stored->lock_version, 1 );
+		$stored = $definitions->pause( $stored->key, $stored->lock_version );
+		$this->refused( fn() => $this->importer->roll_back( 800 ), 'owner_conflict', 'other_products' );
+		$this->assertEquals( $stored, $this->stored() );
+
+		// In force it is for one product again, and the draft still names both.
+		$stored = $definitions->rollback( $stored->key, $stored->lock_version, 2, 1 );
+		$definitions->pause( $stored->key, $stored->lock_version );
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( array( 850 ), $targets( $this->stored()->draft ) );
+	}
+
 	/**
 	 * @return array<string, array{string, bool, bool, string, bool}> What was under way, whether the definition and the
 	 *         old dropdowns are in force, where it ends, and who sells the options then.

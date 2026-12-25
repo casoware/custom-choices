@@ -89,6 +89,7 @@ The switch is refused, and nothing changes, when:
 - a part is not published, has no price or is not approved as a part
 - a group for many products applies to the product, or you have not answered the question about groups
 - another plugin still offers the old dropdowns after they were put aside
+- somebody has published the definition for other products, which would lose their choices
 - the database of the store cannot make both changes in one step
 
 If the server fails in the middle, the shop has either the old dropdowns or the definition. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
@@ -108,10 +109,12 @@ If a page cache or a delivery network holds your product pages, empty it for the
 
 - Orders stay as they are and show what was chosen.
 - A cart with choices of the definition cannot be paid for. The shopper reads that these choices are no longer offered, removes the product and can choose it anew on its page, with the old dropdowns.
-- The definition stays in the library, paused and for no product. You can switch again later.
+- The definition stays in the library, paused and for no product. Other products that you have put into its draft stay there. You can switch again later.
 - An earlier revision of it was for the product. While the other plugin is active, the library refuses to publish that revision again, because both would then offer options. Use the switch, which puts the dropdowns aside in the same step.
 
 Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*, and [nobody can buy it](product-screen.md#options-of-two-plugins) as long as the other plugin is active.
+
+It is refused as well while the definition is also for other products, published or paused, because those would lose their choices. Take them out of it first.
 
 ## A definition of your own instead
 

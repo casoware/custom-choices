@@ -92,7 +92,7 @@ final class ImportText {
 			'dropdowns_again'        => __( 'The product has old dropdowns again beside the ones that were put aside. Remove the new ones in the other plugin first.', 'casoware-custom-choices' ),
 			'still_served'           => __( 'Another plugin still offers the old dropdowns after they were put aside. Nothing was changed.', 'casoware-custom-choices' ),
 			'backup_changed'         => __( 'The old dropdowns that were put aside are not the ones from the switch. Nothing was changed.', 'casoware-custom-choices' ),
-			'other_products'         => __( 'The definition is in force for other products too. Take them out of it first.', 'casoware-custom-choices' ),
+			'other_products'         => __( 'The definition is for other products too, which would lose their choices. Take them out of it first.', 'casoware-custom-choices' ),
 			'no_transactions'        => __( 'The database of this store cannot make two changes in one step. A switch could stay half done.', 'casoware-custom-choices' ),
 			'not_stored'             => __( 'The database did not keep the change.', 'casoware-custom-choices' ),
 			default                  => null,
