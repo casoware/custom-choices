@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\StoreApi;
 
 use Automattic\WooCommerce\Blocks\Integrations\IntegrationInterface;
 use Automattic\WooCommerce\Blocks\Integrations\IntegrationRegistry;
+use Closure;
 
 /**
  * The script and the styles of groups in the Cart and Checkout blocks. What the script says about a row it reads from
@@ -15,6 +16,12 @@ final readonly class Integration implements IntegrationInterface {
 	private const NAME   = 'casoware-custom-choices';
 	private const HANDLE = 'cwchoice-cart';
 
+	/**
+	 * @param Closure(): bool $may_have_groups Whether a cart of this store can have groups. The page does not know: the
+	 *                                         cart can get its first one while the page is open.
+	 */
+	public function __construct( private Closure $may_have_groups ) {}
+
 	public function register(): void {
 		foreach ( array( 'cart', 'checkout' ) as $block ) {
 			add_action( "woocommerce_blocks_{$block}_block_registration", array( $this, 'join' ) );
@@ -23,7 +30,9 @@ final readonly class Integration implements IntegrationInterface {
 	}
 
 	public function join( IntegrationRegistry $registry ): void {
-		$registry->register( $this );
+		if ( ( $this->may_have_groups )() ) {
+			$registry->register( $this );
+		}
 	}
 
 	public function get_name(): string {
@@ -39,7 +48,9 @@ final readonly class Integration implements IntegrationInterface {
 	}
 
 	public function enqueue_style(): void {
-		wp_enqueue_style( self::HANDLE );
+		if ( ( $this->may_have_groups )() ) {
+			wp_enqueue_style( self::HANDLE );
+		}
 	}
 
 	/**

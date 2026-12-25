@@ -59,6 +59,7 @@ final class Uninstaller {
 		( new CheckRecords( $database ) )->delete_all();
 
 		// The settings go last, so that an interrupted removal can be repeated.
+		delete_option( Definitions::PUBLISHED );
 		delete_option( Migrator::OPTION );
 		delete_option( self::SETTINGS );
 	}

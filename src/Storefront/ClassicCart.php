@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Storefront;
 
 use Casoware\CustomChoices\Cart\GroupCart;
+use Closure;
 
 /**
  * Groups in the templates of the classic cart, checkout and cart widget: parts stand below their main product, have no
@@ -17,9 +18,13 @@ final readonly class ClassicCart {
 	/** For the Mini-Cart block, whose own hooks would need the scripts of the Cart block on every page. */
 	private const MINI_CART = 'cwchoice-mini-cart';
 
+	/**
+	 * @param Closure(): bool $may_have_groups Whether a cart of this store can have groups.
+	 */
 	public function __construct(
 		private GroupCart $groups,
 		private CartText $text,
+		private Closure $may_have_groups,
 	) {}
 
 	public function register(): void {
@@ -99,9 +104,9 @@ final readonly class ClassicCart {
 		}
 	}
 
-	/** Always with the block: the cart can change after the page was made, and the page can come from a cache. */
+	/** Whatever is in the cart now: it can change after the page was made, and the page can come from a cache. */
 	public function style_mini_cart( string $html ): string {
-		if ( ! wp_style_is( self::MINI_CART ) ) {
+		if ( ! wp_style_is( self::MINI_CART ) && ( $this->may_have_groups )() ) {
 			wp_register_style( self::MINI_CART, false, array(), CWCHOICE_VERSION );
 			wp_add_inline_style(
 				self::MINI_CART,

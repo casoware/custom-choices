@@ -170,14 +170,14 @@ final class Plugin {
 		( new Shortcode( $placement ) )->register();
 		( new Block( $placement ) )->register();
 		$cart_text->register();
-		( new ClassicCart( $groups, $cart_text ) )->register();
+		( new ClassicCart( $groups, $cart_text, Definitions::were_published( ... ) ) )->register();
 		( new AcceptLink( $operations ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
 		( new ArchiveButtons( $quotes ) )->register();
 		( new CartExtension( $operations, $groups ) )->register();
 		( new OrderLinks() )->register();
-		( new Integration() )->register();
+		( new Integration( Definitions::were_published( ... ) ) )->register();
 
 		self::start_library( $database, $leases, $quotes, $conflicts );
 

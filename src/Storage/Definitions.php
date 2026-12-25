@@ -21,6 +21,9 @@ use stdClass;
  * definition has changed since. The author reads it again and decides anew.
  */
 final readonly class Definitions {
+	/** Loaded with every request. There as soon as a definition was published, and from then on. */
+	public const PUBLISHED = 'cwchoice_published';
+
 	private const MAX_TITLE = 200;
 
 	/** A document from elsewhere can bring any number. The later ones have to fit behind it, also in an address. */
@@ -32,6 +35,14 @@ final readonly class Definitions {
 		private References $references,
 		private Usage $usage,
 	) {}
+
+	/**
+	 * Whether the store may have configured products, also in older carts. Costs nothing: get_option() would ask
+	 * the database for an option that is not there.
+	 */
+	public static function were_published(): bool {
+		return isset( wp_load_alloptions()[ self::PUBLISHED ] );
+	}
 
 	/** @phpstan-impure */
 	public function find( string $key ): ?StoredDefinition {
@@ -231,6 +242,10 @@ final readonly class Definitions {
 
 		$definition = $this->next_revision( $stored, $json );
 		InvalidInput::throw_if( ( new Publication() )->check( $definition ) );
+
+		// The cache may know the option from a publication that was taken back.
+		wp_cache_delete( 'alloptions', 'options' );
+		update_option( self::PUBLISHED, '1', true );
 
 		$this->database->atomically(
 			function () use ( $stored, $definition ): void {
