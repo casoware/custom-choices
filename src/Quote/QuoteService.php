@@ -31,6 +31,7 @@ use Casoware\CustomChoices\Engine\Selection\Choice;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
 use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Engine\Validation\SelectionReader;
+use Casoware\CustomChoices\ErrorText;
 use Casoware\CustomChoices\Policy\HostPage;
 use Casoware\CustomChoices\Policy\HostRules;
 use Casoware\CustomChoices\Settings;
@@ -276,32 +277,55 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 
 	/**
 	 * What products cost with everything that the shopper has to choose, for the price that a page shows. All of them
-	 * are looked up together. Stock and cart do not count, because the page can come from a cache.
+	 * are looked up together. Stock and cart do not count, because the page can come from a cache. It never fails, because
+	 * every list asks.
 	 *
 	 * @template K of array-key
 	 * @param array<K, array{int, int|null}> $hosts Product and variation.
-	 * @return array<K, PriceRange|null> By the same key. Null for a product whose own price is what the shopper pays at least.
+	 * @return array<K, PriceRange|null> By the same key. Null for a product whose own price is what the shopper pays at least,
+	 *                              and when nobody can say what has to be chosen.
 	 */
 	public function price_ranges( array $hosts ): array {
-		$prices  = VariationPrices::read( array_column( array_filter( $hosts, static fn( array $host ): bool => null === $host[1] ), 0 ) );
-		$prices  = array_map( static fn( array $host ): ?VariationPrices => null === $host[1] ? $prices[ $host[0] ] ?? null : null, $hosts );
-		$found   = $this->decisive( $hosts, $prices );
-		$known   = array_filter( $found, is_array( ... ) );
-		$needed  = array();
-		$nothing = array();
+		$found = array_map( static fn(): null => null, $hosts );
 
-		foreach ( $known as $key => $definitions ) {
-			$ends            = null === $prices[ $key ] ? array() : array( $prices[ $key ]->cheapest, $prices[ $key ]->dearest );
-			$needed[ $key ]  = array( ...ProductResolver::reachable( $definitions, self::unanswered( $hosts[ $key ], $definitions ) ), ...$ends );
-			$nothing[ $key ] = array();
+		try {
+			$prices  = VariationPrices::read( array_column( array_filter( $hosts, static fn( array $host ): bool => null === $host[1] ), 0 ) );
+			$prices  = array_map( static fn( array $host ): ?VariationPrices => null === $host[1] ? $prices[ $host[0] ] ?? null : null, $hosts );
+			$needed  = array();
+			$nothing = array();
+			$known   = array();
+
+			foreach ( $this->decisive( $hosts, $prices ) as $key => $definitions ) {
+				$found[ $key ] = is_array( $definitions ) ? PriceRange::unknown() : $definitions;
+
+				if ( is_array( $definitions ) ) {
+					$ends            = null === $prices[ $key ] ? array() : array( $prices[ $key ]->cheapest, $prices[ $key ]->dearest );
+					$known[ $key ]   = $definitions;
+					$needed[ $key ]  = array( ...ProductResolver::reachable( $definitions, self::unanswered( $hosts[ $key ], $definitions ) ), ...$ends );
+					$nothing[ $key ] = array();
+				}
+			}
+
+			$views = array() === $needed ? array() : $this->catalog->build_all( $needed, $nothing );
+		} catch ( Throwable $error ) {
+			self::log_price( 'The prices with the required choices', $error );
+			return $found;
 		}
 
-		foreach ( array() === $needed ? array() : $this->catalog->build_all( $needed, $nothing ) as $key => $view ) {
-			$cost          = new RequiredCost( $this->evaluator, $known[ $key ], new ShopView( $view->catalog->without_stock(), $view->prices ) );
-			$found[ $key ] = null === $prices[ $key ] ? $cost->of( ...$hosts[ $key ] ) : $cost->of_variations( $hosts[ $key ][0], $prices[ $key ] );
+		foreach ( $views as $key => $view ) {
+			try {
+				$cost          = new RequiredCost( $this->evaluator, $known[ $key ], new ShopView( $view->catalog->without_stock(), $view->prices ) );
+				$found[ $key ] = null === $prices[ $key ] ? $cost->of( ...$hosts[ $key ] ) : $cost->of_variations( $hosts[ $key ][0], $prices[ $key ] );
+			} catch ( Throwable $error ) {
+				self::log_price( "The price of product {$hosts[ $key ][0]} with its required choices", $error );
+			}
 		}
 
 		return $found;
+	}
+
+	private static function log_price( string $what, Throwable $error ): void {
+		wc_get_logger()->error( "$what could not be calculated for a page: " . ErrorText::of( $error ), array( 'source' => 'casoware-custom-choices' ) );
 	}
 
 	/**
