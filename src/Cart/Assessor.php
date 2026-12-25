@@ -148,8 +148,9 @@ final class Assessor {
 
 		// Another plugin charges for the options of this product, whatever variation the shopper would take instead.
 		$is_owned = 'owner_conflict' === $found->reason?->code();
+		$product  = null === $group->host_key ? 0 : (int) $cart->cart_contents[ $group->host_key ]['product_id'];
 
-		return null !== $group->host_key && ! $is_owned && HostForm::is_shown( $this->quotes, (int) $cart->cart_contents[ $group->host_key ]['product_id'] ) ? $found : $found->without_form();
+		return ! $is_owned && HostForm::is_shown( $this->quotes, $product ) ? $found : $found->without_form( null !== $found->reason && HostForm::is_plain( $this->quotes, $product ) );
 	}
 
 	/**

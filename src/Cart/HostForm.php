@@ -22,12 +22,27 @@ final class HostForm {
 		}
 
 		try {
-			return null !== $quotes->placement( $product_id, $product instanceof WC_Product_Variable ? array_map( intval( ... ), $product->get_children() ) : array() )
+			return null !== self::placement( $quotes, $product )
 				&& null !== $quotes->form( $product_id )->plan;
 		} catch ( Throwable ) {
 			// The page of the product could not say it either.
 			return false;
 		}
+	}
+
+	/** Whether its page is open and has nothing to choose any more, as when its definition is paused. */
+	public static function is_plain( QuoteService $quotes, int $product_id ): bool {
+		$product = wc_get_product( $product_id );
+
+		try {
+			return $product instanceof WC_Product && $product->is_purchasable() && $quotes->has_page( $product_id, null ) && null === self::placement( $quotes, $product );
+		} catch ( Throwable ) {
+			return false;
+		}
+	}
+
+	private static function placement( QuoteService $quotes, WC_Product $product ): ?string {
+		return $quotes->placement( $product->get_id(), $product instanceof WC_Product_Variable ? array_map( intval( ... ), $product->get_children() ) : array() );
 	}
 
 	/** The templates of WooCommerce leave the form out when there is nothing to put into the cart. */

@@ -20,6 +20,7 @@ final class CartText {
 	/** Classes of the links, by which the script of the Cart and Checkout blocks finds them. */
 	public const EDIT   = 'cwchoice-edit';
 	public const ACCEPT = 'cwchoice-accept';
+	public const VIEW   = 'cwchoice-view';
 
 	/** Marks a part that cannot go alone, for the styles of a small cart. */
 	private const FIXED = 'cwchoice-fixed';
@@ -153,6 +154,13 @@ final class CartText {
 			$links[ self::EDIT ] = array(
 				'text' => null === $group->assessment?->reason ? __( 'Edit choices', 'casoware-custom-choices' ) : __( 'Reconfigure', 'casoware-custom-choices' ),
 				'url'  => add_query_arg( FormHandler::EDIT, $group->id, FormPlaces::url( $product, $host instanceof WC_Product ? $this->place_of( $host ) : null ) ),
+			);
+		}
+
+		if ( null !== $group->host_key && true === $group->assessment?->is_plain ) {
+			$links[ self::VIEW ] = array(
+				'text' => __( 'View product', 'casoware-custom-choices' ),
+				'url'  => (string) get_permalink( (int) WC()->cart->get_cart_item( $group->host_key )['product_id'] ),
 			);
 		}
 

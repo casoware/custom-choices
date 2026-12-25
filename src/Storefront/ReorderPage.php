@@ -9,7 +9,6 @@ use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
-use Throwable;
 use WC_Product;
 
 /**
@@ -131,10 +130,10 @@ final readonly class ReorderPage {
 			$has_form = HostForm::is_shown( $this->quotes, $reorder['product'] );
 
 			list( $problem, $link, $url ) = match ( true ) {
-				$has_form && null !== $build                  => array( '', __( 'Review and add', 'casoware-custom-choices' ), self::link( self::REVIEW, $id ) ),
-				$has_form                                     => array( __( 'What you chose then cannot be read any more.', 'casoware-custom-choices' ), __( 'Configure again', 'casoware-custom-choices' ), $this->form_url( $reorder['product'] ) ),
-				$this->is_sold_without( $reorder['product'] ) => array( __( 'This product no longer has the choices that you made.', 'casoware-custom-choices' ), __( 'View product', 'casoware-custom-choices' ), (string) get_permalink( $reorder['product'] ) ),
-				default                                       => array( __( 'This product is not available at the moment.', 'casoware-custom-choices' ), '', '' ),
+				$has_form && null !== $build                              => array( '', __( 'Review and add', 'casoware-custom-choices' ), self::link( self::REVIEW, $id ) ),
+				$has_form                                                 => array( __( 'What you chose then cannot be read any more.', 'casoware-custom-choices' ), __( 'Configure again', 'casoware-custom-choices' ), $this->form_url( $reorder['product'] ) ),
+				HostForm::is_plain( $this->quotes, $reorder['product'] ) => array( __( 'This product no longer has the choices that you made.', 'casoware-custom-choices' ), __( 'View product', 'casoware-custom-choices' ), (string) get_permalink( $reorder['product'] ) ),
+				default                                                   => array( __( 'This product is not available at the moment.', 'casoware-custom-choices' ), '', '' ),
 			};
 
 			$builds[] = array(
@@ -148,17 +147,6 @@ final readonly class ReorderPage {
 		}
 
 		return $builds;
-	}
-
-	/** Whether its page is open and has nothing to choose any more. */
-	private function is_sold_without( int $product_id ): bool {
-		$product = wc_get_product( $product_id );
-
-		try {
-			return $product instanceof WC_Product && $product->is_purchasable() && $this->quotes->has_page( $product_id, null ) && null === $this->placement->of( $product );
-		} catch ( Throwable ) {
-			return false;
-		}
 	}
 
 	private function form_url( int $product_id ): string {

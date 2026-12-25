@@ -107,7 +107,7 @@ If a page cache or a delivery network holds your product pages, empty it for the
 **Go back to the old dropdowns** takes the definition out of force for the product and gives it the old dropdowns back, byte by byte. This works at any time, also when a part has been deleted in the meantime.
 
 - Orders stay as they are and show what was chosen.
-- A cart with choices of the definition cannot be paid for until the shopper has put the product together again.
+- A cart with choices of the definition cannot be paid for. The shopper reads that these choices are no longer offered, removes the product and can choose it anew on its page, with the old dropdowns.
 - The definition stays in the library, paused and for no product. You can switch again later.
 - An earlier revision of it was for the product. While the other plugin is active, the library refuses to publish that revision again, because both would then offer options. Use the switch, which puts the dropdowns aside in the same step.
 

@@ -18,6 +18,7 @@ final readonly class Assessment {
 	 * @param bool           $is_off     Whether the cart calculates other amounts than the plan has. The shopper can do
 	 *                                   nothing about that.
 	 * @param bool           $has_form   Whether the shopper can choose again. See HostForm.
+	 * @param bool           $is_plain   Whether the product is sold without any choices now. See HostForm.
 	 */
 	public function __construct(
 		public GroupState $state,
@@ -26,10 +27,11 @@ final readonly class Assessment {
 		public bool $is_reduced = false,
 		public bool $is_off = false,
 		public bool $has_form = true,
+		public bool $is_plain = false,
 	) {}
 
-	public function without_form(): self {
-		return new self( $this->state, $this->reason, $this->offer, $this->is_reduced, $this->is_off, false );
+	public function without_form( bool $is_plain ): self {
+		return new self( $this->state, $this->reason, $this->offer, $this->is_reduced, $this->is_off, false, $is_plain );
 	}
 
 	/** Why it cannot be paid for, and what the shopper can do. Empty when it can. */
@@ -49,12 +51,14 @@ final readonly class Assessment {
 		};
 	}
 
-	/** There is nothing to configure, so all that is left is to remove it, or to wait. */
+	/** There is nothing to configure, so all that is left is to remove it, or to wait. Its page can offer something else. */
 	private function farewell( Rejection $reason ): string {
 		return match ( $reason->code() ) {
 			'linked_item'                       => __( 'Parts of this product are missing in your cart or were changed. Please remove it.', 'casoware-custom-choices' ),
 			'out_of_stock', 'insufficient_stock' => implode( ' ', $reason->messages() ) . ' ' . __( 'Please remove it from your cart, or try again later.', 'casoware-custom-choices' ),
-			default                             => __( 'This product is not available at the moment. Please remove it from your cart, or try again later.', 'casoware-custom-choices' ),
+			default                             => $this->is_plain
+				? __( 'The choices of this product are no longer offered. Please remove it from your cart. Its page shows what you can order now.', 'casoware-custom-choices' )
+				: __( 'This product is not available at the moment. Please remove it from your cart, or try again later.', 'casoware-custom-choices' ),
 		};
 	}
 }
