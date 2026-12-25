@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Engine\Evaluation;
 
+use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Engine\Definition\PackageRule;
 use Casoware\CustomChoices\Engine\Money;
@@ -19,47 +20,66 @@ use Casoware\CustomChoices\Engine\Plan\Package;
  */
 final class PackagePlan {
 	/**
+	 * @param list<Definition> $definitions In resolved order.
+	 */
+	public static function rule( array $definitions ): ?PackageRule {
+		foreach ( $definitions as $definition ) {
+			if ( null !== $definition->package ) {
+				return $definition->package;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * @return list<Package>
 	 * @throws Overflow When a weight or value is too large.
 	 */
 	public static function of( Evaluation $evaluation ): array {
-		$rule = null;
-
-		foreach ( $evaluation->definitions as $definition ) {
-			$rule ??= $definition->package;
-		}
-
-		$mode     = $rule->mode ?? 'host';
+		$rule     = self::rule( $evaluation->definitions );
+		$mode     = $rule->mode ?? PackageRule::HOST;
+		$quantity = $evaluation->selection->quantity;
 		$grams    = array();
 		$assembly = array();
 		$separate = array();
 
-		foreach ( 'virtual' === $mode ? array() : $evaluation->lines as $line ) {
+		foreach ( PackageRule::VIRTUAL === $mode ? array() : $evaluation->lines as $line ) {
 			$product = $evaluation->catalog->product( $line->product->concrete_id() );
+			$is_host = null === $line->fulfillment;
 
-			if ( null === $product || $product->virtual || Fulfillment::Virtual === $line->fulfillment ) {
+			// A container is shipped even if the shop sells its product as a virtual one.
+			$is_goods = $is_host && PackageRule::ASSEMBLED === $mode ? null !== $product : false === $product?->virtual;
+
+			if ( ! $is_goods || Fulfillment::Virtual === $line->fulfillment ) {
 				continue;
 			}
 
 			$grams[ $line->path ] = Money::multiply( $product->grams ?? 0, $line->units );
-			$is_host              = null === $line->fulfillment;
 
-			if ( 'loose' !== $mode && ( $is_host || ( Fulfillment::Installed === $line->fulfillment && ! $line->independent ) ) ) {
+			if ( PackageRule::LOOSE !== $mode && ( $is_host || ( Fulfillment::Installed === $line->fulfillment && ! $line->independent ) ) ) {
 				$assembly[] = $line;
 			} elseif ( ! $is_host ) {
 				$separate[] = $line;
 			}
 		}
 
-		$quantity = $evaluation->selection->quantity;
+		// Such a container for nothing is not shipped.
+		if ( 1 === count( $assembly ) && null === $assembly[0]->fulfillment && true === $evaluation->catalog->product( $assembly[0]->product->concrete_id() )?->virtual ) {
+			$assembly = array();
+		}
+
 		$packages = array();
 
 		if ( array() !== $assembly ) {
-			$packages[] = self::package( Package::ASSEMBLY, $assembly, $quantity, self::assembly_grams( 'assembled' === $mode ? $rule : null, $quantity, $grams, $assembly ) );
+			$box        = PackageRule::ASSEMBLED === $mode ? $rule : null;
+			$packages[] = new Package( Package::ASSEMBLY, self::contents( $assembly ), $quantity, self::assembly_grams( $box, $quantity, $grams, $assembly ), self::value( $assembly ), $box?->size, $box?->shipping_class );
 		}
 
 		if ( array() !== $separate ) {
-			$packages[] = self::package( Package::SEPARATE, $separate, 1, self::sum( $grams, $separate ) );
+			// What was paid for a host that only stands for its parts is what they are worth.
+			$is_sold_as_host = PackageRule::LOOSE === $mode && array() !== array_filter( $separate, static fn( Line $line ): bool => ! $line->independent );
+			$packages[]      = new Package( Package::SEPARATE, self::contents( $separate ), 1, self::sum( $grams, $separate ), self::value( $is_sold_as_host ? array( $evaluation->lines[0], ...$separate ) : $separate ) );
 		}
 
 		return $packages;
@@ -89,8 +109,16 @@ final class PackagePlan {
 
 	/**
 	 * @param list<Line> $lines
+	 * @return array<string, int> Units by path.
 	 */
-	private static function package( string $id, array $lines, int $containers, int $grams ): Package {
-		return new Package( $id, array_column( $lines, 'units', 'path' ), $containers, $grams, Money::add( ...array_map( static fn( Line $line ): int => $line->amount, $lines ) ) );
+	private static function contents( array $lines ): array {
+		return array_column( $lines, 'units', 'path' );
+	}
+
+	/**
+	 * @param list<Line> $lines
+	 */
+	private static function value( array $lines ): int {
+		return Money::add( ...array_map( static fn( Line $line ): int => $line->amount, $lines ) );
 	}
 }

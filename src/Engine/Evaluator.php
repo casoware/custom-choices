@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Engine;
 
 use Casoware\CustomChoices\Engine\Evaluation\Control;
 use Casoware\CustomChoices\Engine\Evaluation\Evaluation;
+use Casoware\CustomChoices\Engine\Evaluation\PackagePlan;
 use Casoware\CustomChoices\Engine\Evaluation\Showcase;
 use Casoware\CustomChoices\Engine\Phase\Eligibility;
 use Casoware\CustomChoices\Engine\Phase\Host;
@@ -116,7 +117,8 @@ final readonly class Evaluator {
 			$is_valid ? $evaluation->subtotal : null,
 			$is_valid ? self::fingerprint( $evaluation, $selection ) : null,
 			$is_valid ? self::quote_fingerprint( $evaluation, $selection ) : null,
-			$evaluation->trace
+			$evaluation->trace,
+			PackagePlan::rule( $evaluation->definitions )
 		);
 	}
 

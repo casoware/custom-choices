@@ -15,6 +15,7 @@ use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Revisions;
@@ -45,6 +46,18 @@ final readonly class PublicationCheck {
 	public function __construct( private Database $database, private SnapshotBuilder $catalog, private RequiredChoices $choices, private OtherOwners $owners ) {
 		$this->targets = new Targets( $database );
 		$this->facts   = new HostFacts( $database, $owners );
+	}
+
+	/**
+	 * What speaks against the document itself. The store has to know its shipping class.
+	 *
+	 * @return list<Issue>
+	 */
+	public static function document( Definition $definition ): array {
+		$issues = ( new Publication() )->check( $definition );
+		$class  = $definition->package?->shipping_class;
+
+		return null === $class || term_exists( $class, 'product_shipping_class' ) ? $issues : array( ...$issues, new Issue( IssueCode::InvalidReference, 'package/shippingClass' ) );
 	}
 
 	/**

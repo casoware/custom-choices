@@ -25,7 +25,11 @@
         "mode": { "enum": ["host", "assembled", "loose", "virtual"] },
         "weight": { "enum": ["host", "fixed", "tare_plus_parts"] },
         "tareGrams": { "type": "integer", "minimum": 0 },
-        "fixedGrams": { "type": "integer", "minimum": 0 }
+        "fixedGrams": { "type": "integer", "minimum": 0 },
+        "lengthMm": { "type": "integer", "minimum": 1 },
+        "widthMm": { "type": "integer", "minimum": 1 },
+        "heightMm": { "type": "integer", "minimum": 1 },
+        "shippingClass": { "type": "integer", "minimum": 1 }
       }
     },
     "nodes": { "type": "array", "minItems": 1, "maxItems": 256, "items": { "$ref": "#/$defs/node" } },

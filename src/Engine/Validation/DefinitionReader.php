@@ -90,7 +90,7 @@ final readonly class DefinitionReader {
 			$data->placement ?? 'form',
 			array_map( $this->target( ... ), $data->targets->include ),
 			array_map( $this->target( ... ), $data->targets->exclude ),
-			isset( $data->package ) ? new PackageRule( $data->package->mode, $data->package->weight ?? null, $data->package->tareGrams ?? null, $data->package->fixedGrams ?? null ) : null,
+			isset( $data->package ) ? self::package( $data->package ) : null,
 			$this->nodes( $data->nodes ),
 			array_map( $this->rule( ... ), $data->rules ),
 			$data->replaces ?? null,
@@ -217,6 +217,12 @@ final readonly class DefinitionReader {
 		return new ProductRef( $data->productId, $data->variationId ?? null, $fixed, array_map( strval( ... ), array_keys( array_diff_key( $attributes, $fixed ) ) ) );
 	}
 
+	private static function package( stdClass $data ): PackageRule {
+		$size = isset( $data->lengthMm ) ? array( $data->lengthMm, $data->widthMm, $data->heightMm ) : null;
+
+		return new PackageRule( $data->mode, $data->weight ?? null, $data->tareGrams ?? null, $data->fixedGrams ?? null, $size, $data->shippingClass ?? null );
+	}
+
 	/**
 	 * Limits and combinations that the schema cannot express.
 	 *
@@ -231,6 +237,14 @@ final readonly class DefinitionReader {
 					$issues->add( IssueCode::MalformedInput, "targets/$side/$index" );
 				}
 			}
+		}
+
+		$sizes = array( 'lengthMm', 'widthMm', 'heightMm' );
+		$given = array_keys( array_intersect_key( get_object_vars( $data->package ?? new stdClass() ), array_flip( $sizes ) ) );
+
+		// A carrier can do nothing with two of the three.
+		foreach ( array() === $given ? array() : array_diff( $sizes, $given ) as $name ) {
+			$issues->add( IssueCode::MalformedInput, "package/$name" );
 		}
 
 		$total = $this->check_nodes( $data->nodes, 'nodes', $issues );

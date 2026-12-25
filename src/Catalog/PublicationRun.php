@@ -6,7 +6,6 @@ namespace Casoware\CustomChoices\Catalog;
 
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\InvalidInput;
-use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Storage\CheckRecords;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -175,7 +174,7 @@ final class PublicationRun {
 	}
 
 	private function look_at_definition(): Findings {
-		return new Findings( ( new Publication() )->check( $this->definition ), $this->products->of( $this->definition ) );
+		return new Findings( PublicationCheck::document( $this->definition ), $this->products->of( $this->definition ) );
 	}
 
 	/** Everything that was found so far. */

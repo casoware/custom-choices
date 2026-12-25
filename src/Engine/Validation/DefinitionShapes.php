@@ -45,10 +45,14 @@ final readonly class DefinitionShapes {
 				'targets'       => $this->targets(),
 				'package'       => Shape::object(
 					array(
-						'mode'       => Shape::one_of( array( 'host', 'assembled', 'loose', 'virtual' ) ),
-						'weight'     => Shape::one_of( array( 'host', 'fixed', 'tare_plus_parts' ) ),
-						'tareGrams'  => Shape::integer( 0 ),
-						'fixedGrams' => Shape::integer( 0 ),
+						'mode'          => Shape::one_of( array( 'host', 'assembled', 'loose', 'virtual' ) ),
+						'weight'        => Shape::one_of( array( 'host', 'fixed', 'tare_plus_parts' ) ),
+						'tareGrams'     => Shape::integer( 0 ),
+						'fixedGrams'    => Shape::integer( 0 ),
+						'lengthMm'      => Shape::integer( 1 ),
+						'widthMm'       => Shape::integer( 1 ),
+						'heightMm'      => Shape::integer( 1 ),
+						'shippingClass' => Shape::integer( 1 ),
 					),
 					array( 'mode' )
 				),

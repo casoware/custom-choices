@@ -18,7 +18,9 @@ final readonly class Package {
 	 * @param array<string, int> $contents   Units by path of the line.
 	 * @param int                $containers Equal finished units that the package consists of.
 	 * @param int                $grams      Of the whole package.
-	 * @param int                $value      Minor units of its lines.
+	 * @param int                $value      Minor units of its lines, and of a host that is not shipped but sold for them.
+	 * @param array{int, int, int}|null $size Length, width and height of a container in millimeters. Null for those of the host.
+	 * @param int|null           $shipping_class Term ID. Null for that of the host.
 	 */
 	public function __construct(
 		public string $id,
@@ -26,6 +28,8 @@ final readonly class Package {
 		public int $containers,
 		public int $grams,
 		public int $value,
+		public ?array $size = null,
+		public ?int $shipping_class = null,
 	) {}
 
 	/**
@@ -38,6 +42,6 @@ final readonly class Package {
 			'containers' => $this->containers,
 			'grams'      => $this->grams,
 			'value'      => $this->value,
-		);
+		) + ( null === $this->size ? array() : array_combine( array( 'lengthMm', 'widthMm', 'heightMm' ), $this->size ) ) + ( null === $this->shipping_class ? array() : array( 'shippingClass' => $this->shipping_class ) );
 	}
 }

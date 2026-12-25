@@ -8,7 +8,6 @@ use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\Json;
-use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Storage\CheckRecords;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Definitions;
@@ -71,7 +70,7 @@ final readonly class Publisher {
 
 		$is_first = 0 === $after;
 		$change   = new TargetsChange( $this->database, $definition->id, $definition );
-		$issues   = $is_first ? ( new Publication() )->check( $definition ) : array();
+		$issues   = $is_first ? PublicationCheck::document( $definition ) : array();
 		$problems = array();
 
 		while ( true ) {
@@ -249,7 +248,7 @@ final readonly class Publisher {
 	private function check( Definition $definition ): void {
 		wc_set_time_limit( 0 );
 
-		$issues   = HostConflicts::once( array( ...( new Publication() )->check( $definition ), ...$this->conflicts( $definition ) ) );
+		$issues   = HostConflicts::once( array( ...PublicationCheck::document( $definition ), ...$this->conflicts( $definition ) ) );
 		$problems = array();
 		$after    = 0;
 

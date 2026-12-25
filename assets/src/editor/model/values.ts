@@ -181,6 +181,10 @@ export const propertyLabels = (): Record< string, string > => ( {
 	weight: __( 'Weight', 'casoware-custom-choices' ),
 	tareGrams: __( 'Packaging in grams', 'casoware-custom-choices' ),
 	fixedGrams: __( 'Weight in grams', 'casoware-custom-choices' ),
+	lengthMm: __( 'Length in millimeters', 'casoware-custom-choices' ),
+	widthMm: __( 'Width in millimeters', 'casoware-custom-choices' ),
+	heightMm: __( 'Height in millimeters', 'casoware-custom-choices' ),
+	shippingClass: __( 'Shipping class', 'casoware-custom-choices' ),
 } );
 
 /**

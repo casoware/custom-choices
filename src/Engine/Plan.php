@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Engine;
 
+use Casoware\CustomChoices\Engine\Definition\PackageRule;
 use Casoware\CustomChoices\Engine\Plan\Adjustment;
 use Casoware\CustomChoices\Engine\Plan\Answer;
 use Casoware\CustomChoices\Engine\Plan\Change;
@@ -36,6 +37,7 @@ final readonly class Plan {
 	 * @param string|null           $fingerprint       Same meaning, same fingerprint: selection and lines without revision and prices.
 	 * @param string|null           $quote_fingerprint Same offer, same fingerprint: also revision, prices, currency and price list.
 	 * @param array<string, mixed>  $trace             How the result came about. Staff only.
+	 * @param PackageRule|null      $package           That the packages follow.
 	 */
 	public function __construct(
 		public Selection $selection,
@@ -53,6 +55,7 @@ final readonly class Plan {
 		public ?string $fingerprint,
 		public ?string $quote_fingerprint,
 		public array $trace,
+		public ?PackageRule $package = null,
 	) {}
 
 	public function is_valid(): bool {
@@ -125,6 +128,32 @@ final readonly class Plan {
 			'basis'       => $this->basis(),
 			'amounts'     => $this->linked_amounts(),
 		);
+	}
+
+	/**
+	 * What a cart has to keep so that a shipping method gets to see these packages.
+	 *
+	 * @return array{mode: string, grams?: int, containers?: int, size?: array{int, int, int}, shippingClass?: int}|null Null when
+	 *         they are as without a rule. `containers` is there when something is assembled, `grams` when its weight is not that
+	 *         of the host.
+	 */
+	public function packing(): ?array {
+		if ( null === $this->package || PackageRule::HOST === $this->package->mode ) {
+			return null;
+		}
+
+		$packing = array( 'mode' => $this->package->mode );
+
+		foreach ( PackageRule::ASSEMBLED === $this->package->mode ? $this->packages : array() as $package ) {
+			if ( Package::ASSEMBLY === $package->id ) {
+				$packing += array( 'containers' => $package->containers )
+					+ ( in_array( $this->package->weight, array( 'fixed', 'tare_plus_parts' ), true ) ? array( 'grams' => $package->grams ) : array() )
+					+ ( null === $package->size ? array() : array( 'size' => $package->size ) )
+					+ ( null === $package->shipping_class ? array() : array( 'shippingClass' => $package->shipping_class ) );
+			}
+		}
+
+		return $packing;
 	}
 
 	/**

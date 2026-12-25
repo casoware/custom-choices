@@ -8,10 +8,10 @@ use Casoware\CustomChoices\Catalog\CheckProgress;
 use Casoware\CustomChoices\Catalog\Operation;
 use Casoware\CustomChoices\Catalog\PriceWarning;
 use Casoware\CustomChoices\Catalog\ProductProblem;
+use Casoware\CustomChoices\Catalog\PublicationCheck;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Issue;
-use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Settings;
 use Casoware\CustomChoices\Storage\Definitions;
@@ -59,7 +59,7 @@ final readonly class DefinitionCommands {
 				if ( array() === $input->arguments() && null !== $document ) {
 					$definition = Definition::from_json( $document );
 
-					return self::validated( $definition->id, ( new Publication() )->check( $definition ), array(), array(), 0 );
+					return self::validated( $definition->id, PublicationCheck::document( $definition ), array(), array(), 0 );
 				}
 
 				$stored   = $this->stored( $input );
