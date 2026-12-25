@@ -12,6 +12,7 @@ use Casoware\CustomChoices\Fulfillment\OrderSheet;
 use Casoware\CustomChoices\Fulfillment\PickLine;
 use Casoware\CustomChoices\Fulfillment\Total;
 use Casoware\CustomChoices\Fulfillment\Units;
+use Casoware\CustomChoices\Naming;
 
 /**
  * Prints what is on paper afterwards: the total, a pick list for each order and a sheet for each build.
@@ -117,7 +118,7 @@ final class PickListSheets {
 			__( 'Units to build', 'casoware-custom-choices' ) => Units::text( $build->quantity ),
 			__( 'Order', 'casoware-custom-choices' )    => implode( ', ', array_filter( array( "#$sheet->number", self::date( $sheet ), $position ) ) ),
 			__( 'Build ID', 'casoware-custom-choices' ) => $build->id,
-			__( 'Choices', 'casoware-custom-choices' )  => $build->definition,
+			__( 'Choices', 'casoware-custom-choices' )  => Naming::revisions( $build->definition ),
 			// Labels are in the language of the customer, which is not always the one of the workshop.
 			__( 'Language', 'casoware-custom-choices' ) => get_locale() === $build->locale ? '' : $build->locale,
 		);

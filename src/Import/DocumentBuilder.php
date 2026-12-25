@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Import;
 
 use Casoware\CustomChoices\Catalog\ShopNumber;
 use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
+use Casoware\CustomChoices\Naming;
 use stdClass;
 
 /**
@@ -13,8 +14,6 @@ use stdClass;
  * document, with the same IDs, so a second import finds what the first one made.
  */
 final class DocumentBuilder {
-	/** An option adds at most one part. */
-	private const ROLE = 'part';
 
 	private const TYPES = array(
 		'select'      => 'select',
@@ -140,7 +139,7 @@ final class DocumentBuilder {
 			$data['bindings'] = array(
 				(object) (
 					array(
-						'role'        => self::ROLE,
+						'role'        => Naming::IMPORTED_ROLE,
 						'productId'   => $decision->product_id,
 						'units'       => (object) array(
 							'per'   => 'host',

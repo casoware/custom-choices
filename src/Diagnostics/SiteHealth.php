@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Diagnostics;
 
+use Casoware\CustomChoices\Naming;
 use Closure;
 
 /** The checks on the Site Health screen of WordPress. */
@@ -64,7 +65,7 @@ final readonly class SiteHealth {
 	 */
 	private function result( string $name ): array {
 		$finding = ( $this->health )()->check( $name );
-		$details = array() === $finding->details ? '' : '<p><code>' . implode( '</code>, <code>', array_map( esc_html( ... ), array_slice( $finding->details, 0, 20 ) ) ) . '</code></p>';
+		$details = array() === $finding->details ? '' : '<p><code>' . implode( '</code>, <code>', array_map( self::detail( ... ), array_slice( $finding->details, 0, 20 ) ) ) . '</code></p>';
 
 		return array(
 			'label'       => $finding->title,
@@ -77,5 +78,10 @@ final readonly class SiteHealth {
 			'actions'     => '',
 			'test'        => self::PREFIX . $name,
 		);
+	}
+
+	/** An ID of a product stays, a definition with a made-up ID has its title here. Escaped. */
+	private static function detail( string $detail ): string {
+		return esc_html( Naming::is_made_up( $detail ) ? Naming::definition_of( $detail ) : $detail );
 	}
 }

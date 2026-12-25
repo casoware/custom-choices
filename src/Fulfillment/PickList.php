@@ -177,7 +177,7 @@ final readonly class PickList {
 			$owner     = Group::owner_of( $answer['path'] );
 			$is_public = false === ( $answer['private'] ?? true );
 			$answers[] = new BuildAnswer(
-				Group::HOST === $owner ? '' : self::plain( $record->lines[ $owner ]['name'] ?? $owner ),
+				Group::HOST === $owner ? '' : self::plain( $record->lines[ $owner ]['name'] ?? '' ),
 				$answer['label'],
 				$record->snapshot->text( $answer ),
 				self::OMITTED !== $answer['outcome'],

@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Admin;
 use Casoware\CustomChoices\Catalog\BrokenDefinition;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
 use Casoware\CustomChoices\Engine\IssueCode;
+use Casoware\CustomChoices\Naming;
 use Casoware\CustomChoices\Quote\TargetText;
 use stdClass;
 use WP_Post;
@@ -86,7 +87,7 @@ final readonly class ProductNotices {
 	 * @param array<int, string> $terms Of categories and tags.
 	 */
 	private static function render_definition( BrokenDefinition $definition, array $names, array $terms ): void {
-		$title = '' === $definition->title ? $definition->key : $definition->title;
+		$title = Naming::definition( $definition->title, $definition->key );
 		$hosts = implode( ', ', array_map( static fn( stdClass $target ): string => TargetText::of( $target, $names, $terms ), $definition->targets ) );
 
 		if ( current_user_can( LibraryPage::CAPABILITY ) ) {

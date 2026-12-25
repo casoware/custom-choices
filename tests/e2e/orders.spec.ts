@@ -110,7 +110,9 @@ test(
 			);
 		expect( starts[ 1 ] ).toBeGreaterThan( ( starts[ 0 ] ?? 0 ) + 10 );
 		await expect( items ).toContainText( 'Installed in the main product' );
-		await expect( items ).toContainText( 'cable@7' );
+		await expect( items ).toContainText(
+			'Choices: Definition cable@7, revision 7. Build '
+		);
 		await staff.close();
 	}
 );

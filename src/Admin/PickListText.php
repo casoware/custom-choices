@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Fulfillment\OrderSheet;
 use Casoware\CustomChoices\Fulfillment\PickLine;
+use Casoware\CustomChoices\Naming;
 
 /** Words that the screen and the file of the pick list share. Not escaped. */
 final class PickListText {
@@ -24,9 +25,11 @@ final class PickListText {
 		return implode( ': ', array_filter( array( implode( ', ', array_filter( array( $build, $host ) ) ), $place ) ) );
 	}
 
-	/** Its label, and its role in the build unless that says the same. */
+	/** Its label, without one the product. The role in the build follows when a merchant wrote one that says more. */
 	public static function place( PickLine $line ): string {
-		return '' === $line->label || 0 === strcasecmp( $line->label, $line->role ) ? $line->role : "$line->label ($line->role)";
+		$name = '' === $line->label ? $line->name : $line->label;
+
+		return '' === $line->role || Naming::is_made_up( $line->role ) || 0 === strcasecmp( $name, $line->role ) ? $name : "$name ($line->role)";
 	}
 
 	/** Tells the builds of an order apart. Empty when there is one. */

@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Engine\Plan\Answer;
+use Casoware\CustomChoices\Naming;
 use WC_Order;
 use WC_Order_Item;
 use WC_Product;
@@ -81,8 +82,8 @@ final readonly class StaffView {
 				echo '<div>' . esc_html( sprintf( __( 'Chosen as an item of its own: %1$s × %2$d', 'casoware-custom-choices' ), $product['name'], $product['units'] ) ) . '</div>';
 			}
 
-			/* translators: 1: names and revisions of definitions, 2: ID of the configured product. */
-			echo '<div class="cwchoice-build">' . esc_html( sprintf( __( 'Choices %1$s, build %2$s', 'casoware-custom-choices' ), $snapshot->data['selection']['definitionRevision'] ?? '', $meta->group ) ) . '</div>';
+			/* translators: 1: titles and revisions of definitions, 2: ID of the configured product. */
+			echo '<div class="cwchoice-build">' . esc_html( sprintf( __( 'Choices: %1$s. Build %2$s', 'casoware-custom-choices' ), Naming::revisions( $snapshot->data['selection']['definitionRevision'] ?? '' ), $meta->group ) ) . '</div>';
 		}
 
 		echo '</div>';

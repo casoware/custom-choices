@@ -56,7 +56,7 @@ test(
 		).toBeVisible();
 		expect( await texts( staff, '.cwchoice-order' ) ).toEqual( [
 			'2 | CAB-BLK | Cab - Black | Finish: Black | Main product',
-			'2 | SLEEVE-BLK | Sleeve Blk | Cab - Black: sleeve | Installed in the main product',
+			'2 | SLEEVE-BLK | Sleeve Blk | Cab - Black: Sleeve | Installed in the main product',
 			'1 | ADAPTER | Adapter | Cab - Black: Add an adapter (offer) | Supplied separately',
 		] );
 		await expect(
@@ -65,7 +65,7 @@ test(
 		expect( await texts( staff, '.cwchoice-build' ) ).toEqual( [
 			'2 | CAB-BLK | Cab - Black | Finish: Black | Main product',
 			'2 | 1 each | LEN-LONG | Len Long | length | Service',
-			'2 | 1 each | SLEEVE-BLK | Sleeve Blk | sleeve | Installed in the main product',
+			'2 | 1 each | SLEEVE-BLK | Sleeve Blk | Sleeve | Installed in the main product',
 			'1 | once | LABEL-SET | Label Set | Label text (setup) | Service',
 			'1 | once | ADAPTER | Adapter | Add an adapter (offer) | Supplied separately',
 			'Length | Long',

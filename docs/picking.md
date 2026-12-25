@@ -30,7 +30,7 @@ Only orders with the status *Processing* or *Completed* are listed. [The setting
 |---|---|
 | Total | For more than one order: every SKU with all units, and how many go into which order |
 | Pick list | For each order: units, SKU, product and what each item is for. Ordinary products are on it, services are not. |
-| Build sheet | For each configured product: the build ID, the parts with their role and how they are supplied, every answer with its internal code and its instruction for production, and the revision of the choices |
+| Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, and how they are supplied, every answer with its internal code and its instruction for production, and the revision of the choices |
 
 **Show** leaves out what you do not need. **Print** gives the sheets without the menus, in black on white, with boxes to tick off. With **Print each order and build on its own page** you can hand them to different people. A list that is longer than a page repeats the number of the order.
 

@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Catalog\ProductUsage;
 use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\UsagePage;
 use Casoware\CustomChoices\Catalog\UsedIn;
+use Casoware\CustomChoices\Naming;
 use Casoware\CustomChoices\Quote\TargetText;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
 use stdClass;
@@ -55,7 +56,7 @@ final readonly class ProductUses {
 		$stored = $use->item->state->stored;
 
 		return array(
-			'title' => '' === $stored->title ? $stored->key : $stored->title,
+			'title' => Naming::definition( $stored->title, $stored->key ),
 			'url'   => current_user_can( LibraryPage::CAPABILITY ) ? admin_url( 'admin.php?page=' . LibraryPage::SLUG . '&definition=' . rawurlencode( $stored->key ) ) : '',
 			'hosts' => array_map( static fn( stdClass $target ): string => TargetText::of( $target, $page->products, $page->terms ), $use->hosts ),
 		);
