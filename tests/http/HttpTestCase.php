@@ -23,6 +23,9 @@ abstract class HttpTestCase extends TestCase {
 	public static function setUpBeforeClass(): void {
 		require dirname( __DIR__ ) . '/env/reset.php';
 		wp_cache_flush();
+
+		// This process still has the roles that another class added. add_role() would do nothing for those.
+		wp_roles()->for_site();
 	}
 
 	/** Web requests say themselves that the store has changed. This process and the workers do not. */
