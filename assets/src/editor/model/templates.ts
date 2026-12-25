@@ -19,11 +19,24 @@ const kitPart = (): JsonObject => ( {
 	fulfillment: 'installed',
 } );
 
+/** What the shopper picks goes into the box, so that it counts for the weight. */
+const boxContents = (): JsonObject => ( {
+	...newNode( 'box' ),
+	fulfillment: 'installed',
+} );
+
+/** One package that weighs what is in it. The product of a kit seldom has a weight of its own. */
+const kitPackage = (): JsonObject => ( {
+	mode: 'assembled',
+	weight: 'tare_plus_parts',
+	tareGrams: 0,
+} );
+
 const NODES: Record< Template, () => JsonObject[] > = {
 	fields: () => [],
 	accessories: () => [ newNode( 'slot' ) ],
 	kit: () => [ kitPart() ],
-	box: () => [ newNode( 'box' ) ],
+	box: () => [ boxContents() ],
 };
 
 /**
@@ -33,16 +46,19 @@ const NODES: Record< Template, () => JsonObject[] > = {
  * @param product  For which product; 0 to choose later.
  */
 export function newDocument( template: Template, product = 0 ): JsonObject {
+	const isKit = template === 'kit' || template === 'box';
+
 	return {
 		schemaVersion: 1,
 		id: newId( 'd' ),
 		revision: 1,
-		preset: template === 'box' ? 'kit' : template,
+		preset: isKit ? 'kit' : template,
 		targets: {
 			include: product > 0 ? [ { productId: product } ] : [],
 			exclude: [],
 		},
 		nodes: NODES[ template ](),
+		...( isKit ? { package: kitPackage() } : {} ),
 		rules: [],
 	};
 }

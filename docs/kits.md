@@ -10,7 +10,7 @@ Both are ordinary definitions that start with a template. Whatever [other choice
 2. Open the tab **Choices** of the product and press **Create a kit**. Or go to **WooCommerce → Custom Choices**, choose **Kit** and pick the product yourself.
 3. Open the first part, name it, and press **Add products**. With one product the part is fixed. With several, the shopper takes one of them.
 4. For every other part, open the first one, press **Duplicate** and exchange the product. Or press **Add** and choose **Products**. Such a choice starts as an optional extra at the catalog price, supplied separately and counted **once per purchase**, so that three kits get one of it. For a part of every kit, set **Counted** to **for each main product**.
-5. Look at the kit in the preview and publish it.
+5. Look at the kit in the preview and publish it. [What the kit weighs](#what-it-weighs) follows its parts.
 
 The first part of the template is **Required**, **Included, no charge** and **Installed in the product**, one for each kit. Change what does not fit:
 
@@ -31,6 +31,14 @@ A kit cannot be a part of another kit. Nobody would be asked for its choices, an
 3. Open the box, name it, and press **Add products** for everything that can go in.
 4. Under **Items in one box** enter how many items it takes. The same number twice is a box that has to be full.
 5. Choose the **Price** of the items. With "Included, no charge" the box always costs the same.
+
+The items start as **Installed in the product**: they travel in the box and count for its weight.
+
+## What it weighs
+
+The product of a kit seldom has a weight of its own. So a new kit or box starts with **Assembled in one package** and the weight **Packaging and installed parts**, below **Settings → Shipping**: it weighs as much as the parts in it. Enter the weight of the empty box in **Packaging in grams**, and make sure that every part has a weight.
+
+A definition from before this was the start keeps its setting. Without one, a kit is shipped [like its main product](picking.md#package-rules), with the weight of that product. When that is empty, a carrier gets a weight of 0, and the editor [warns you](picking.md#when-a-carrier-would-get-no-weight).
 
 ## Fill it in the shop
 
