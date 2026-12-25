@@ -1,34 +1,11 @@
+INHERIT: docs/assets/casoware/mkdocs.yml
+
 site_name: Casoware Custom Choices
 site_description: Product options, accessories, kits and guided builds for WooCommerce
 site_url: https://casoware.github.io/custom-choices/
 repo_url: https://github.com/casoware/custom-choices
 repo_name: casoware/custom-choices
 edit_uri: ''
-
-theme:
-  name: material
-  font: false
-  icon:
-    logo: material/tune-variant
-  palette:
-    - media: '(prefers-color-scheme: light)'
-      scheme: default
-      primary: indigo
-      accent: indigo
-      toggle:
-        icon: material/weather-night
-        name: Dark mode
-    - media: '(prefers-color-scheme: dark)'
-      scheme: slate
-      primary: indigo
-      accent: indigo
-      toggle:
-        icon: material/weather-sunny
-        name: Light mode
-  features:
-    - content.code.copy
-    - navigation.footer
-    - toc.follow
 
 plugins:
   - search
@@ -47,6 +24,8 @@ validation:
     unrecognized_links: warn
 
 exclude_docs: |
+  /assets/casoware/mkdocs.yml
+  /overrides/
   /requirements.txt
   /screenshots/
 

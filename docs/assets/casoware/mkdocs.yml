@@ -1,0 +1,54 @@
+# Look of the Casoware plugin documentation. Loaded through INHERIT in the mkdocs.yml of each plugin.
+#
+# docs/assets/casoware/ and docs/overrides/ are the same in every Casoware plugin repository.
+# Change them in all of them together. Values of one plugin belong in its own mkdocs.yml.
+
+copyright: © Casoware
+
+theme:
+  name: material
+  custom_dir: docs/overrides
+  font: false
+  favicon: assets/casoware/favicon.svg
+  icon:
+    menu: lucide/menu
+    search: lucide/search
+    close: lucide/x
+    previous: lucide/arrow-left
+    next: lucide/arrow-right
+    repo: lucide/folder-git-2
+    admonition:
+      note: lucide/info
+      abstract: lucide/info
+      info: lucide/info
+      tip: lucide/circle-check
+      success: lucide/circle-check
+      question: lucide/info
+      warning: lucide/triangle-alert
+      failure: lucide/octagon-alert
+      danger: lucide/octagon-alert
+      bug: lucide/octagon-alert
+      example: lucide/info
+      quote: lucide/info
+  palette:
+    - media: '(prefers-color-scheme: light)'
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/moon
+        name: Dark mode
+    - media: '(prefers-color-scheme: dark)'
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/sun
+        name: Light mode
+  features:
+    - content.code.copy
+    - navigation.footer
+    - toc.follow
+
+extra_css:
+  - assets/casoware/casoware.css
