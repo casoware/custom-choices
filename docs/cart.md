@@ -8,7 +8,7 @@ A configured product is one thing in the cart, although it consists of several p
 |---|---|
 | The answers, and "Total with choices" when there are parts, at the main product | Cart, checkout, small carts |
 | "Part of" with the name of the main product at every part | Cart, checkout, small carts |
-| Parts indented below their main product | Cart, checkout, Mini-Cart block |
+| Parts below their main product, and indented; in the Cart block on a phone only below it | Cart, checkout, Mini-Cart block |
 | "Edit choices", which opens the form with everything filled in | Cart page, Checkout block, Mini-Cart block |
 
 ## Adding

@@ -38,6 +38,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 - A definition can be for any number of products. They are checked in several requests of about ten seconds each. A single product is never divided: one with 5,000 variations took 6 seconds on the machine where this was measured, and one with many more can take longer than your server or a proxy allows.
 - A product that changes during the check is checked again. That is noticed for its status, type, SKU, sales channel, attributes and enabled variations, for whether it has a price, and for other definitions and other plugins that charge for it. What another extension decides only in its code is looked at once, when the product is checked. Every quote and every order looks at the product again.
+- Publishing a very large definition can need up to about 240 MB of memory. Set `memory_limit` of PHP to at least 256 MB for that.
 - The [switch of an import](import.md) checks everything in one request. Its definition is for one product. When you have changed it to one for thousands of products, publish it in the editor after the old dropdowns are gone.
 
 ## Import of dropdowns
