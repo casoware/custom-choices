@@ -30,9 +30,9 @@ The order screen of WooCommerce has no place to choose parts, so it does not let
 Orders that come over the REST API or from another plugin, such as those of a marketplace, are never refused, because they would be lost. Instead, the order gets a private note:
 
 - when a product was added that needs parts. The order screen, the pick list and the build sheets say it at the item, too. Ask the customer for the choices before anybody packs it.
-- when the quantities of a main product and its parts do not fit together any more after a change, or one of them was deleted.
+- when the quantities of a main product and its parts do not fit together any more after a change, or one of them was deleted or replaced by another product. The build sheet names the difference.
 
-The same state is noted once, however often the order is saved. The checkout, **Order again** and refunds are not affected.
+The same state is noted once, however often the order is saved, and also when the other system stores only the item. The checkout, **Order again** and refunds are not affected.
 
 ## Order again
 

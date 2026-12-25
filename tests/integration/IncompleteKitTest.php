@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use WC_AJAX;
+use WC_Order_Item_Product;
 
 /** Nothing that staff does sells a kit without its parts, or tears it apart without a word. */
 final class IncompleteKitTest extends StoreTestCase {
@@ -81,7 +82,15 @@ final class IncompleteKitTest extends StoreTestCase {
 			)
 		);
 		$this->assertCount( 1, self::notes( $id, 'without its parts' ) );
-		$this->assertSame( array( 'yes', '' ), array_values( array_map( static fn( object $item ): string => (string) $item->get_meta( '_cwchoice_lacks_parts' ), wc_get_order( $id )->get_items() ) ) );
+		$marks = static fn( int $id ): array => array_values( array_map( static fn( object $item ): string => (string) $item->get_meta( '_cwchoice_lacks_parts' ), wc_get_order( $id )->get_items() ) );
+		$this->assertSame( array( 'yes', '' ), $marks( $id ) );
+
+		// Other code stores the item alone. The end of the request finds it, once.
+		$order->add_product( wc_get_product( 400 ), 1 );
+		self::end_request();
+		self::end_request();
+		$this->assertCount( 1, self::notes( $order->get_id(), 'without its parts' ) );
+		$this->assertSame( array( 'yes' ), $marks( $order->get_id() ) );
 	}
 
 	public function test_the_lines_of_a_kit_are_changed_and_deleted_together(): void {
@@ -126,6 +135,17 @@ final class IncompleteKitTest extends StoreTestCase {
 		$this->assertCount( 1, self::notes( $order->get_id(), 'do not fit together' ) );
 		$change['line_items'][0]['quantity'] = 1;
 		$this->rest( 'PUT', "/wc/v3/orders/{$order->get_id()}", $change );
+
+		// Another product in the same line, stored without the order.
+		foreach ( array( 202, 201 ) as $variation_id ) {
+			$line = new WC_Order_Item_Product( $items['left']->get_id() );
+			$line->set_variation_id( $variation_id );
+			$line->save();
+			self::end_request();
+		}
+
+		$this->assertCount( 2, self::notes( $order->get_id(), 'do not fit together' ) );
+		$this->assertCount( 1, self::notes( $order->get_id(), 'in place of Ends - Left' ) );
 
 		$this->ajax(
 			'remove_order_item',
@@ -198,6 +218,13 @@ final class IncompleteKitTest extends StoreTestCase {
 		$this->next_request();
 
 		return json_decode( $answer['output'], true, 512, JSON_THROW_ON_ERROR );
+	}
+
+	/** Without what WordPress does then with the output. */
+	private static function end_request(): void {
+		foreach ( $GLOBALS['wp_filter']['shutdown']->callbacks[4] as $callback ) {
+			( $callback['function'] )();
+		}
 	}
 
 	private static function stock( int $id ): int {

@@ -4,12 +4,15 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
 use Casoware\CustomChoices\Cart\Group;
 use Closure;
+use Throwable;
 use WC_Order;
 use WC_Order_Factory;
 use WC_Order_Item;
 use WC_Order_Item_Product;
+use WC_Product;
 use WeakMap;
 
 /**
@@ -17,14 +20,14 @@ use WeakMap;
  * configured product whose lines do not fit together any more. Such an order is never refused: a marketplace or an
  * import would lose it.
  *
- * It looks at an order when it is saved, and only at lines that came or changed since. A checkout is judged before it
- * gets here. The order screen of WooCommerce refuses such changes, see Admin\OrderLines.
+ * It looks at an order when it is saved, and only at lines that came or changed since. Lines can be stored without
+ * their order, so what is left is looked at when the request ends. A checkout is judged before it gets here. The order screen of WooCommerce refuses such changes, see Admin\OrderLines.
  */
 final class Completeness {
 	/** Metadata of an item whose parts nobody has chosen: `yes`. */
 	public const LACKS_PARTS = '_cwchoice_lacks_parts';
 
-	/** Metadata of the order: the units that were noted, by group, so that nobody reads the same note twice. */
+	/** Metadata of the order: a hash of the lines that were noted, by group, so that nobody reads the same note twice. */
 	private const NOTED = '_cwchoice_noted_units';
 
 	/** @var array<int, array<int, true>> Lines that came, by order. */
@@ -49,6 +52,8 @@ final class Completeness {
 		add_action( 'woocommerce_before_order_item_object_save', array( $this, 'note_changed' ) );
 		add_action( 'woocommerce_before_delete_order_item', array( $this, 'note_deleted' ) );
 		add_action( 'woocommerce_after_order_object_save', array( $this, 'check' ) );
+		// Before WorkOrderEvents tells others what to pick.
+		add_action( 'shutdown', array( $this, 'check_rest' ), 4 );
 		add_filter( 'woocommerce_hidden_order_itemmeta', static fn( mixed $keys ): array => array( ...(array) $keys, self::LACKS_PARTS ) );
 	}
 
@@ -76,13 +81,14 @@ final class Completeness {
 			return;
 		}
 
-		$changes = $item->get_changes();
+		$changes     = $item->get_changes();
+		$is_replaced = isset( $changes['product_id'] ) || isset( $changes['variation_id'] );
 
 		if ( null !== ItemMeta::of( $item ) ) {
-			if ( isset( $changes['quantity'] ) ) {
+			if ( $is_replaced || isset( $changes['quantity'] ) ) {
 				$this->changed[ $item->get_order_id() ] = true;
 			}
-		} elseif ( isset( $changes['product_id'] ) || isset( $changes['variation_id'] ) ) {
+		} elseif ( $is_replaced ) {
 			// Another product in the same line.
 			$item->delete_meta_data( self::LACKS_PARTS );
 			$this->added[ $item->get_order_id() ][ $item->get_id() ] = true;
@@ -118,6 +124,23 @@ final class Completeness {
 		}
 	}
 
+	/** At the end of the request: orders whose lines were stored alone. */
+	public function check_rest(): void {
+		foreach ( array_keys( $this->added + $this->changed ) as $id ) {
+			try {
+				// Read anew, because a kept order does not know of a line that was stored without it.
+				if ( 'shop_order' === OrderUtil::get_order_type( $id ) ) {
+					$this->check( new WC_Order( $id ) );
+				}
+			} catch ( Throwable $error ) {
+				wc_get_logger()->error( "The changed lines of order $id could not be checked: " . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+			}
+		}
+
+		$this->added   = array();
+		$this->changed = array();
+	}
+
 	/**
 	 * @param list<mixed> $items New ones.
 	 */
@@ -133,7 +156,7 @@ final class Completeness {
 		}
 	}
 
-	/** Every group whose units do not fit each other gets a note, once for the same units. */
+	/** Every group whose lines are not what was bought gets a note, once for the same lines. */
 	private function compare( WC_Order $order ): void {
 		$noted = $order->get_meta( self::NOTED );
 		$noted = is_array( $noted ) ? $noted : array();
@@ -142,30 +165,59 @@ final class Completeness {
 		foreach ( array_filter( $this->snapshots->all( $order ) ) as $group => $snapshot ) {
 			$lines = array_filter( $snapshot->lines(), static fn( array $line ): bool => ! $line['independent'] );
 			$items = $this->snapshots->items( $order )[ $group ] ?? array();
-			$units = array_map( static fn( string $path ): float => isset( $items[ $path ] ) ? (float) $items[ $path ]->get_quantity() : 0.0, array_combine( array_keys( $lines ), array_keys( $lines ) ) );
+			$units = array();
+			$other = array();
 
-			if ( self::fit( $lines, $units ) ) {
+			foreach ( $lines as $path => $line ) {
+				$units[ $path ] = isset( $items[ $path ] ) ? (float) $items[ $path ]->get_quantity() : 0.0;
+
+				if ( isset( $items[ $path ] ) && self::is_replaced( $items[ $path ], $line['product'] ) ) {
+					$other[ $path ] = $items[ $path ]->get_product_id() . '/' . $items[ $path ]->get_variation_id();
+				}
+			}
+
+			if ( array() === $other && self::fit( $lines, $units ) ) {
 				continue;
 			}
 
-			$now[ $group ] = $units;
+			$now[ $group ] = md5( (string) wp_json_encode( array( $units, $other ) ) );
 
-			// phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- A whole number comes back from the database as another type.
-			if ( ( $noted[ $group ] ?? null ) == $units ) {
+			if ( ( $noted[ $group ] ?? null ) === $now[ $group ] ) {
 				continue;
 			}
 
-			/* translators: 1: name of a product, 2: number of units. */
-			$text = array_map( static fn( array $line, float $count ): string => sprintf( __( '%1$s × %2$s', 'casoware-custom-choices' ), $line['name'], wc_format_localized_decimal( (string) $count ) ), $lines, $units );
+			$texts = array();
+
+			foreach ( $lines as $path => $line ) {
+				$name = $line['name'];
+
+				if ( isset( $other[ $path ] ) ) {
+					$product = $items[ $path ]->get_product();
+					/* translators: 1: name of the product that is in the order now, 2: name of the product that was bought. */
+					$name = sprintf( __( '%1$s in place of %2$s', 'casoware-custom-choices' ), $product instanceof WC_Product ? $product->get_name() : $items[ $path ]->get_name(), $name );
+				}
+
+				/* translators: 1: name of a product, 2: number of units. */
+				$texts[] = sprintf( __( '%1$s × %2$s', 'casoware-custom-choices' ), $name, wc_format_localized_decimal( (string) $units[ $path ] ) );
+			}
+
 			/* translators: 1: name of the main product, 2: list of products with their numbers of units. */
-			$order->add_order_note( sprintf( __( 'The lines of the configured product "%1$s" were changed and do not fit together any more. Now in the order: %2$s. Check what the customer gets; the build sheet has what was bought.', 'casoware-custom-choices' ), $lines[ Group::HOST ]['name'] ?? '', implode( ', ', $text ) ) );
+			$order->add_order_note( sprintf( __( 'The lines of the configured product "%1$s" were changed and do not fit together any more. Now in the order: %2$s. Check what the customer gets; the build sheet has what was bought.', 'casoware-custom-choices' ), $lines[ Group::HOST ]['name'] ?? '', implode( ', ', $texts ) ) );
 		}
 
-		// phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- As above.
-		if ( $now != $noted ) {
+		if ( $now !== $noted ) {
 			$order->update_meta_data( self::NOTED, $now );
 			$order->save_meta_data();
 		}
+	}
+
+	/**
+	 * Whether a line has another product than the one that was bought. WooCommerce forgets the ID of a deleted one.
+	 *
+	 * @param array<string, mixed> $bought As recorded.
+	 */
+	private static function is_replaced( WC_Order_Item_Product $item, array $bought ): bool {
+		return ! in_array( $item->get_product_id(), array( 0, $bought['productId'] ), true ) || ! in_array( $item->get_variation_id(), array( 0, $bought['variationId'] ?? 0 ), true );
 	}
 
 	/**

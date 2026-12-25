@@ -17,7 +17,8 @@ interface HostRules {
 	 *
 	 * @template K of array-key
 	 * @param array<K, array{int, int|null}> $hosts Product and variation.
-	 * @return array<K, bool|Throwable> By the same key. The error when nobody can say it; such a product may not be sold.
+	 * @return array<K, bool|Throwable> By the same key. The error when nobody can say it, and an UnclearHost, never false,
+	 *                                  while its definition is on hold; such a product may not be sold.
 	 */
 	public function need_configuration( array $hosts ): array;
 
