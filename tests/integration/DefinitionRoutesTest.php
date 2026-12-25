@@ -262,7 +262,7 @@ final class DefinitionRoutesTest extends StoreTestCase {
 
 		$paused = $this->move( $this->definition( 'cable' ), 'paused' );
 		$closed = $this->shop();
-		$this->assertSame( array( '', true, array( 'blocked' ) ), $closed );
+		$this->assertSame( array( '', false, array( 'blocked' ) ), $closed );
 
 		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}woocommerce_sessions" );
 		$trashed = $this->move( $paused, 'trashed' );
@@ -304,7 +304,7 @@ final class DefinitionRoutesTest extends StoreTestCase {
 
 		$trashed = $this->move( $paused, 'trashed' );
 		$this->assertSame( '1', $count() );
-		$this->assertSame( array( '', true, array( 'blocked' ) ), $this->shop() );
+		$this->assertSame( array( '', false, array( 'blocked' ) ), $this->shop() );
 		$this->assertSame( 'failure', $this->submit_classic_checkout( 'cod' )['result'] );
 		wc_clear_notices();
 		$this->next_request();

@@ -26,19 +26,23 @@ final readonly class ImpactPage {
 	/**
 	 * Numbers to add up over the parts.
 	 *
-	 * @return array{hosts: int, added: int, removed: int, kept: int, other: int, repriced: int, blocked: int}
+	 * @return array{hosts: int, added: int, removed: int, kept: int, other: int, repriced: int, blocked: int, onHold: int, withoutParts: int}
 	 */
 	public function counts(): array {
 		$counts = array_replace( array_fill_keys( array( 'added', 'removed', 'kept', 'other' ), 0 ), array_count_values( array_column( $this->rows, 'change' ) ) );
 
+		$sales = array_column( $this->rows, 'sale' );
+
 		return array(
-			'hosts'    => count( $this->rows ),
-			'added'    => $counts['added'],
-			'removed'  => $counts['removed'],
-			'kept'     => $counts['kept'],
-			'other'    => $counts['other'],
-			'repriced' => count( array_filter( $this->rows, static fn( ImpactRow $row ): bool => array() !== $row->prices ) ),
-			'blocked'  => count( array_filter( $this->rows, static fn( ImpactRow $row ): bool => array() !== $row->issues ) ),
+			'hosts'        => count( $this->rows ),
+			'added'        => $counts['added'],
+			'removed'      => $counts['removed'],
+			'kept'         => $counts['kept'],
+			'other'        => $counts['other'],
+			'repriced'     => count( array_filter( $this->rows, static fn( ImpactRow $row ): bool => array() !== $row->prices ) ),
+			'blocked'      => count( array_filter( $this->rows, static fn( ImpactRow $row ): bool => array() !== $row->issues ) ),
+			'onHold'       => count( array_keys( $sales, 'on_hold', true ) ),
+			'withoutParts' => count( array_keys( $sales, 'without_parts', true ) ),
 		);
 	}
 

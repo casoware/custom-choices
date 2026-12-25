@@ -8,10 +8,7 @@ use Casoware\CustomChoices\Catalog\Lockdown;
 use Casoware\CustomChoices\Catalog\LockdownReport;
 use Casoware\CustomChoices\Import\OpenCarts;
 use Casoware\CustomChoices\Storage\Database;
-use Casoware\CustomChoices\Storage\Definitions;
-use Casoware\CustomChoices\Storage\DefinitionStatus;
-use Casoware\CustomChoices\Storage\InForce;
-use Casoware\CustomChoices\Storage\StorageFailure;
+use Casoware\CustomChoices\Storage\References;
 
 /** What happens in the shop when the plugin is switched off now. */
 final readonly class ShutdownReport {
@@ -34,17 +31,11 @@ final readonly class ShutdownReport {
 		);
 	}
 
-	/** Without their table, those that were in force before. */
+	/** Those in force, and the paused and trashed ones that keep products from being sold without their parts. */
 	private static function definitions( Database $database ): int {
-		if ( ! Definitions::were_published() ) {
-			return 0;
-		}
+		$known = ( new References( $database ) )->look();
 
-		try {
-			return (int) $database->value( 'SELECT COUNT(*) FROM %i WHERE status = %s', Database::table( 'definitions' ), DefinitionStatus::Published->value );
-		} catch ( StorageFailure ) {
-			return count( ( new InForce( $database ) )->all() );
-		}
+		return count( array_unique( array_column( array( ...$known['in_force'], ...$known['on_hold'] ), 'id' ) ) );
 	}
 
 	public function is_harmless(): bool {
@@ -61,7 +52,7 @@ final readonly class ShutdownReport {
 			/* translators: %s: number of products and variations. */
 			array( $this->products->open, _n( '%s product is not sold on its own. Without the plugin, everybody who has its address can buy it.', '%s products are not sold on their own. Without the plugin, everybody who has their address can buy them.', $this->products->open, 'casoware-custom-choices' ) ),
 			/* translators: %s: number of definitions. */
-			array( $this->definitions, _n( '%s definition is published. Its products are sold without choices then.', '%s definitions are published. Their products are sold without choices then.', $this->definitions, 'casoware-custom-choices' ) ),
+			array( $this->definitions, _n( '%s definition is published, or paused with required parts. Its products are sold without choices then.', '%s definitions are published, or paused with required parts. Their products are sold without choices then.', $this->definitions, 'casoware-custom-choices' ) ),
 			/* translators: %s: number of carts. */
 			array( $this->carts, _n( '%s open cart has a configured product. Its parts become ordinary items at their ordinary prices.', '%s open carts have configured products. Their parts become ordinary items at their ordinary prices.', $this->carts, 'casoware-custom-choices' ) ),
 		);

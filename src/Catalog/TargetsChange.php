@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Catalog;
 
+use Casoware\CustomChoices\Engine\Catalog\HostProfile;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Scope;
 use Casoware\CustomChoices\Engine\Definition\Target;
@@ -29,6 +30,12 @@ final readonly class TargetsChange {
 	/** @var list<Scope> */
 	private array $after;
 
+	/** @var list<Scope> Of the definitions that keep hosts from being sold while nothing else applies, see References::look(). */
+	private array $held_before;
+
+	/** @var list<Scope> */
+	private array $held_after;
+
 	/** @var list<Target> Of the definition, as it is and as it will be. */
 	private array $targets;
 
@@ -42,16 +49,24 @@ final readonly class TargetsChange {
 	 * @param Definition|null $definition As it will be in force; null when it will not be.
 	 */
 	public function __construct( Database $database, private string $id, private ?Definition $definition ) {
-		$before = ( new References( $database ) )->in_force();
-		$others = array_values( array_filter( $before, static fn( Scope $scope ): bool => $scope->id !== $id ) );
+		$index  = new References( $database );
+		$known  = $index->look();
+		$before = $known['in_force'];
+		$held   = $known['on_hold'];
+		$is_own = static fn( Scope $scope ): bool => $scope->id === $id;
+		$others = array_values( array_filter( $before, static fn( Scope $scope ): bool => ! $is_own( $scope ) ) );
 		$after  = null === $definition ? $others : array( ...$others, $definition->scope() );
+		$own    = array( ...array_filter( $before, $is_own ), ...array_filter( $held, $is_own ) );
+		$stay   = null === $definition ? array_filter( $own, static fn( Scope $scope ): bool => $index->holds( $id, $scope->revision ) ) : array();
 
-		$this->hosts      = new TargetsHosts( $database );
-		$this->before     = $before;
-		$this->after      = $after;
-		$this->targets    = self::targets_of( array_filter( array( ...$before, ...$after ), static fn( Scope $scope ): bool => $scope->id === $id ), array( 'include' ) );
-		$this->variations = array_fill_keys( array_filter( array_column( self::targets_of( array( ...$before, ...$after ), array( 'include', 'exclude' ) ), 'variation_id' ) ), true );
-		$this->basis      = Json::hash( array( $id, $definition?->content_hash(), self::sorted( array_map( static fn( Scope $scope ): string => $scope->to_json(), $before ) ) ) );
+		$this->hosts       = new TargetsHosts( $database );
+		$this->before      = $before;
+		$this->after       = $after;
+		$this->held_before = $held;
+		$this->held_after  = array( ...array_filter( $held, static fn( Scope $scope ): bool => ! $is_own( $scope ) ), ...$stay );
+		$this->targets     = self::targets_of( array( ...$own, ...array_filter( $after, $is_own ) ), array( 'include' ) );
+		$this->variations  = array_fill_keys( array_filter( array_column( self::targets_of( array( ...$before, ...$after, ...$held ), array( 'include', 'exclude' ) ), 'variation_id' ) ), true );
+		$this->basis       = Json::hash( array( $id, $definition?->content_hash(), self::sorted( array_map( static fn( Scope $scope ): string => $scope->to_json(), array( ...$before, ...$held ) ) ) ) );
 	}
 
 	/**
@@ -73,28 +88,38 @@ final readonly class TargetsChange {
 		$profiles   = $this->hosts->profiles( $ids );
 		$before     = new Resolver( self::near( $this->before, $ids, $variations ) );
 		$after      = new Resolver( self::near( $this->after, $ids, $variations ) );
+		$held       = array( self::near( $this->held_before, $ids, $variations ), self::near( $this->held_after, $ids, $variations ) );
 		$found      = array();
 
 		foreach ( $profiles as $id => $profile ) {
 			$own  = array();
 			$like = array();
-			$sets = array( $before->resolve( $profile ), $after->resolve( $profile ) );
+			$main = self::change( $profile, $before, $after, $held );
 
 			foreach ( $variations[ $id ] ?? array() as $variation_id ) {
-				$host   = $profile->with_variation( $variation_id );
-				$change = isset( $this->variations[ $variation_id ] ) ? new HostChange( $id, $variation_id, $before->resolve( $host ), $after->resolve( $host ) ) : null;
+				$change = isset( $this->variations[ $variation_id ] ) ? self::change( $profile->with_variation( $variation_id ), $before, $after, $held ) : null;
 
-				if ( null === $change || $change->has( ...$sets ) ) {
+				if ( null === $change || $change->is_like( $main ) ) {
 					$like[] = $variation_id;
 				} else {
 					$own[] = $change;
 				}
 			}
 
-			array_push( $found, ...array_filter( array( new HostChange( $id, null, ...$sets, variation_ids: $like ), ...$own ), fn( HostChange $change ): bool => $change->concerns( $this->id ) ) );
+			array_push( $found, ...array_filter( array( new HostChange( $id, null, $main->before, $main->after, $like, $main->was_on_hold, $main->is_on_hold ), ...$own ), fn( HostChange $change ): bool => $change->concerns( $this->id ) ) );
 		}
 
 		return new TargetsPage( $found, $is_last ? null : (int) end( $ids ) );
+	}
+
+	/**
+	 * @param array{list<Scope>, list<Scope>} $held Before and after.
+	 */
+	private static function change( HostProfile $host, Resolver $before, Resolver $after, array $held ): HostChange {
+		$sets  = array( $before->resolve( $host ), $after->resolve( $host ) );
+		$holds = static fn( int $side ): bool => array() === $sets[ $side ]->revisions && array() === $sets[ $side ]->issues && array() !== Targets::holding( $held[ $side ], $host );
+
+		return new HostChange( $host->product_id, $host->variation_id, $sets[0], $sets[1], array(), $holds( 0 ), $holds( 1 ) );
 	}
 
 	/**

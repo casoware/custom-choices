@@ -197,7 +197,7 @@ final class Plugin {
 		$form->register();
 		$renderer->register();
 		$placement->register();
-		( new PausedForms( $quotes, $renderer ) )->register();
+		( new PausedForms( $quotes, $renderer, $placement ) )->register();
 		( new FormPlaces() )->register();
 		( new Shortcode( $placement ) )->register();
 		( new Block( $placement ) )->register();

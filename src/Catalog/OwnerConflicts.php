@@ -52,7 +52,7 @@ final readonly class OwnerConflicts {
 		}
 
 		foreach ( $this->targets->for_hosts( $hosts ) as $key => $definitions ) {
-			$found[ $hosts[ $key ][0] ][] = array() !== $definitions;
+			$found[ $hosts[ $key ][0] ][] = array() !== $definitions && ! ( $definitions instanceof UnclearHost && $definitions->is_on_hold() );
 		}
 
 		return array_map( static fn( array $of_product ): bool => ! in_array( false, $of_product, true ), array_filter( $found, static fn( array $of_product ): bool => in_array( true, $of_product, true ) ) );

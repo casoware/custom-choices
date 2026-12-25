@@ -16,6 +16,7 @@ use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\PriceEntry;
 use Casoware\CustomChoices\Engine\PriceList;
+use Casoware\CustomChoices\Engine\RequiredParts;
 use Casoware\CustomChoices\Engine\ResolvedSet;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\Refused;
@@ -92,7 +93,7 @@ final readonly class ImpactReport {
 			return array( $host );
 		}
 
-		return array_map( static fn( int $variation_id ): HostChange => new HostChange( $host->product_id, $variation_id, $host->before, $host->after ), $host->variation_ids );
+		return array_map( static fn( int $variation_id ): HostChange => new HostChange( $host->product_id, $variation_id, $host->before, $host->after, array(), $host->was_on_hold, $host->is_on_hold ), $host->variation_ids );
 	}
 
 	/**
@@ -117,7 +118,13 @@ final readonly class ImpactReport {
 			$host->before->key(),
 			$host->after->key(),
 			self::differences( $prices->of( self::readable( $host->before, $documents[0] ) ), $prices->of( self::readable( $host->after, $documents[1] ) ), $view->catalog ),
-			$this->issues( $host, self::of_set( $host->after, $documents[1] ), $view )
+			$this->issues( $host, self::of_set( $host->after, $documents[1] ), $view ),
+			match ( true ) {
+				$host->is_on_hold                                                               => 'on_hold',
+				array() !== $host->after->revisions || array() !== $host->after->issues         => null,
+				$host->was_on_hold || RequiredParts::are_in( self::readable( $host->before, $documents[0] ) ) => 'without_parts',
+				default                                                                         => null,
+			}
 		);
 	}
 

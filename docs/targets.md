@@ -30,8 +30,8 @@ With the same target width and the same priority nobody can say which one is mea
 
 ## Before a change
 
-**Publish…** shows what would happen before anything does: the products that the change reaches, which prices come, go or change, and the products that nobody could buy afterwards, for example because a required part has no price or no SKU.
+**Publish…** shows what would happen before anything does: the products that the change reaches, which prices come, go or change, and the products that nobody could buy afterwards, for example because a required part has no price or no SKU. It also names the products that are sold without their parts from then on, because they are no longer a target.
 
 ## When a definition is damaged
 
-Each published definition is stored with a checksum. When its text was changed in the database, for example by a broken restore, the products of this definition cannot be bought until it is published again, rolled back or paused. A paused one can go to the trash like any other. All others sell as usual. In lists, the button of such a product leads to its page, and a cart that already has it cannot be paid for until it is removed. WooCommerce → Status → Logs names the definition and what to do.
+Each published definition is stored with a checksum. When its text was changed in the database, for example by a broken restore, the products of this definition cannot be bought until it is published again or rolled back. Pausing it does not help, because nobody can say which parts they need. All others sell as usual. In lists, the button of such a product leads to its page, and a cart that already has it cannot be paid for until it is removed. WooCommerce → Status → Logs names the definition and what to do.

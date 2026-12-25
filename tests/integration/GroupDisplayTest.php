@@ -96,7 +96,7 @@ final class GroupDisplayTest extends StoreTestCase {
 	/**
 	 * Why a product has no form at the moment: what happens, and what undoes it.
 	 *
-	 * @return array<string, array{0: Closure(self): mixed, 1: Closure(self): mixed, 2?: string, 3?: string}> And what the shopper reads.
+	 * @return array<string, array{0: Closure(self): mixed, 1: Closure(self): mixed}>
 	 */
 	public static function closed_hosts(): array {
 		return array(
@@ -113,8 +113,6 @@ final class GroupDisplayTest extends StoreTestCase {
 			'its choices are paused' => array(
 				static fn() => DefinitionStore::open()->pause( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version ),
 				static fn() => DefinitionStore::open()->resume( 'cable', DefinitionStore::open()->find( 'cable' )->lock_version ),
-				'The choices of this product are no longer offered. Please remove it from your cart. Its page shows what you can order now.',
-				'View product',
 			),
 		);
 	}
@@ -133,14 +131,15 @@ final class GroupDisplayTest extends StoreTestCase {
 	 * @param Closure(self): mixed $open
 	 */
 	#[DataProvider( 'closed_hosts' )]
-	public function test_a_group_whose_product_has_no_form_can_only_be_removed( Closure $close, Closure $open, string $text = 'This product is not available at the moment. Please remove it from your cart, or try again later.', ?string $link = null ): void {
+	public function test_a_group_whose_product_has_no_form_can_only_be_removed( Closure $close, Closure $open ): void {
+		$text = 'This product is not available at the moment. Please remove it from your cart, or try again later.';
 		$close( $this );
 		$this->next_request();
 
 		$items = $this->items();
 		$this->assertSame( array( 'blocked', array( 'remove' ) ), $this->state_and_operations() );
 		$this->assertSame( $text, self::details( $items['host'] )['Please check'] );
-		$this->assertSame( $link, self::details( $items['host'] )[''] ?? null );
+		$this->assertArrayNotHasKey( '', self::details( $items['host'] ) );
 		$this->assertTrue( ( (array) ( (array) $items['host']['extensions'] )['casoware-custom-choices'] )['removable'] );
 
 		$page = $this->classic_cart();

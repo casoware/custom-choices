@@ -12,12 +12,16 @@ use Casoware\CustomChoices\Engine\InvalidInput;
  * When those cannot be read, or come back empty, this still tells the products that must not be sold without their
  * choices from all others.
  *
+ * It also has the paused and trashed definitions whose products would lack a part: an entry that is there although its
+ * definition is not published keeps those products from being sold. See References::hold().
+ *
  * Each definition has an option of its own that is not loaded with every page. It changes in the transaction that
  * starts or ends the definition, so two people who publish at the same time do not wait for each other. It is written
  * and read past the caches, which would keep what a transaction has taken back.
  */
 final readonly class InForce {
-	private const PREFIX = 'cwchoice_in_force_';
+	/** The MD5 of the key follows. */
+	public const PREFIX = 'cwchoice_in_force_';
 
 	public function __construct( private Database $database ) {}
 

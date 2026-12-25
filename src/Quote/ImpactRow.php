@@ -19,6 +19,9 @@ final readonly class ImpactRow {
 	 * @param string            $after  The same after the change.
 	 * @param list<PriceChange> $prices Only those that differ, in minor units; see PriceEntry for the path.
 	 * @param list<Issue>       $issues Why nobody could buy the host after the change. Empty when somebody could.
+	 * @param string|null       $sale   What happens to the sale of a host that has no choices after the change: `on_hold`
+	 *                                  when it would lack a part and nobody can buy it, `without_parts` when it is sold
+	 *                                  without the parts that it had to have. Null for anything else.
 	 */
 	public function __construct(
 		public int $product_id,
@@ -29,6 +32,7 @@ final readonly class ImpactRow {
 		public string $after,
 		public array $prices,
 		public array $issues,
+		public ?string $sale,
 	) {}
 
 	/**
@@ -44,6 +48,7 @@ final readonly class ImpactRow {
 			'after'       => $this->after,
 			'prices'      => $this->prices,
 			'issues'      => array_map( static fn( Issue $issue ): array => $issue->to_array(), $this->issues ),
+			'sale'        => $this->sale,
 		);
 	}
 }

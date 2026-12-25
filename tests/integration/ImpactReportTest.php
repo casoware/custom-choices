@@ -37,13 +37,15 @@ final class ImpactReportTest extends StoreTestCase {
 		$this->assertSame( array( 4711, 4712 ), $page->missing );
 		$this->assertSame(
 			array(
-				'hosts'    => 3,
-				'added'    => 3,
-				'removed'  => 0,
-				'kept'     => 0,
-				'other'    => 0,
-				'repriced' => 3,
-				'blocked'  => 0,
+				'hosts'        => 3,
+				'added'        => 3,
+				'removed'      => 0,
+				'kept'         => 0,
+				'other'        => 0,
+				'repriced'     => 3,
+				'blocked'      => 0,
+				'onHold'       => 0,
+				'withoutParts' => 0,
 			),
 			$page->counts()
 		);

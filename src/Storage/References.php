@@ -10,6 +10,7 @@ use Casoware\CustomChoices\Engine\Definition\ProductRef;
 use Casoware\CustomChoices\Engine\Definition\Scope;
 use Casoware\CustomChoices\Engine\Definition\Target;
 use Casoware\CustomChoices\Engine\InvalidInput;
+use Casoware\CustomChoices\Engine\RequiredParts;
 
 /**
  * The index of the published documents: which of them name a product, category, tag or attribute, and for which hosts
@@ -115,8 +116,24 @@ final readonly class References {
 	 * @return list<Scope>
 	 */
 	public function in_force( int ...$product_ids ): array {
+		return $this->look( ...$product_ids )['in_force'];
+	}
+
+	/**
+	 * The scopes of the published definitions, as in_force() has them, and those of the paused and trashed ones whose
+	 * products cannot be sold without their parts. The latter decide only for a product without a published definition.
+	 * Both come from the same statement.
+	 *
+	 * @return array{in_force: list<Scope>, on_hold: list<Scope>}
+	 */
+	public function look( int ...$product_ids ): array {
+		$nothing = array(
+			'in_force' => array(),
+			'on_hold'  => array(),
+		);
+
 		if ( ! Definitions::were_published() ) {
-			return array();
+			return $nothing;
 		}
 
 		try {
@@ -134,36 +151,36 @@ final readonly class References {
 
 			Repair::suspect();
 
-			return array_values( $this->in_force->all() );
+			// Of a paused one, too: without its table nobody can say that it is paused.
+			return array( 'in_force' => array_values( $this->in_force->all() ) ) + $nothing;
 		}
 
 		if ( null !== $scopes && ! Repair::is_lost() ) {
 			return $scopes;
 		}
 
-		$scopes ??= array();
-		$lost     = array_diff_key( $this->lost(), array_column( $scopes, 'revision', 'id' ) );
+		$scopes ??= $nothing;
+		$lost     = array_diff_key( $this->lost(), array_column( $scopes['in_force'], 'revision', 'id' ), array_column( $scopes['on_hold'], 'revision', 'id' ) );
 
 		// Either nobody knows yet, or it is over.
 		if ( Repair::is_lost() !== ( array() !== $lost ) ) {
 			Repair::suspect();
 		}
 
-		return array( ...$scopes, ...array_values( $lost ) );
+		return array( 'in_force' => array( ...$scopes['in_force'], ...array_values( $lost ) ) ) + $scopes;
 	}
 
 	/**
-	 * What was in force, and what the tables do not have any more as a published revision.
+	 * What was in force, or is on hold, and what the tables do not have any more as a revision.
 	 *
 	 * @return array<string, Scope> By key.
 	 */
 	public function lost(): array {
 		try {
 			$rows = $this->database->rows(
-				'SELECT d.definition_key FROM %i d JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision WHERE d.status = %s',
+				'SELECT d.definition_key FROM %i d JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision',
 				Database::table( 'definitions' ),
-				Database::table( 'revisions' ),
-				DefinitionStatus::Published->value
+				Database::table( 'revisions' )
 			);
 		} catch ( StorageFailure ) {
 			$rows = array();
@@ -185,7 +202,36 @@ final readonly class References {
 		}
 	}
 
-	/** Note that a definition is not in force any more. */
+	/**
+	 * Note that a definition was paused or moved to the trash, in the transaction that does it. Its products are sold
+	 * without choices from now on, unless they would lack a part. The entry of such a definition stays, and holds them.
+	 *
+	 * @param int $revision The published one.
+	 */
+	public function hold( string $key, int $revision ): void {
+		if ( ! $this->holds( $key, $revision ) ) {
+			$this->leave( $key );
+			return;
+		}
+
+		$document = $this->revisions->documents( array( $key => $revision ) )[ $key ] ?? null;
+
+		if ( null !== $document ) {
+			$this->in_force->write( array( $document->scope() ) );
+		}
+	}
+
+	/**
+	 * Whether the products of a definition would lack a part without it. When the revision is damaged, nobody knows; as
+	 * long as its entry says which products it was for, exactly those are not sold.
+	 */
+	public function holds( string $key, int $revision ): bool {
+		$document = $this->revisions->documents( array( $key => $revision ) )[ $key ] ?? null;
+
+		return null === $document ? $revision === $this->in_force->of( $key )?->revision : RequiredParts::are_in( array( $document ) );
+	}
+
+	/** Note that a definition is not in force any more and holds nothing. */
 	public function leave( string $key ): void {
 		$this->in_force->delete( $key );
 	}
@@ -237,10 +283,11 @@ final readonly class References {
 
 	/**
 	 * @param list<int> $product_ids See in_force().
-	 * @return list<Scope>|null Null when there is no definition at all, not even a draft.
+	 * @return array{in_force: list<Scope>, on_hold: list<Scope>}|null Null when there is no definition at all, not even a draft.
 	 */
 	private function in_tables( array $product_ids ): ?array {
 		$scopes  = array();
+		$held    = array();
 		$unknown = array();
 
 		foreach ( $this->entries( $product_ids ) as $row ) {
@@ -251,6 +298,10 @@ final readonly class References {
 			$key      = (string) $row['definition_key'];
 			$revision = (int) $row['published_revision'];
 			$scope    = '1' === $row['is_intact'] ? self::scope_in( (string) $row['scope'], $key, $revision ) : null;
+
+			if ( '1' !== $row['is_in_force'] ) {
+				$held[ $key ] = true;
+			}
 
 			if ( null !== $scope && '1' === $row['is_current'] ) {
 				$scopes[] = $scope;
@@ -263,7 +314,10 @@ final readonly class References {
 			array_push( $scopes, ...$this->without_index( $batch ) );
 		}
 
-		return $scopes;
+		return array(
+			'in_force' => array_values( array_filter( $scopes, static fn( Scope $scope ): bool => ! isset( $held[ $scope->id ] ) ) ),
+			'on_hold'  => array_values( array_filter( $scopes, static fn( Scope $scope ): bool => isset( $held[ $scope->id ] ) ) ),
+		);
 	}
 
 	/** Index a revision. The entry of the scope then belongs to this revision. */
@@ -398,8 +452,8 @@ final readonly class References {
 	}
 
 	/**
-	 * Every published definition, except those whose entry says that they are for one other product. When the table has no
-	 * definition at all, the only row has no key: where something was published, that is a loss.
+	 * Every definition that is published or holds its products, except those whose entry says that they are for one other
+	 * product. When the table has no definition at all, the only row has no key: where something was published, that is a loss.
 	 *
 	 * @param list<int> $product_ids None for every definition.
 	 * @return list<array<string, string|null>>
@@ -407,21 +461,26 @@ final readonly class References {
 	private function entries( array $product_ids ): array {
 		$definitions = Database::table( 'definitions' );
 		$published   = DefinitionStatus::Published->value;
-		$is_current  = 's.revision = d.published_revision AND s.content_hash = r.content_hash';
+		$columns     = 'd.definition_key, d.published_revision, d.status = %s AS is_in_force';
+		// Of the others, InForce has an entry for those that hold their products.
+		$counts     = '( d.status = %s OR ( d.status IN (%s, %s) AND EXISTS ( SELECT 1 FROM %i o WHERE o.option_name = CONCAT( %s, MD5( d.definition_key ) ) ) ) )';
+		$known      = array( $published, DefinitionStatus::Paused->value, DefinitionStatus::Trashed->value, Database::store_table( 'options' ), InForce::PREFIX );
+		$is_current = 's.revision = d.published_revision AND s.content_hash = r.content_hash';
 		// Without a product nothing is left out: the condition is then the number 0.
 		$is_other = array() === $product_ids ? '%d' : 's.product_id NOT IN (%d' . str_repeat( ', %d', count( $product_ids ) ) . ')';
 
 		try {
 			return $this->database->rows(
-				'SELECT d.definition_key, d.published_revision, s.scope, ' . self::IS_INTACT . " AS is_intact, $is_current AS is_current
+				"SELECT $columns, s.scope, " . self::IS_INTACT . " AS is_intact, $is_current AS is_current
 				FROM %i d LEFT JOIN %i s ON s.definition_id = d.id LEFT JOIN %i r ON r.definition_id = d.id AND r.revision = d.published_revision
-				WHERE d.status = %s AND NOT COALESCE( $is_other AND $is_current AND " . self::IS_INTACT . ', 0 )
-				UNION ALL SELECT NULL, NULL, NULL, 0, 0 FROM DUAL WHERE NOT EXISTS ( SELECT 1 FROM %i )',
+				WHERE $counts AND NOT COALESCE( $is_other AND $is_current AND " . self::IS_INTACT . ', 0 )
+				UNION ALL SELECT NULL, NULL, 0, NULL, 0, 0 FROM DUAL WHERE NOT EXISTS ( SELECT 1 FROM %i )',
+				$published,
 				$definitions,
 				Database::table( 'scopes' ),
 				Database::table( 'revisions' ),
-				$published,
-				0,
+				...$known,
+				...array( 0 ),
 				...$product_ids,
 				...array( $definitions )
 			);
@@ -430,7 +489,7 @@ final readonly class References {
 			Repair::suspect();
 			wc_get_logger()->warning( 'The index of the definitions cannot be read: ' . $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
 
-			return $this->database->rows( 'SELECT definition_key, published_revision, NULL AS scope, 0 AS is_intact, 0 AS is_current FROM %i WHERE status = %s', $definitions, $published );
+			return $this->database->rows( "SELECT $columns, NULL AS scope, 0 AS is_intact, 0 AS is_current FROM %i d WHERE $counts", $published, $definitions, ...$known );
 		}
 	}
 

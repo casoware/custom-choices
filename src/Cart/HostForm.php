@@ -30,19 +30,26 @@ final class HostForm {
 		}
 	}
 
-	/** Whether its page is open and has nothing to choose any more, as when its definition is paused. */
+	/** Whether it can be bought on its page, which has nothing to choose any more. */
 	public static function is_plain( QuoteService $quotes, int $product_id ): bool {
 		$product = wc_get_product( $product_id );
 
 		try {
-			return $product instanceof WC_Product && $product->is_purchasable() && $quotes->has_page( $product_id, null ) && null === self::placement( $quotes, $product );
+			return $product instanceof WC_Product && $product->is_purchasable() && $quotes->has_page( $product_id, null ) && null === self::placement( $quotes, $product ) && ! $quotes->is_on_hold( $product_id, self::variations( $product ) );
 		} catch ( Throwable ) {
 			return false;
 		}
 	}
 
 	private static function placement( QuoteService $quotes, WC_Product $product ): ?string {
-		return $quotes->placement( $product->get_id(), $product instanceof WC_Product_Variable ? array_map( intval( ... ), $product->get_children() ) : array() );
+		return $quotes->placement( $product->get_id(), self::variations( $product ) );
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private static function variations( WC_Product $product ): array {
+		return $product instanceof WC_Product_Variable ? array_values( array_map( intval( ... ), $product->get_children() ) ) : array();
 	}
 
 	/** The templates of WooCommerce leave the form out when there is nothing to put into the cart. */

@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Catalog\SalesModes;
+use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Storage\Database;
 use Casoware\CustomChoices\Storage\StoredDefinition;
@@ -167,8 +168,8 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertSame( array( 801, 300 ), array_keys( LiveCart::retail() ), 'Nothing left the cart' );
 		$this->assertSame( array(), $this->placed_orders() );
 
-		// Without the definition it sells as before.
-		DefinitionStore::open()->pause( $lamp->key, $lamp->lock_version );
+		// Once the definition lets it go, it sells as before.
+		DefinitionStore::open()->release( $lamp->key );
 		$this->next_request();
 		$this->assertSame( array(), $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] );
 		$this->assertSame( 'success', $this->submit_classic_checkout( 'cod' )['result'] );
@@ -277,7 +278,7 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertFalse( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
 
 		do_action( 'woocommerce_check_cart_items' );
-		DefinitionStore::open()->pause( $stored->key, $stored->lock_version );
+		DefinitionStore::open()->release( $stored->key );
 		$this->assertSame( array( 'lamp' => false ), $quotes->need_configuration( $lamp ) );
 		$this->assertIsString( WC()->cart->add_to_cart( 800, 1, 801, array( 'attribute_pa_mount' => 'desk' ) ) );
 	}
@@ -292,7 +293,7 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$in_cart = static fn(): ?string => $quotes->again_all( array( $group->id => $group->selection ) )[ $group->id ]->plan?->revisions;
 		$status( 'paused' );
 		$this->assertNull( $quotes->placement( 800, array( 801 ) ) );
-		$this->assertSame( array( false ), $quotes->need_configuration( $lamp, is_shown: true ) );
+		$this->assertInstanceOf( UnclearHost::class, $quotes->need_configuration( $lamp, is_shown: true )[0], 'On hold.' );
 
 		$status( 'published' );
 		$this->assertNull( $quotes->placement( 800, array( 801 ) ), 'Only a page may still say this.' );
@@ -302,7 +303,7 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertSame( 'lamp@1', $in_cart() );
 
 		$status( 'paused' );
-		$this->assertSame( '', $in_cart() );
+		$this->assertNull( $in_cart() );
 	}
 
 	/** Without the tables nothing can be said about a host, so it is not sold. */

@@ -132,6 +132,18 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	/**
+	 * Whether nobody can buy a product because the choices with its parts are taken off, see Targets. A variable one
+	 * is closed as a whole when that is so for each of its variations.
+	 *
+	 * @param list<int> $variation_ids Of the product.
+	 */
+	public function is_on_hold( int $product_id, array $variation_ids = array() ): bool {
+		$found = array_map( static fn( array|UnclearHost $answer ): bool => $answer instanceof UnclearHost && $answer->is_on_hold(), $this->targets->shown( array_map( static fn( ?int $id ): array => array( $product_id, $id ), array( null, ...$variation_ids ) ) ) );
+
+		return $found[0] || ( array() !== $variation_ids && ! in_array( false, array_slice( $found, 1 ), true ) );
+	}
+
+	/**
 	 * Look at many products at once, before placement() is asked for each.
 	 *
 	 * @param array<int, list<int>> $variation_ids By product.
@@ -564,8 +576,8 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	private static function refuse( UnclearHost $refusal ): Offer {
-		// OwnerConflicts writes that down once, and not for every page with the cart.
-		if ( ! $refusal->is_owned() ) {
+		// OwnerConflicts writes that down once, and not for every page with the cart. Whoever paused a definition knows it.
+		if ( ! $refusal->is_owned() && ! $refusal->is_on_hold() ) {
 			wc_get_logger()->critical( $refusal->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
 		}
 

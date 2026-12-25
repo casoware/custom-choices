@@ -24,7 +24,8 @@ use Casoware\CustomChoices\Storage\Transaction;
  *
  * Every call reads the store again, except shown() and around(). The index tells which documents need not be read; the documents of the definitions
  * that apply are always read. When one of those is damaged, or nobody can say which definitions apply, the host is
- * refused and every other product is sold as usual.
+ * refused and every other product is sold as usual. So is a host without any published definition that would lack a part
+ * because its own one is paused or in the trash.
  */
 final class Targets {
 	/** Answers that are kept at most, besides those of the last question. */
@@ -133,18 +134,22 @@ final class Targets {
 		}
 
 		$ids       = array_values( array_unique( array_column( $hosts, 0 ) ) );
-		$scopes    = $this->references->in_force( ...$ids );
-		$scopes    = null === $upcoming ? $scopes : array( ...array_values( array_filter( $scopes, static fn( Scope $scope ): bool => $scope->id !== $upcoming->id ) ), $upcoming->scope() );
+		$known     = $this->references->look( ...$ids );
+		$others    = static fn( Scope $scope ): bool => $scope->id !== $upcoming?->id;
+		$scopes    = array( ...array_values( array_filter( $known['in_force'], $others ) ), ...( null === $upcoming ? array() : array( $upcoming->scope() ) ) );
+		$held      = array_values( array_filter( $known['on_hold'], $others ) );
 		$resolver  = new Resolver( $scopes );
-		$profiles  = self::need_only_ids( $scopes ) ? array() : $this->hosts->profiles( $ids );
-		$sets      = array_map( static fn( array $host ): ResolvedSet => $resolver->resolve( ( $profiles[ $host[0] ] ?? new HostProfile( $host[0] ) )->with_variation( $host[1] ) ), $hosts );
+		$profiles  = self::need_only_ids( array( ...$scopes, ...$held ) ) ? array() : $this->hosts->profiles( $ids );
+		$profiles  = array_map( static fn( array $host ): HostProfile => ( $profiles[ $host[0] ] ?? new HostProfile( $host[0] ) )->with_variation( $host[1] ), $hosts );
+		$sets      = array_map( $resolver->resolve( ... ), $profiles );
 		$known     = null === $upcoming ? array() : array( $upcoming->id => $upcoming );
 		$documents = $known + $this->documents( array_diff_key( array_merge( ...array_column( $sets, 'revisions' ) ), $known ), null === $upcoming );
 
 		$found = array();
 
 		foreach ( $sets as $key => $set ) {
-			$found[ $key ] = self::read( $hosts[ $key ][0], $set, $documents );
+			$keys          = array() === $set->revisions && array() === $set->issues ? self::holding( $held, $profiles[ $key ] ) : array();
+			$found[ $key ] = array() === $keys ? self::read( $hosts[ $key ][0], $set, $documents ) : UnclearHost::on_hold( $hosts[ $key ][0], $keys );
 		}
 
 		return $found;
@@ -190,6 +195,14 @@ final class Targets {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * @param list<Scope> $held Of definitions that are paused or in the trash, see References::look().
+	 * @return list<string> Keys of those without which the host would lack a part.
+	 */
+	public static function holding( array $held, HostProfile $host ): array {
+		return array_values( array_unique( array_column( array_filter( $held, static fn( Scope $scope ): bool => null !== $scope->width( $host ) ), 'id' ) ) );
 	}
 
 	/**

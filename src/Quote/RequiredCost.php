@@ -9,7 +9,6 @@ use Casoware\CustomChoices\Catalog\VariationPrices;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Binding;
-use Casoware\CustomChoices\Engine\Definition\EffectType;
 use Casoware\CustomChoices\Engine\Definition\FieldNode;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
 use Casoware\CustomChoices\Engine\Definition\Node;
@@ -21,6 +20,7 @@ use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use Casoware\CustomChoices\Engine\PriceList;
+use Casoware\CustomChoices\Engine\RequiredParts;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
 
@@ -62,7 +62,7 @@ final readonly class RequiredCost {
 	 */
 	public static function matters( array $definitions ): bool {
 		foreach ( $definitions as $definition ) {
-			$demanded = self::demanded_by_rules( $definition );
+			$demanded = RequiredParts::demanded_by_rules( $definition );
 
 			foreach ( $definition->nodes as $node ) {
 				if ( self::can_cost( $node, $demanded ) ) {
@@ -194,7 +194,7 @@ final readonly class RequiredCost {
 	 * rules do to optional choices says nothing about the price.
 	 */
 	private static function is_ruled( Definition $definition ): bool {
-		$demanded = self::demanded_by_rules( $definition );
+		$demanded = RequiredParts::demanded_by_rules( $definition );
 		$open     = array_filter( $definition->nodes, static fn( Node $node ): bool => $node->required || isset( $demanded[ $node->id ] ) );
 		$decisive = array();
 
@@ -361,23 +361,6 @@ final readonly class RequiredCost {
 	 */
 	private static function first_values( object $ask ): array {
 		return array_map( static fn( array $values ): string => (string) ( $values[0] ?? '' ), get_object_vars( $ask ) );
-	}
-
-	/**
-	 * @return array<string, true> By ID of the node.
-	 */
-	private static function demanded_by_rules( Definition $definition ): array {
-		$demanded = array();
-
-		foreach ( $definition->rules as $rule ) {
-			foreach ( $rule->effects as $effect ) {
-				if ( EffectType::Require === $effect->type ) {
-					$demanded[ $effect->node ] = true;
-				}
-			}
-		}
-
-		return $demanded;
 	}
 
 	/**

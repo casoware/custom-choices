@@ -149,6 +149,7 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `reorder.php` | Above the cart: configured products of an earlier order that wait for a review |
 | `elsewhere.php` | What a product page shows when [the form is on another page](placement.md) |
 | `paused.php` | In place of the choices while [new configurations are paused](operate.md) |
+| `on-hold.php` | In place of the choices while a definition that brings needed parts [is paused](operate.md#pause-or-remove-one-definition) |
 
 Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.
 

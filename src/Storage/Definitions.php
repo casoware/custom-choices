@@ -183,9 +183,32 @@ final class Definitions {
 		return $this->put_in_force( $stored, $expected_revision, $old->canonical_json() );
 	}
 
-	/** Take a published definition out of force for a while. */
+	/**
+	 * Take a published definition out of force for a while. A product that would lack a part without it cannot be bought
+	 * until then: see References::hold().
+	 */
 	public function pause( string $key, int $lock_version ): StoredDefinition {
 		return $this->change( $this->expect( $key, $lock_version, DefinitionStatus::Published ), array( 'status' => DefinitionStatus::Paused->value ) );
+	}
+
+	/**
+	 * Let the products of a definition be sold without it, because something else completes them from now on. A published
+	 * one is paused, and one that is out of force already does not hold them any more.
+	 */
+	public function release( string $key ): ?StoredDefinition {
+		return $this->database->atomically(
+			function () use ( $key ): ?StoredDefinition {
+				$stored = $this->find( $key );
+
+				if ( DefinitionStatus::Published === $stored?->status ) {
+					$stored = $this->pause( $key, $stored->lock_version );
+				}
+
+				$this->references->leave( $key );
+
+				return $stored;
+			}
+		);
 	}
 
 	public function resume( string $key, int $lock_version ): StoredDefinition {
@@ -348,7 +371,7 @@ final class Definitions {
 				if ( $status !== $stored->status->value && DefinitionStatus::Published->value === $status ) {
 					$this->references->enter( $stored->key );
 				} elseif ( $status !== $stored->status->value && DefinitionStatus::Published === $stored->status ) {
-					$this->references->leave( $stored->key );
+					$this->references->hold( $stored->key, (int) $stored->published_revision );
 				}
 			}
 		);

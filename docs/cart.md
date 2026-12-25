@@ -39,13 +39,14 @@ A configured product that waits in a cart is checked again with every page.
 | It became cheaper | The new price and a message. Nothing to do. |
 | It became more expensive | "Please check", the new total, and "Accept new price" or "Reconfigure". The old price stays in the cart, and the checkout is closed. |
 | A choice is gone or sold out | "Please check" with the reason and "Reconfigure". The checkout is closed. |
+| The definition that brings its parts [is paused](operate.md#pause-or-remove-one-definition) | The same sentence as in the next row. The checkout is closed until the definition is back. |
 | Another plugin now charges for options of the product, too | "This product is not available at the moment. Please remove it from your cart, or try again later." The checkout is closed. The choices stay in the cart and work again as soon as [one of the two is gone](product-screen.md#options-of-two-plugins). |
 
 "Accept new price" agrees to the total that is written there. When the price changed once more since the page was loaded, nothing is accepted, and the page shows the newest one.
 
 All of this works without JavaScript in the shortcode pages.
 
-When the product itself cannot be configured now, because it is not for sale or it is sold out and has no form, there is no "Reconfigure". The shopper reads that it is not available and can remove it. When the product is still sold but its definition is paused or no longer applies to it, the shopper reads that its choices are no longer offered, and "View product" leads to its page. As soon as the product or its choices are back, everything in the cart is in order again.
+When the product itself cannot be configured now, because it is not for sale or it is sold out and has no form, there is no "Reconfigure". The shopper reads that it is not available and can remove it. When the product is still sold but its choices, all of them optional, are paused, or its definition no longer applies to it, the shopper reads that its choices are no longer offered, and "View product" leads to its page. As soon as the product or its choices are back, everything in the cart is in order again.
 
 When a part is missing, for example because other code took its row out of the cart, the checkout is closed until the shopper chooses "Reconfigure", where all answers are still filled in, or "Remove". Without the main product there is nothing to configure, and "Remove" at any part removes what is left.
 

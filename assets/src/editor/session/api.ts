@@ -108,6 +108,8 @@ export interface ImpactRow {
 	change: 'added' | 'removed' | 'kept' | 'other';
 	prices: PriceChange[];
 	issues: ( Issue & { message?: string } )[];
+	/** What happens to the sale when no choices are left. */
+	sale: 'on_hold' | 'without_parts' | null;
 }
 
 export interface ImpactPage {
@@ -119,7 +121,9 @@ export interface ImpactPage {
 		| 'kept'
 		| 'other'
 		| 'repriced'
-		| 'blocked',
+		| 'blocked'
+		| 'onHold'
+		| 'withoutParts',
 		number
 	>;
 	next: number | null;

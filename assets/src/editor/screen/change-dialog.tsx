@@ -55,6 +55,8 @@ const NOTHING: ImpactPage[ 'counts' ] = {
 	other: 0,
 	repriced: 0,
 	blocked: 0,
+	onHold: 0,
+	withoutParts: 0,
 };
 
 /** So many products are listed. The numbers count all of them. */
@@ -405,6 +407,9 @@ export function ChangeDialog( props: ChangeProps ) {
 					<WarningList warnings={ warnings } />
 				</>
 			) }
+			{ step === 'ready' && ! isRefused && (
+				<SaleNotes counts={ counts } />
+			) }
 			{ ! isRefused && rows.length > 0 && <Rows rows={ rows } /> }
 			<div className="cwchoice-dialog__buttons">
 				<Button
@@ -525,15 +530,17 @@ function NowAndThen( {
  * @param row.change
  * @param row.prices
  * @param row.issues
+ * @param row.sale
  */
-const isWorthARow = ( { change, prices, issues }: ImpactRow ) =>
+const isWorthARow = ( { change, prices, issues, sale }: ImpactRow ) =>
 	change === 'added' ||
 	change === 'removed' ||
 	prices.length > 0 ||
-	issues.length > 0;
+	issues.length > 0 ||
+	sale !== null;
 
 function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
-	const { hosts, added, removed, repriced, blocked } = counts;
+	const { hosts, added, removed, repriced, blocked, onHold } = counts;
 	const facts = [
 		sprintf(
 			/* translators: %d: number of products and variations with a price of their own. */
@@ -578,18 +585,18 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 				),
 				repriced
 			),
-		blocked > 0 &&
+		blocked + onHold > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
 				_n(
 					'%d cannot be bought then',
 					'%d cannot be bought then',
-					blocked,
+					blocked + onHold,
 					'casoware-custom-choices'
 				),
-				blocked
+				blocked + onHold
 			),
-		added + removed + repriced + blocked === 0 &&
+		added + removed + repriced + blocked + onHold === 0 &&
 			__( 'prices stay the same', 'casoware-custom-choices' ),
 	].filter( Boolean );
 
@@ -602,12 +609,48 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 	);
 }
 
+/**
+ * What to do about products that would be sold without a part that they need, or are not sold because of it.
+ *
+ * @param props
+ * @param props.counts
+ */
+function SaleNotes( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
+	return (
+		<>
+			{ counts.withoutParts > 0 && (
+				<p className="cwchoice-errors">
+					{ __(
+						'These choices bring parts that have to be chosen. Products that lose them are sold without the parts from then on, at their own price.',
+						'casoware-custom-choices'
+					) }
+				</p>
+			) }
+			{ counts.onHold > 0 && (
+				<p>
+					{ __(
+						'These choices bring parts that have to be chosen, so nobody can buy a product without them until this definition is published or resumed. To sell a product without its parts, take it out of the products of this definition and publish that. Publishing checks the whole definition: correct first what it reports, such as a part that is gone.',
+						'casoware-custom-choices'
+					) }
+				</p>
+			) }
+		</>
+	);
+}
+
 function Rows( { rows }: { rows: ImpactRow[] } ) {
 	const labels = {
 		added: __( 'gets these choices', 'casoware-custom-choices' ),
 		removed: __( 'loses these choices', 'casoware-custom-choices' ),
 		kept: __( 'keeps them', 'casoware-custom-choices' ),
 		other: '',
+	};
+	const sales = {
+		on_hold: __( 'cannot be bought then', 'casoware-custom-choices' ),
+		without_parts: __(
+			'is then sold without its parts',
+			'casoware-custom-choices'
+		),
 	};
 
 	return (
@@ -654,6 +697,11 @@ function Rows( { rows }: { rows: ImpactRow[] } ) {
 							</td>
 							<td>
 								{ labels[ row.change ] }
+								{ row.sale && (
+									<p className="cwchoice-errors">
+										{ sales[ row.sale ] }
+									</p>
+								) }
 								{ row.issues.map( ( issue, index ) => (
 									<p
 										key={ index }

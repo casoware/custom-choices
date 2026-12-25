@@ -68,6 +68,11 @@ final class Placement {
 		return $this->quotes->placement( $product->get_id(), self::variations( $product ) );
 	}
 
+	/** See QuoteService::is_on_hold(). */
+	public function is_on_hold( WC_Product $product ): bool {
+		return $this->quotes->is_on_hold( $product->get_id(), self::variations( $product ) );
+	}
+
 	/** Look at these products at once, before each is asked about. */
 	public function prepare( WC_Product ...$products ): void {
 		$variations = array();
@@ -107,6 +112,13 @@ final class Placement {
 		}
 
 		$product = wc_get_product( $product_id );
+
+		if ( $product instanceof WC_Product && self::is_visible( $product ) && in_array( $product->get_type(), self::TYPES, true ) && $this->is_on_hold( $product ) ) {
+			ob_start();
+			Template::render( 'on-hold', array() );
+
+			return (string) ob_get_clean();
+		}
 
 		if ( ! $product instanceof WC_Product || ! self::is_visible( $product ) || ! in_array( $product->get_type(), self::TYPES, true ) || null === $this->of( $product ) ) {
 			return current_user_can( 'edit_posts' )

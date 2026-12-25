@@ -190,6 +190,7 @@ final readonly class Switchover {
 						$event  = $undone;
 					} elseif ( $is_moving && array() === $state->legacy ) {
 						// The definition is out of force already, so this is the second half of the way back.
+						$this->definitions->release( DocumentBuilder::key( $host_id ) );
 						$this->bring_back( $state );
 						$active = null;
 						$event  = 'rolled_back';
@@ -369,23 +370,22 @@ final readonly class Switchover {
 	 */
 	private function retire( StoredDefinition $stored, int $host_id ): void {
 		if ( ! in_array( $stored->status, array( DefinitionStatus::Published, DefinitionStatus::Paused ), true ) || null === $stored->published_revision ) {
+			$this->definitions->release( $stored->key );
 			return;
 		}
 
-		$document = ( new Revisions( $this->database ) )->get( $stored->id, $stored->published_revision );
-		$now      = $stored;
+		$json = $this->last_revision( $stored );
+		$now  = $stored;
 
 		try {
-			$now = $this->definitions->save_draft( $stored->key, $stored->lock_version, $stored->title, self::for_nobody( null === $document ? $stored->draft : $document->canonical_json() ) );
+			$now = $this->definitions->save_draft( $stored->key, $stored->lock_version, $stored->title, self::for_nobody( $json ) );
 			$now = $this->definitions->publish( $stored->key, $now->lock_version, $now->published_revision );
-		} catch ( InvalidInput ) {
-			$now = $this->definitions->find( $stored->key ) ?? $now; // Rules have changed since. Out of force is what counts.
+		} catch ( InvalidInput ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+			// Rules have changed since. Out of force is what counts.
 		}
 
-		if ( DefinitionStatus::Published === $now->status ) {
-			$now = $this->definitions->pause( $stored->key, $now->lock_version );
-		}
-
+		// The product has its old dropdowns again, also when the last revision still names it.
+		$now   = $this->definitions->release( $stored->key ) ?? $now;
 		$draft = self::document( $stored->draft );
 
 		if ( isset( $draft->targets->include ) && is_array( $draft->targets->include ) ) {
@@ -444,18 +444,32 @@ final readonly class Switchover {
 
 	/**
 	 * Whether the last revision is for more than this product. Those would lose their options, also when the definition
-	 * is paused at the moment: whoever resumes it expects them back.
+	 * is paused or in the trash at the moment: whoever brings it back expects them, and until then they can be off sale.
 	 */
 	private function has_other_products( HostState $state ): bool {
 		$stored = $state->definition;
 
-		if ( null === $stored || null === $stored->published_revision || ! in_array( $stored->status, array( DefinitionStatus::Published, DefinitionStatus::Paused ), true ) ) {
+		if ( null === $stored?->published_revision ) {
 			return false;
 		}
 
-		$document = ( new Revisions( $this->database ) )->get( $stored->id, $stored->published_revision );
+		return array() !== self::other_targets( self::document( $this->last_revision( $stored ) ), $state->record->host_id );
+	}
 
-		return array() !== self::other_targets( self::document( null === $document ? $stored->draft : $document->canonical_json() ), $state->record->host_id );
+	/**
+	 * What was published last, as it was, also when the rules for a document have changed since. The way back does not
+	 * depend on them. The draft in place of a revision that is gone.
+	 *
+	 * @throws StorageFailure When somebody else changed it.
+	 */
+	private function last_revision( StoredDefinition $stored ): string {
+		$revisions = new Revisions( $this->database );
+
+		try {
+			return $revisions->get( $stored->id, (int) $stored->published_revision )?->canonical_json() ?? $stored->draft;
+		} catch ( InvalidInput ) {
+			return (string) $revisions->texts( array( $stored->key => (int) $stored->published_revision ) )[ $stored->key ]['document'];
+		}
 	}
 
 	/**

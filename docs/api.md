@@ -69,6 +69,7 @@ A selection that cannot be bought is answered with the status of its first issue
 - `requestId` is a random text of your choice, 8 to 64 letters, digits, `-` or `_`. It stands for one operation for seven days, also when the shopper logs in meanwhile.
 - Nothing is changed when an operation is refused. The error has a code such as `cwchoice_quote_changed`, and the issues in `data.issues`.
 - `owner_conflict` (409) means that nobody can buy the product for now, because [another plugin charges for options of it](product-screen.md#options-of-two-plugins). A quote has it as an issue, and the routes of WooCommerce answer with `cwchoice_owner_conflict`. A configured product in the cart is `blocked` until then and recovers by itself.
+- `on_hold` (409) means that nobody can buy the product because its definition is [paused or in the trash](operate.md#pause-or-remove-one-definition) and it needs parts from it. The routes of WooCommerce answer with `cwchoice_on_hold`.
 
 ### When something goes wrong
 
@@ -98,7 +99,7 @@ All routes begin with `/wp-json/casoware-custom-choices/v1/definitions`. A docum
 | `PUT /{id}` | Store `title` and `document` as the draft. It may be unfinished. Shoppers see no difference. |
 | `POST /{id}/clone` | An independent draft with new IDs, called `title` |
 | `POST /{id}/validate` | What would keep `document` from being published. It stores nothing. |
-| `POST /{id}/impact` | What `change` would do to the products of the store: `publish`, `pause`, `resume`, `trash`, or `rollback` with `revision` |
+| `POST /{id}/impact` | What `change` would do to the products of the store: `publish`, `pause`, `resume`, `trash`, or `rollback` with `revision`. `sale` of a row is `on_hold` when the product cannot be bought then because it needs parts, and `without_parts` when it is sold without them; `counts` has the numbers as `onHold` and `withoutParts`. |
 | `POST /{id}/publish` | Put the stored draft in force as a new revision. The first one keeps the number in the document, which can be up to 1,000,000; later ones count on from there. |
 | `POST /{id}/rollback` | Put the content of `toRevision` in force as a new revision. The draft stays. |
 | `POST /{id}/status` | Change to `paused`, `published`, `trashed` or `restored` |

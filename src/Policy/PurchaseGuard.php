@@ -24,6 +24,7 @@ final readonly class PurchaseGuard {
 	private const REQUIRED       = 'required';
 	private const LINKED_ITEM    = 'linked_item';
 	private const OWNER_CONFLICT = 'owner_conflict';
+	private const ON_HOLD        = 'on_hold';
 
 	public function __construct(
 		private ChildAddContext $context,
@@ -107,7 +108,8 @@ final readonly class PurchaseGuard {
 		return array_map(
 			static fn( string $code ): Denial => match ( $code ) {
 				self::REQUIRED       => Denial::because( $code, __( 'This product now comes with options. Please choose them on its page, or remove it from your cart.', 'casoware-custom-choices' ), self::status( $code ) ),
-				self::OWNER_CONFLICT => Denial::because( $code, __( 'This product is not available at the moment. Please remove it from your cart, or try again later.', 'casoware-custom-choices' ), self::status( $code ) ),
+				self::OWNER_CONFLICT,
+				self::ON_HOLD        => Denial::because( $code, __( 'This product is not available at the moment. Please remove it from your cart, or try again later.', 'casoware-custom-choices' ), self::status( $code ) ),
 				default              => self::denial( $code ),
 			},
 			array_filter( $refusals, is_string( ... ) )
@@ -156,11 +158,12 @@ final readonly class PurchaseGuard {
 
 		foreach ( $this->hosts->need_configuration( $open ) as $key => $answer ) {
 			$refusals[ $key ] = match ( true ) {
-				false === $answer                                                                    => null,
-				$answer instanceof Throwable && ! ( $answer instanceof UnclearHost && $answer->is_owned() ) => self::refuse_unknown( $open[ $key ][0], $answer ),
+				false === $answer                       => null,
+				$answer instanceof Throwable && ! ( $answer instanceof UnclearHost && ( $answer->is_owned() || $answer->is_on_hold() ) ) => self::refuse_unknown( $open[ $key ][0], $answer ),
 				// That it has choices is not told of a product whose page nobody can open.
-				! HostPage::is_open( ...$open[ $key ] )                                              => self::NOT_FOR_SALE,
-				default                                                                              => true === $answer ? self::REQUIRED : self::OWNER_CONFLICT,
+				! HostPage::is_open( ...$open[ $key ] ) => self::NOT_FOR_SALE,
+				true === $answer                        => self::REQUIRED,
+				default                                 => $answer->is_owned() ? self::OWNER_CONFLICT : self::ON_HOLD,
 			};
 		}
 
@@ -191,7 +194,8 @@ final readonly class PurchaseGuard {
 		return match ( $code ) {
 			self::REQUIRED       => 422,
 			self::LINKED_ITEM,
-			self::OWNER_CONFLICT => 409,
+			self::OWNER_CONFLICT,
+			self::ON_HOLD        => 409,
 			default              => 403,
 		};
 	}
@@ -201,7 +205,8 @@ final readonly class PurchaseGuard {
 			self::REQUIRED       => __( 'Please choose the options of this product on its page first.', 'casoware-custom-choices' ),
 			self::COMPONENT_ONLY => __( 'This product is only available as part of another product.', 'casoware-custom-choices' ),
 			self::LINKED_ITEM    => __( 'This item belongs to a configured product and cannot be bought or changed on its own.', 'casoware-custom-choices' ),
-			self::OWNER_CONFLICT => __( 'This product is not available at the moment.', 'casoware-custom-choices' ),
+			self::OWNER_CONFLICT,
+			self::ON_HOLD        => __( 'This product is not available at the moment.', 'casoware-custom-choices' ),
 			default              => __( 'This product is not for sale.', 'casoware-custom-choices' ),
 		};
 	}

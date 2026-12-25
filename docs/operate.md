@@ -14,6 +14,19 @@
 
 While paused, a product with required choices cannot be bought and says so. A product with optional choices is sold without them.
 
+## Pause or remove one definition
+
+**Pause…** and **Move to the trash…** in the editor take one definition out of force. What becomes of its products depends on what they would lack:
+
+| The last published revision has | Its products |
+|---|---|
+| A required choice that brings a product, also one that a rule can make required | Cannot be bought, and say so on their page, in lists and in the cart. Nobody buys a kit without its parts. |
+| Only optional choices, or required questions that bring no product, such as an engraving | Are sold without the choices |
+
+The dialog names the products of both kinds before anything happens. When another published definition is for the same product, that one alone decides.
+
+To sell such a product without its parts on purpose, take it out of **Where it applies** and publish. The dialog then says that it is sold without its parts. This works from a paused definition as well, and from one in the trash after **Restore**. If the draft cannot be published, the editor names what to correct first.
+
 ## Health
 
 **Tools → Site Health** checks the tables, the daily cleanup, the index, the products behind the choices, whether two plugins charge for the options of one product, and whether a pause or a lockdown is in force. `doctor` on the [command line](command-line.md) gives the same answers.
