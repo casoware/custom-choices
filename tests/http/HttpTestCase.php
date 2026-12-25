@@ -25,6 +25,11 @@ abstract class HttpTestCase extends TestCase {
 		wp_cache_flush();
 	}
 
+	/** Web requests say themselves that the store has changed. This process and the workers do not. */
+	public static function tearDownAfterClass(): void {
+		touch( Log::FOLDER . '/dirty' );
+	}
+
 	protected function tearDown(): void {
 		$violations = Log::violations();
 		Log::clear();
