@@ -77,6 +77,8 @@ const LEFT_OUT_META: Record< string, string > = {
 	_wc_order_attribution_user_agent: 'customer: the browser',
 	_cwchoice_recorded:
 		'note of a background job, when it has told other plugins of the order',
+	_cwchoice_work_order:
+		'order ID, and hashes of the items and the snapshot, which are compared',
 };
 
 /**
