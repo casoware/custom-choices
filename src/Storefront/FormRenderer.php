@@ -225,7 +225,7 @@ final class FormRenderer {
 					'errors' => $errors,
 					'notice' => self::notice( $state ),
 				),
-				'changes' => $state->changes,
+				'changes' => null === $state->changes ? null : array( 'id' => FormView::id( $id, 'changes' ) ) + $state->changes,
 				'fields'  => $form->fields(),
 				'removed' => $state->removed,
 				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),

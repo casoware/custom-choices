@@ -117,7 +117,7 @@ final readonly class ReorderPage {
 		$submission = ( new ReorderMatch( $this->quotes ) )->find( $build->selection );
 		$token      = $this->reviews->keep( $submission, null, 0, again: $id, is_first: true );
 
-		return add_query_arg( FormHandler::REVIEW, $token, $this->form_url( $product ) ) . '#' . FormView::id( $product, 'messages' );
+		return add_query_arg( FormHandler::REVIEW, $token, $this->form_url( $product ) ) . '#' . FormView::id( $product, 'changes' );
 	}
 
 	/**

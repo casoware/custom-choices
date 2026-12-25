@@ -1,8 +1,9 @@
 <?php
 /**
- * How a product that is ordered again differs from the one of the earlier order.
+ * How a product that is ordered again differs from the one of the earlier order. The link to the form leads here and
+ * moves the focus, so it needs its ID and tabindex.
  *
- * @var array{order: string, texts: list<string>} $view
+ * @var array{id: string, order: string, texts: list<string>} $view
  */
 
 declare( strict_types=1 );
@@ -10,7 +11,7 @@ declare( strict_types=1 );
 defined( 'ABSPATH' ) || exit;
 
 ?>
-<div class="cwchoice-changes">
+<div id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-changes" tabindex="-1">
 	<?php if ( array() === $view['texts'] ) : ?>
 		<p>
 			<?php
