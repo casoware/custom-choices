@@ -242,7 +242,9 @@ final class Plugin {
 		}
 
 		// WordPress also looks once a week in the background.
-		( new SiteHealth( $health ) )->register();
+		if ( is_admin() || wp_doing_cron() ) {
+			( new SiteHealth( $health ) )->register();
+		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			$publisher = new Publisher( $database, $definitions(), $check() );
