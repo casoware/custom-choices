@@ -80,6 +80,11 @@ final readonly class ClassicCart {
 	}
 
 	public function enqueue(): void {
+		// The blocks have a script of their own.
+		if ( has_block( 'woocommerce/cart' ) || has_block( 'woocommerce/checkout' ) ) {
+			return;
+		}
+
 		if ( ( ! is_cart() && ! is_checkout() ) || null === WC()->cart || array() === array_filter( WC()->cart->get_cart(), static fn( array $row ): bool => isset( $row['cwchoice'] ) ) ) {
 			return;
 		}
