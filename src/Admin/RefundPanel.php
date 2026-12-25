@@ -278,8 +278,8 @@ final readonly class RefundPanel {
 			'<input type="number" min="0" max="%1$d" step="1" value="0" data-cwchoice-units="%2$s"%3$s aria-label="%4$s"%5$s>',
 			$left,
 			esc_attr( $line->path ),
-			// How many come with one unit of the main product.
-			$line->per_host && Schedule::HOST !== $line->path ? sprintf( ' data-cwchoice-each="%d"', intdiv( $line->units, $host ) ) : '',
+			// How many come back with one unit of the main product. What the customer could leave out can be kept.
+			$line->per_host && ! $line->optional && Schedule::HOST !== $line->path ? sprintf( ' data-cwchoice-each="%d"', intdiv( $line->units, $host ) ) : '',
 			/* translators: %s: name of a product. */
 			esc_attr( sprintf( __( 'Units to return: %s', 'casoware-custom-choices' ), $name ) ),
 			disabled( $left, 0, false )

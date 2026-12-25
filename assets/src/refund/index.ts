@@ -223,7 +223,7 @@ class Panel {
 	}
 
 	/**
-	 * Parts that every unit of the main product has come back with it.
+	 * Parts that no unit of the main product is complete without come back with it.
 	 *
 	 * @param target
 	 */

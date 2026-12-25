@@ -11,7 +11,7 @@ You need the same permission as for the refund of WooCommerce.
 
     | Choice | Refunds |
     |---|---|
-    | Units | As many units of each item as you enter. The parts that belong to every unit of the main product follow its number; you can change them. |
+    | Units | As many units of each item as you enter. The parts that belong to every unit of the main product follow its number; you can change them. Accessories do not follow it. |
     | Everything that is left | All units and all money that were not refunded yet |
     | An amount | Money without any unit, such as for a scratch. It is taken from every item in proportion to what is left of it. |
 
