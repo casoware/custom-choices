@@ -88,22 +88,30 @@ final readonly class Capacity {
 	}
 
 	/**
-	 * The products in the cart are looked up together with the first one, because WooCommerce asks about each.
+	 * Each look at the store is a statement, and WooCommerce asks about every product of a list and every row of a
+	 * cart. So only the main product of a group in the cart is looked up, all of them together, and a product
+	 * whose own page or form this is.
 	 *
-	 * @return list<Definition> None when nobody can say which.
+	 * @return list<Definition> None also when nobody can say which.
 	 */
 	private function definitions( WC_Product $product ): array {
-		$hosts = array( self::host( $product ) );
+		$rows  = null === WC()->cart ? array() : WC()->cart->get_cart_contents();
+		$hosts = array_filter( array_column( array_filter( $rows, static fn( array $row ): bool => 'host' === ( $row['cwchoice']['path'] ?? null ) ), 'data' ), static fn( mixed $record ): bool => $record instanceof WC_Product );
 
-		foreach ( null === WC()->cart ? array() : WC()->cart->get_cart_contents() as $row ) {
-			if ( ( $row['data'] ?? null ) instanceof WC_Product ) {
-				$hosts[] = self::host( $row['data'] );
-			}
+		if ( ! in_array( $product, $hosts, true ) && ! self::is_on_offer( $product ) ) {
+			return array();
 		}
 
-		$found = $this->targets->shown( $hosts )[0];
+		$found = $this->targets->shown( array( self::host( $product ), ...array_map( self::host( ... ), array_values( $hosts ) ) ) )[0];
 
 		return $found instanceof UnclearHost ? array() : $found;
+	}
+
+	/** Whether the request shows the page of the product, an add form, or the variation that a shopper chose. */
+	private static function is_on_offer( WC_Product $product ): bool {
+		return ( is_product() && get_queried_object_id() === self::host( $product )[0] )
+			|| did_action( 'woocommerce_before_add_to_cart_form' ) > did_action( 'woocommerce_after_add_to_cart_form' )
+			|| doing_action( 'wc_ajax_get_variation' );
 	}
 
 	/**
