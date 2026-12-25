@@ -150,6 +150,7 @@ final class PickListSheets {
 				$is_host || ! $build->is_known || ( 1 === $build->quantity && ( null === $each || $each === $part->units ) ) => '',
 				/* translators: %s: number of units in every finished product. */
 				null !== $each => sprintf( __( '%s each', 'casoware-custom-choices' ), Units::text( $each ) ),
+				/* translators: below a number of units: they do not grow with the number of finished products. */
 				default        => __( 'once', 'casoware-custom-choices' ),
 			};
 			/* translators: %s: length, width and height of a product, with their unit. */

@@ -16,10 +16,12 @@ final readonly class Unlisted {
 
 	/** The reason, for people. */
 	public function text(): string {
-		return '' === $this->status
+		if ( '' === $this->status ) {
 			/* translators: %s: number of an order. */
-			? sprintf( __( 'There is no order #%s.', 'casoware-custom-choices' ), $this->number )
-			/* translators: 1: number of an order, 2: its status, 3: list of statuses. */
-			: sprintf( __( 'Order #%1$s is not on the list, because its status is "%2$s". Listed are: %3$s.', 'casoware-custom-choices' ), $this->number, wc_get_order_status_name( $this->status ), implode( ', ', OrderStatuses::names() ) );
+			return sprintf( __( 'There is no order #%s.', 'casoware-custom-choices' ), $this->number );
+		}
+
+		/* translators: 1: number of an order, 2: its status, 3: list of statuses. */
+		return sprintf( __( 'Order #%1$s is not on the list, because its status is "%2$s". Listed are: %3$s.', 'casoware-custom-choices' ), $this->number, wc_get_order_status_name( $this->status ), implode( ', ', OrderStatuses::names() ) );
 	}
 }
