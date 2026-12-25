@@ -1,6 +1,6 @@
 {
     "name": "casoware/custom-choices",
-    "description": "Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.",
+    "description": "Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.",
     "type": "wordpress-plugin",
     "license": "MIT",
     "require": {

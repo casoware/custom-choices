@@ -82,7 +82,7 @@ final class GitHubReleaseUpdater {
 			'download_link' => $package,
 			'external'      => true,
 			'sections'      => array(
-				'description' => '<p>' . esc_html__( 'Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.', 'casoware-custom-choices' ) . '</p>',
+				'description' => '<p>' . esc_html__( 'Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.', 'casoware-custom-choices' ) . '</p>',
 				'changelog'   => '<p>' . esc_html__( 'See the GitHub Releases page for release notes and downloadable packages.', 'casoware-custom-choices' ) . '</p>',
 			),
 		);

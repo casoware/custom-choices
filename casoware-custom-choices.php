@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       Casoware Custom Choices
- * Description:       Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
+ * Description:       Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
  * x-release-please-start-version
  * Version:           0.0.0
  * x-release-please-end
