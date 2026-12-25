@@ -1,7 +1,7 @@
 // Offline check of the vectors, the definitions and the schemas. Node 20 or newer, no dependencies.
 // It evaluates each definition with a small independent oracle and compares the result with the expected rows,
 // demand and first error. It does not run WooCommerce. Do not port it to PHP: the plugin's evaluator is written
-// from SPEC.md, so that two independent implementations have to agree.
+// on its own, so that two independent implementations have to agree.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');

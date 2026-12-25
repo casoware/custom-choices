@@ -5,7 +5,7 @@
     "input is a full Selection (selection.schema.json). context holds harness arrangements, never customer input: catalogPatch is a shallow patch per product before the first action, existingDemand is demand from unrelated cart rows per stock owner, existingRetail is unrelated retail rows per product.",
     "Definitions come from definitions.json, including its patch for the case ID.",
     "Default action is one commit. commit:X names the request ID. restore reloads the cart from the session. undo restores the last removed group. edit patches answers of the open group; edit:X names the group committed as X. updateCatalog changes live products between actions. reorder starts from an empty cart.",
-    "expect is a partial assertion compared by key. error is the first issue in the evaluation order of SPEC section 2.2. A rejected commit adds no rows; a rejected later action leaves the cart as it was.",
+    "expect is a partial assertion compared by key. error is the first issue in the order of evaluation: structure, revision and host, rules and answers, slots, eligibility and stock (reported together), price and packages; within one of these, in the display order of the nodes. A rejected commit adds no rows; a rejected later action leaves the cart as it was.",
     "rows is [occurrence path, concrete product or variation ID, units, extended minor units] for each group. demand counts group units per quantity-managed stock owner. cartSubtotal and cartDemand include unrelated retail rows."
   ],
   "defaults": {

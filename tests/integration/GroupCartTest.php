@@ -343,7 +343,7 @@ final class GroupCartTest extends StoreTestCase {
 		$this->assertTrue( LiveCart::groups()->undo( 'request-undo', $group->id )->is_done() );
 	}
 
-	/** SPEC 4.1, "Change after commit". */
+	/** A price that went down after the commit applies at once, and the shopper is told. */
 	public function test_a_lower_price_applies_with_a_notice(): void {
 		$group = LiveCart::add( Selections::lamp( 2 ) );
 		$this->patch_catalog( array( 801 => array( 'active' => 2500 ) ) );

@@ -15,7 +15,7 @@ final class OfferRulesTest extends TestCase {
 
 	private const OWN = '[{"op": "add", "path": "/choices/0/independent", "value": true}]';
 
-	/** SPEC 2.1, "Link modes": without a word from the shopper, an accessory belongs to the host. */
+	/** Without a word from the shopper, an accessory belongs to the host. */
 	#[DataProvider( 'links' )]
 	public function test_who_decides_about_the_link( string $link, ?bool $asked, ?bool $independent, string $refusal = '' ): void {
 		$plan = Workbench::plan(

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Definition, schema version 1",
-  "description": "R1 core plus the kit and guided parts used by the vectors. Later releases extend it as SPEC section 2.1 describes.",
+  "description": "R1 core plus the kit and guided parts used by the vectors. Later releases extend it.",
   "type": "object",
   "required": ["schemaVersion", "id", "revision", "preset", "targets", "nodes", "rules"],
   "additionalProperties": false,
