@@ -26,6 +26,7 @@ final readonly class Limits {
 			'amount' === $control['type']                  => array( $this->range( $control, $this->money( ... ) ), $this->step( $control, $this->money( ... ) ) ),
 			'number' === $control['type']                  => array( $this->range( $control, $this->numbers->write( ... ) ), $this->step( $control, $this->numbers->write( ... ) ) ),
 			isset( $control['select'] )                    => array( $control['multiple'] ? self::selected( $control['select']['min'], $control['select']['max'] ) : '' ),
+			isset( $control['fill'] )                      => array( self::filled( $control['fill']['min'], $control['fill']['max'] ) ),
 			array_key_exists( 'maxSelected', $control )    => array( self::selected( $control['minSelected'], $control['maxSelected'] ) ),
 			'url' === $control['type']                     => array( __( 'starting with https:// or http://', 'casoware-custom-choices' ), self::characters( $control['minGraphemes'] ?? null, $control['maxGraphemes'] ?? null ) ),
 			default                                        => array( self::characters( $control['minGraphemes'] ?? null, $control['maxGraphemes'] ?? null ), self::charset( $control['charset'] ?? 'any' ) ),
@@ -145,6 +146,28 @@ final readonly class Limits {
 			'digits'       => __( 'digits only', 'casoware-custom-choices' ),
 			'alphanumeric' => __( 'letters and digits only', 'casoware-custom-choices' ),
 			default        => '',
+		};
+	}
+
+	/** How many units of all products together. */
+	private static function filled( int $min, int $max ): string {
+		return match ( true ) {
+			$min === $max => sprintf(
+				/* translators: %s: number of items that fill a box. */
+				_n( '%s item in total', '%s items in total', $max, 'casoware-custom-choices' ),
+				number_format_i18n( $max )
+			),
+			$min > 0      => sprintf(
+				/* translators: 1: smallest and 2: largest number of items in a box. */
+				__( '%1$s to %2$s items in total', 'casoware-custom-choices' ),
+				number_format_i18n( $min ),
+				number_format_i18n( $max )
+			),
+			default       => sprintf(
+				/* translators: %s: largest number of items in a box. */
+				_n( 'Up to %s item in total', 'Up to %s items in total', $max, 'casoware-custom-choices' ),
+				number_format_i18n( $max )
+			),
 		};
 	}
 

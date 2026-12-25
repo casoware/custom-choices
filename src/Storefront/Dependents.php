@@ -144,7 +144,7 @@ final readonly class Dependents {
 		}
 
 		// Zero units of a product are none.
-		return array_values( array_filter( 'slot' === $control['kind'] ? array() : $control['products'] ?? array(), static fn( array $product ): bool => 'answer' !== $product['per'] || 1 === preg_match( '/[1-9]/', (string) $answer ) ) );
+		return array_values( array_filter( in_array( $control['kind'], FormView::LISTS, true ) ? array() : $control['products'] ?? array(), static fn( array $product ): bool => 'answer' !== $product['per'] || 1 === preg_match( '/[1-9]/', (string) $answer ) ) );
 	}
 
 	/**
@@ -160,7 +160,7 @@ final readonly class Dependents {
 		foreach ( $offer->plan->controls ?? array() as $view ) {
 			$control = $form[ $view->path ];
 			$answer  = $submission->answer( $view->path );
-			$choices = 'slot' === $view->kind ? $submission->choices( $view->path ) : array();
+			$choices = in_array( $view->kind, FormView::LISTS, true ) ? $submission->choices( $view->path ) : array();
 
 			// Questions about a product go with it.
 			if ( array() !== array_filter( $inside, static fn( string $path ): bool => str_starts_with( $view->path, "$path/" ) ) ) {

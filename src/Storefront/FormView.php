@@ -27,7 +27,11 @@ final readonly class FormView {
 		'multiselect' => 'options',
 		'swatch'      => 'options',
 		'images'      => 'options',
+		'box'         => 'slot',
 	);
+
+	/** Kinds whose answer is one or more products of a list. */
+	public const LISTS = array( 'slot', 'box' );
 
 	private int $decimals;
 	private PriceText $prices;
@@ -158,7 +162,7 @@ final readonly class FormView {
 		return array_replace(
 			$common,
 			match ( true ) {
-				'slot' === $control['kind']    => $this->slot( $control ),
+				in_array( $control['kind'], self::LISTS, true ) => $this->slot( $control ),
 				'display' === $control['kind'] => array(
 					'content' => $control['content'],
 					'image'   => self::image( $control['imageId'] ?? null, 'large', $control['label'] ),
