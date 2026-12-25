@@ -104,13 +104,13 @@ final class PickListFileTest extends StoreTestCase {
 	 * @param list<string>   $notes
 	 */
 	private static function sheet( array $lines, array $notes = array() ): OrderSheet {
-		return new OrderSheet( 7, '7', new WC_DateTime( '2026-12-24 12:00:00' ), 'processing', $lines, array(), $notes );
+		return new OrderSheet( '7', new WC_DateTime( '2026-12-24 12:00:00' ), 'processing', $lines, array(), $notes );
 	}
 
 	/**
 	 * @param list<string> $details
 	 */
 	private static function line( string $sku = 'SKU', string $name = 'Name', array $details = array(), int|float $units = 1 ): PickLine {
-		return new PickLine( '', '', '', '', '', null, 1, 0, $sku, $name, $details, $units, 0, true, '' );
+		return new PickLine( '', '', '', '', '', null, 1, 0, $sku, $name, $details, $units, 0, false, true, '' );
 	}
 }

@@ -222,14 +222,15 @@ final class PickListTest extends StoreTestCase {
 		$sheet = $this->sheet( $order );
 
 		$this->assertSame( array( 2, 2, 1, 1, 1, 3 ), array_column( self::picked( $sheet ), 2 ) );
-		$this->assertSame( array(), $sheet->notes );
-		$this->assertSame( array( array( 'Money was refunded for this product without a unit.' ), array() ), array_column( $sheet->builds, 'notes' ) );
+		$money = 'Money was refunded, but no unit. Check whether these are still wanted: Cab - Black (CAB-BLK)';
+		$this->assertSame( array( $money ), $sheet->notes );
+		$this->assertSame( array( array( $money ), array() ), array_column( $sheet->builds, 'notes' ) );
 
 		// Nobody knows what this one was for.
 		$refund = $this->refund( $order, array(), '7.00' );
 		$note   = "Refund #$refund returned money and does not say for what. Check whether everything is still wanted.";
 		$sheet  = $this->sheet( $order );
-		$this->assertSame( array( $note ), $sheet->notes );
+		$this->assertSame( array( $money, $note ), $sheet->notes );
 		$this->assertSame( array( $note ), $sheet->builds[1]->notes );
 		$this->assertSame( array( 2, 2, 1, 1, 1, 3 ), array_column( self::picked( $sheet ), 2 ) );
 	}
@@ -272,6 +273,20 @@ final class PickListTest extends StoreTestCase {
 		$this->assertSame( $notes, $sheet->notes );
 		$this->assertSame( $notes, $sheet->builds[0]->notes );
 		$this->assertSame( array(), $sheet->builds[1]->notes );
+	}
+
+	/** Nothing in the items tells that it ever was there. */
+	public function test_a_build_that_was_removed_as_a_whole_is_said(): void {
+		$order = $this->cable_and_more();
+
+		foreach ( ( new SnapshotRepository() )->items( $order )[ $this->group( $order, 'length' ) ] as $item ) {
+			$order->remove_item( $item->get_id() );
+		}
+
+		$order->save();
+		$sheet = $this->sheet( $order );
+		$this->assertSame( array( 'DEMO-LAMP', 'DEMO-CLIP', 'ADAPTER' ), array_column( self::picked( $sheet ), 0 ) );
+		$this->assertSame( array( 'No longer in this order, with all its parts: Cab - Black' ), $sheet->notes );
 	}
 
 	public function test_a_build_without_its_main_product_is_still_listed(): void {

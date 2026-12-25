@@ -31,12 +31,16 @@ final readonly class PickList {
 	/** Outcome of a question that was not answered. */
 	private const OMITTED = 'omitted';
 
+	/** Metadata of the order with the record of a group, whose ID follows. See SnapshotRepository. */
+	private const SNAPSHOT = '_cwchoice_snapshot_';
+
 	public function __construct( private SnapshotRepository $snapshots ) {}
 
 	public function of( WC_Order $order ): OrderSheet {
 		$returned = Returned::of( $order );
 		$records  = array();
 		$items    = array();
+		$all      = array();
 		$lines    = array();
 		$builds   = array();
 		$notes    = array();
@@ -66,7 +70,8 @@ final readonly class PickList {
 		}
 
 		foreach ( $items as list( $item, $group ) ) {
-			$line = self::line( $item, $returned, null === $group ? null : $records[ $group ], $hosts[ $group ?? '' ] ?? '' );
+			$line  = self::line( $item, $returned, null === $group ? null : $records[ $group ], $hosts[ $group ?? '' ] ?? '' );
+			$all[] = $line;
 
 			if ( null !== $group ) {
 				$builds[ $group ][] = $line;
@@ -82,24 +87,29 @@ final readonly class PickList {
 			}
 		}
 
-		$paid_back = array_intersect_key( array_column( array_map( static fn( array $entry ): array => array( $entry[0]->get_id(), $entry[1] ), $items ), 1, 0 ), $returned->money );
-		$unnamed   = array_map( self::unnamed( ... ), $returned->unnamed );
-		$made      = array();
+		$unnamed = array_map( self::unnamed( ... ), $returned->unnamed );
+		$made    = array();
 
 		foreach ( $builds as $group => $parts ) {
 			$differences = self::differences( $parts, $records[ $group ], $hosts[ $group ] );
-			$made[]      = self::build( (string) $group, $parts, $records[ $group ], $hosts[ $group ], array( ...$differences, ...self::refunds( $parts, in_array( $group, $paid_back, true ) ), ...$unnamed ) );
+			$made[]      = self::build( (string) $group, $parts, $records[ $group ], $hosts[ $group ], array( ...$differences, ...self::refunds( $parts ), ...$unnamed ) );
 
 			array_push( $notes, ...$differences );
 		}
 
-		array_push( $notes, ...$unnamed );
+		foreach ( $this->snapshots_without_items( $order, $records ) as $snapshot ) {
+			$name = Record::of( $snapshot )->lines[ Group::HOST ]['name'] ?? $snapshot->group_id();
+			/* translators: %s: name of a configured product. */
+			$notes[] = sprintf( __( 'No longer in this order, with all its parts: %s', 'casoware-custom-choices' ), self::plain( $name ) );
+		}
+
+		array_push( $notes, ...self::money( $all ), ...$unnamed );
 
 		if ( array() === $lines ) {
 			$notes[] = __( 'There is nothing to pick for this order.', 'casoware-custom-choices' );
 		}
 
-		return new OrderSheet( $order->get_id(), (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes );
+		return new OrderSheet( (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes );
 	}
 
 	private static function line( WC_Order_Item_Product $item, Returned $returned, ?Record $record, string $host ): PickLine {
@@ -140,6 +150,7 @@ final readonly class PickList {
 			$details,
 			max( 0, Units::of( (float) $item->get_quantity() - $back ) ),
 			$back,
+			isset( $returned->money[ $item->get_id() ] ),
 			$is_same ? isset( $record->packed[ $recorded['path'] ] ) : null === $product || ! $product->is_virtual(),
 			null !== $product && $product->has_dimensions() ? html_entity_decode( wc_format_dimensions( $product->get_dimensions( false ) ), ENT_QUOTES, 'UTF-8' ) : ''
 		);
@@ -242,10 +253,9 @@ final readonly class PickList {
 	 * What was refunded of a build.
 	 *
 	 * @param list<PickLine> $parts
-	 * @param bool           $has_money Whether money went back without a unit.
 	 * @return list<string>
 	 */
-	private static function refunds( array $parts, bool $has_money ): array {
+	private static function refunds( array $parts ): array {
 		$found = array();
 
 		if ( 0 === count( array_filter( $parts, static fn( PickLine $part ): bool => $part->units > 0 ) ) ) {
@@ -259,11 +269,41 @@ final readonly class PickList {
 			}
 		}
 
-		if ( $has_money ) {
-			$found[] = __( 'Money was refunded for this product without a unit.', 'casoware-custom-choices' );
+		return array( ...$found, ...self::money( $parts ) );
+	}
+
+	/**
+	 * Refunds of money leave the units as they are: it can be for a scratch, or for all of it.
+	 *
+	 * @param list<PickLine> $lines
+	 * @return list<string>
+	 */
+	private static function money( array $lines ): array {
+		$names = array_map( self::title( ... ), array_filter( $lines, static fn( PickLine $line ): bool => $line->has_money && $line->units > 0 ) );
+
+		/* translators: %s: list of products. */
+		return array() === $names ? array() : array( sprintf( __( 'Money was refunded, but no unit. Check whether these are still wanted: %s', 'casoware-custom-choices' ), implode( ', ', array_unique( $names ) ) ) );
+	}
+
+	/**
+	 * Of configured products that somebody removed as a whole.
+	 *
+	 * @param array<string, Record|null> $present By group.
+	 * @return list<Snapshot>
+	 */
+	private function snapshots_without_items( WC_Order $order, array $present ): array {
+		$gone = array();
+
+		foreach ( $order->get_meta_data() as $meta ) {
+			$group    = str_starts_with( (string) $meta->key, self::SNAPSHOT ) ? substr( (string) $meta->key, strlen( self::SNAPSHOT ) ) : '';
+			$snapshot = '' === $group || array_key_exists( $group, $present ) ? null : $this->snapshots->read( $order, $group );
+
+			if ( null !== $snapshot ) {
+				$gone[] = $snapshot;
+			}
 		}
 
-		return $found;
+		return $gone;
 	}
 
 	private static function unnamed( int $refund_id ): string {

@@ -16,7 +16,6 @@ final readonly class OrderSheet {
 	 * @param list<string>   $notes  What the list does not say by itself, in words.
 	 */
 	public function __construct(
-		public int $id,
 		public string $number,
 		public ?WC_DateTime $created,
 		public string $status,

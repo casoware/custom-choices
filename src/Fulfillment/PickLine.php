@@ -20,6 +20,7 @@ final readonly class PickLine {
 	 * @param list<string> $details     What tells it from others with the same SKU, such as `Color: Blue`.
 	 * @param int|float    $units       What the customer still gets, after refunds.
 	 * @param int|float    $returned    What was refunded.
+	 * @param bool         $has_money   Whether a refund returned money for it without a unit.
 	 * @param bool         $is_goods    Whether somebody has to take it off a shelf.
 	 * @param string       $size        The dimensions that the product has now, with their unit. Empty when not known.
 	 */
@@ -37,6 +38,7 @@ final readonly class PickLine {
 		public array $details,
 		public int|float $units,
 		public int|float $returned,
+		public bool $has_money,
 		public bool $is_goods,
 		public string $size,
 	) {}
