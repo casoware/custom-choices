@@ -83,13 +83,10 @@ final class FormRenderer {
 
 	/** The styles belong into the head, which is written before the form. */
 	public function prepare_page(): void {
-		if ( ! self::has_request() && ! $this->quotes->accepts_new() ) {
-			return;
-		}
+		$product  = is_product() ? wc_get_product( get_queried_object_id() ) : null;
+		$has_form = ( $product instanceof WC_Product && $this->placement->is_here( $product ) ) || ( is_singular() && array() !== FormPlaces::products( get_queried_object_id() ) );
 
-		$product = is_product() ? wc_get_product( get_queried_object_id() ) : null;
-
-		if ( ( $product instanceof WC_Product && $this->placement->is_here( $product ) ) || ( is_singular() && array() !== FormPlaces::products( get_queried_object_id() ) ) ) {
+		if ( $has_form && ( self::has_request() || $this->quotes->accepts_new() ) ) {
 			self::enqueue();
 		}
 	}

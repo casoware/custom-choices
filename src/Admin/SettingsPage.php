@@ -202,7 +202,7 @@ final class SettingsPage {
 		}
 
 		SettingsActions::open( $operation );
-		submit_button( $label, 'secondary', 'submit', false );
+		submit_button( $label, 'secondary', "submit-$operation", false );
 		echo '</form>';
 	}
 }
