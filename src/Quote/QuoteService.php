@@ -13,6 +13,7 @@ use Casoware\CustomChoices\Catalog\ShopView;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Catalog\UnclearHost;
+use Casoware\CustomChoices\Catalog\VariationPrices;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
@@ -282,20 +283,66 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * @return array<K, PriceRange|null> By the same key. Null for a product whose own price is what the shopper pays at least.
 	 */
 	public function price_ranges( array $hosts ): array {
-		$found = array_filter( $this->targets->shown( $hosts ), static fn( array|UnclearHost $definitions ): bool => is_array( $definitions ) && RequiredCost::matters( $definitions ) );
+		$prices  = VariationPrices::read( array_column( array_filter( $hosts, static fn( array $host ): bool => null === $host[1] ), 0 ) );
+		$prices  = array_map( static fn( array $host ): ?VariationPrices => null === $host[1] ? $prices[ $host[0] ] ?? null : null, $hosts );
+		$found   = $this->decisive( $hosts, $prices );
+		$known   = array_filter( $found, is_array( ... ) );
+		$needed  = array();
+		$nothing = array();
 
-		if ( array() === $found ) {
-			return array_map( static fn(): null => null, $hosts );
+		foreach ( $known as $key => $definitions ) {
+			$ends            = null === $prices[ $key ] ? array() : array( $prices[ $key ]->cheapest, $prices[ $key ]->dearest );
+			$needed[ $key ]  = array( ...ProductResolver::reachable( $definitions, self::unanswered( $hosts[ $key ], $definitions ) ), ...$ends );
+			$nothing[ $key ] = array();
 		}
 
-		$views = $this->catalog->build_all(
-			array_map( static fn( array $host, array $definitions ): array => ProductResolver::reachable( $definitions, self::unanswered( $host, $definitions ) ), array_intersect_key( $hosts, $found ), $found ),
-			array_map( static fn(): array => array(), array_values( $found ) )
-		);
-		$views = array_combine( array_keys( $found ), $views );
+		foreach ( array() === $needed ? array() : $this->catalog->build_all( $needed, $nothing ) as $key => $view ) {
+			$cost          = new RequiredCost( $this->evaluator, $known[ $key ], new ShopView( $view->catalog->without_stock(), $view->prices ) );
+			$found[ $key ] = null === $prices[ $key ] ? $cost->of( ...$hosts[ $key ] ) : $cost->of_variations( $hosts[ $key ][0], $prices[ $key ] );
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The definitions of the hosts with a required choice that can cost something.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}>  $hosts
+	 * @param array<K, VariationPrices|null>  $prices By the same key, for a variable product.
+	 * @return array<K, non-empty-list<Definition>|PriceRange|null> By the same key. A price that is not known when the
+	 *                                                              variations of a product do not have the same definitions.
+	 */
+	private function decisive( array $hosts, array $prices ): array {
+		$sold = array();
+
+		foreach ( $hosts as $key => list( $product_id, $variation_id ) ) {
+			foreach ( null === $prices[ $key ] ? array( $variation_id ) : $prices[ $key ]->ids() as $id ) {
+				$sold[ "$key $id" ] = array( $product_id, $id );
+			}
+		}
+
+		$sets    = array();
+		$matters = array();
+
+		// The buttons of the same page ask about a variable product and not about its variations. Looked up together, it is
+		// one statement for both.
+		$shown = $this->targets->shown( array( ...$sold, ...array_values( $hosts ) ) );
+
+		foreach ( array_keys( $sold ) as $name ) {
+			$definitions = $shown[ $name ] instanceof UnclearHost ? array() : $shown[ $name ];
+			$revisions   = self::revisions( $definitions );
+
+			$sets[ strtok( $name, ' ' ) ][ $revisions ] = $definitions;
+			$matters[ $revisions ]                    ??= RequiredCost::matters( $definitions );
+		}
 
 		return array_map(
-			fn( int|string $key ): ?PriceRange => isset( $found[ $key ] ) ? ( new RequiredCost( $this->evaluator, $found[ $key ], new ShopView( $views[ $key ]->catalog->without_stock(), $views[ $key ]->prices ) ) )->of( ...$hosts[ $key ] ) : null,
+			static fn( int|string $key ): array|PriceRange|null => match ( true ) {
+				array() === array_filter( array_intersect_key( $matters, $sets[ $key ] ) ) => null,
+				1 === count( $sets[ $key ] )                                             => reset( $sets[ $key ] ),
+				default                                                                    => PriceRange::unknown(),
+			},
 			array_combine( array_keys( $hosts ), array_keys( $hosts ) )
 		);
 	}

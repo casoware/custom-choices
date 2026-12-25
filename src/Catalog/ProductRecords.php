@@ -109,7 +109,7 @@ final readonly class ProductRecords {
 	 *
 	 * @param list<int> $ids Variable products.
 	 */
-	private static function prime_transients( array $ids ): void {
+	public static function prime_transients( array $ids ): void {
 		if ( wp_using_ext_object_cache() || array() === $ids ) {
 			return;
 		}

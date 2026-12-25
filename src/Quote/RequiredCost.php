@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Quote;
 
 use Casoware\CustomChoices\Catalog\ShopView;
+use Casoware\CustomChoices\Catalog\VariationPrices;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Binding;
@@ -19,13 +20,14 @@ use Casoware\CustomChoices\Engine\Definition\UnitBasis;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
+use Casoware\CustomChoices\Engine\PriceList;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
 
 /**
  * What the required choices of a host cost at least and at most.
  *
- * It tries no combinations. Without rules the choices do not depend on each other, so the cheapest and the dearest
+ * It tries no combinations. Choices that no rule touches do not depend on each other, so the cheapest and the dearest
  * answer to each one give the two ends, and the evaluator says what both cost. Whatever does not fit this has no
  * price before the shopper has chosen.
  *
@@ -75,13 +77,72 @@ final readonly class RequiredCost {
 	public function of( int $product_id, ?int $variation_id ): PriceRange {
 		$definitions = $this->parts();
 
-		if ( null === $definitions ) {
+		return null === $definitions ? PriceRange::unknown() : $this->between( $definitions, $product_id, $variation_id, $variation_id );
+	}
+
+	/**
+	 * The same for a variable product whose variations all have these definitions. The dearer a variation is, the more
+	 * it costs with its choices, so the two ends are enough.
+	 */
+	public function of_variations( int $product_id, VariationPrices $prices ): PriceRange {
+		$definitions = $this->parts();
+
+		// A price list of the customer is not in what WooCommerce keeps.
+		if ( null === $definitions || '' !== $this->view->prices->name ) {
 			return PriceRange::unknown();
 		}
 
-		$host      = $this->view->catalog->product( $variation_id ?? $product_id );
+		foreach ( array( $prices->cheapest, $prices->dearest ) as $id ) {
+			if ( ! $prices->is_current( $id, $this->view->catalog->product( $id )?->active_price ) ) {
+				return PriceRange::unknown();
+			}
+		}
+
+		foreach ( array_merge( ...array_map( PriceList::host_bases( ... ), $definitions ) ) as $basis ) {
+			if ( ! $prices->has_the_same_ends( $basis ) ) {
+				return PriceRange::unknown();
+			}
+		}
+
+		return $this->between( $definitions, $product_id, $prices->cheapest, $prices->dearest );
+	}
+
+	/**
+	 * @param non-empty-list<Definition> $definitions
+	 * @param int|null                   $cheapest    Variation of the product.
+	 */
+	private function between( array $definitions, int $product_id, ?int $cheapest, ?int $dearest ): PriceRange {
+		$least = $this->selections( $definitions, $product_id, $cheapest );
+		$most  = $cheapest === $dearest ? $least : $this->selections( $definitions, $product_id, $dearest );
+
+		if ( null === $least || null === $most ) {
+			return PriceRange::unknown();
+		}
+
+		$from = $this->evaluate( $definitions, $least[0] );
+		$to   = $least[0]->canonical_json() === $most[1]->canonical_json() ? $from : $this->evaluate( $definitions, $most[1] );
+
+		return $from->is_valid() && $to->is_valid() ? PriceRange::of( $this->total( $from ), $this->total( $to ), (int) $from->subtotal ) : PriceRange::unknown();
+	}
+
+	/**
+	 * One piece of the host with the cheapest answers, and with the dearest.
+	 *
+	 * @param non-empty-list<Definition> $definitions
+	 * @return array{Selection, Selection}|null Null when a price is not known.
+	 */
+	private function selections( array $definitions, int $product_id, ?int $variation_id ): ?array {
+		$host       = $this->view->catalog->product( $variation_id ?? $product_id );
+		$axes       = null === $host ? array() : $this->view->catalog->parent_of( $host )->axes ?? array();
+		$attributes = array();
+
+		// Where the variation accepts any value, the price is the same with each.
+		foreach ( $host->attributes ?? array() as $axis => $value ) {
+			$attributes[ $axis ] = $value ?? $axes[ $axis ][0] ?? '';
+		}
+
 		$revisions = implode( '+', array_map( static fn( Definition $definition ): string => $definition->key(), $definitions ) );
-		$select    = static fn( array $answer ): Selection => Selection::of( $product_id, $variation_id, array_filter( $host->attributes ?? array(), is_string( ... ) ), 1, $revisions, $answer['answers'], $answer['attributes'], $answer['choices'] );
+		$select    = static fn( array $answer ): Selection => Selection::of( $product_id, $variation_id, $attributes, 1, $revisions, $answer['answers'], $answer['attributes'], $answer['choices'] );
 		$least     = array();
 		$most      = array();
 
@@ -89,31 +150,26 @@ final readonly class RequiredCost {
 			$ends = in_array( $control['kind'], array( 'slot', 'box' ), true ) ? $this->products( $control ) : $this->options( $control );
 
 			if ( null === $ends ) {
-				return PriceRange::unknown();
+				return null;
 			}
 
 			$least[] = $ends[0];
 			$most[]  = $ends[1];
 		}
 
-		$cheapest = $select( self::joined( $least ) );
-		$dearest  = $select( self::joined( $most ) );
-		$from     = $this->evaluate( $definitions, $cheapest );
-		$to       = $cheapest->canonical_json() === $dearest->canonical_json() ? $from : $this->evaluate( $definitions, $dearest );
-
-		return $from->is_valid() && $to->is_valid() ? PriceRange::of( $this->total( $from ), $this->total( $to ), (int) $from->subtotal ) : PriceRange::unknown();
+		return array( $select( self::joined( $least ) ), $select( self::joined( $most ) ) );
 	}
 
 	/**
 	 * The definitions with only the choices that decide the price.
 	 *
-	 * @return non-empty-list<Definition>|null Null when one choice can depend on another.
+	 * @return non-empty-list<Definition>|null Null when one of them can depend on another choice.
 	 */
 	private function parts(): ?array {
 		$parts = array();
 
 		foreach ( $this->definitions as $definition ) {
-			if ( array() !== $definition->rules ) {
+			if ( self::is_ruled( $definition ) ) {
 				return null;
 			}
 
@@ -131,6 +187,32 @@ final readonly class RequiredCost {
 		}
 
 		return array() === $parts ? null : $parts;
+	}
+
+	/**
+	 * Whether a rule changes something that has to be chosen, with or without that rule, or a question about it. What
+	 * rules do to optional choices says nothing about the price.
+	 */
+	private static function is_ruled( Definition $definition ): bool {
+		$demanded = self::demanded_by_rules( $definition );
+		$open     = array_filter( $definition->nodes, static fn( Node $node ): bool => $node->required || isset( $demanded[ $node->id ] ) );
+		$decisive = array();
+
+		while ( array() !== $open ) {
+			$node                  = array_shift( $open );
+			$decisive[ $node->id ] = true;
+			array_push( $open, ...$node->children() );
+		}
+
+		foreach ( $definition->rules as $rule ) {
+			foreach ( $rule->effects as $effect ) {
+				if ( isset( $decisive[ $effect->node ] ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**

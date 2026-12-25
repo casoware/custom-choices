@@ -41,8 +41,13 @@ final class ListedProducts {
 		$hosts = array( $id => 0 === $parent_id ? array( $id, null ) : array( $parent_id, $id ) );
 
 		foreach ( array_keys( $this->loaded ) as $other ) {
-			if ( 'product' === get_post_type( $other ) && false === wp_cache_get( $other, $kept ) ) {
-				$hosts += array( $other => array( $other, null ) );
+			if ( false === wp_cache_get( $other, $kept ) ) {
+				// The page of a variable product asks about each of its variations.
+				$hosts += match ( get_post_type( $other ) ) {
+					'product'           => array( $other => array( $other, null ) ),
+					'product_variation' => array( $other => array( (int) wp_get_post_parent_id( $other ), $other ) ),
+					default             => array(),
+				};
 			}
 		}
 

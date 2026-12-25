@@ -31,19 +31,28 @@ final readonly class PriceList {
 
 	/** Whether a price depends on the one of the host, so that each of its variations can have another one. */
 	public static function depends_on_host( Definition $definition ): bool {
+		return array() !== self::host_bases( $definition );
+	}
+
+	/**
+	 * @return list<PriceBasis> Which prices of the host others depend on.
+	 */
+	public static function host_bases( Definition $definition ): array {
+		$bases = array();
+
 		foreach ( $definition->all_nodes() as $node ) {
 			foreach ( self::rules( $node ) as $rule ) {
 				if ( PriceMode::PercentOfHost === $rule->mode ) {
-					return true;
+					$bases[] = $rule->basis;
 				}
 			}
 
 			if ( $node instanceof SlotNode && null !== $node->incentive ) {
-				return true;
+				$bases[] = PriceBasis::Active;
 			}
 		}
 
-		return false;
+		return $bases;
 	}
 
 	/**
