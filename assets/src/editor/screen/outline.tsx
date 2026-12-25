@@ -20,10 +20,10 @@ import {
 	textAt,
 } from '../model/json';
 import {
+	addedNode,
 	DISPLAY_TYPES,
 	isHidden,
 	MULTIPLE_TYPES,
-	newNode,
 	type NodeType,
 	NUMBER_TYPES,
 	PRODUCT_KINDS,
@@ -381,7 +381,7 @@ function useNextIndex(): number {
 }
 
 function AddNode() {
-	const { edit, go, announce } = useEditor();
+	const { document, edit, go, announce } = useEditor();
 	const index = useNextIndex();
 	const labels = typeLabels();
 	const add = ( node: JsonObject, name: string ) => {
@@ -432,7 +432,10 @@ function AddNode() {
 								key={ type }
 								onClick={ () => {
 									onClose();
-									add( newNode( type ), labels[ type ] );
+									add(
+										addedNode( type, document ),
+										labels[ type ]
+									);
 								} }
 							>
 								{ labels[ type ] }

@@ -163,6 +163,24 @@ export function newNode( type: NodeType ): JsonObject {
 }
 
 /**
+ * A node that somebody adds. Products of a kit are counted for each one, so that three kits have three of each part.
+ *
+ * @param type
+ * @param document That gets it.
+ */
+export function addedNode( type: NodeType, document: JsonObject ): JsonObject {
+	const node = newNode( type );
+
+	return type === 'slot' && document.preset === 'kit'
+		? withMembers( node, {
+				units: withMembers( objectAt( node, 'units' ), {
+					per: 'host',
+				} ),
+			} )
+		: node;
+}
+
+/**
  * The same node with another type of its family. What the new type does not know goes, which undo brings back.
  *
  * @param node Of the document.

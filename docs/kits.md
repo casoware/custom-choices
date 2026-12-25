@@ -9,7 +9,7 @@ Both are ordinary definitions that start with a template. Whatever [other choice
 1. Create a simple product for the kit. Its price is what the kit costs with everything that is included.
 2. Open the tab **Choices** of the product and press **Create a kit**. Or go to **WooCommerce → Custom Choices**, choose **Kit** and pick the product yourself.
 3. Open the first part, name it, and press **Add products**. With one product the part is fixed. With several, the shopper takes one of them.
-4. For every other part, open the first one, press **Duplicate** and exchange the product. Or press **Add** and choose **Products**. Such a choice starts as an optional extra at the catalog price, supplied separately and counted **once per purchase**, so that three kits get one of it. For a part of every kit, set **Counted** to **for each main product**.
+4. For every other part, open the first one, press **Duplicate** and exchange the product. Or press **Add** and choose **Products**. Such a choice starts as an optional extra at the catalog price, supplied separately and counted **for each main product**, so that three kits get three of it. For something that is there once, however many kits are bought, set **Counted** to **once per purchase**.
 5. Look at the kit in the preview and publish it. [What the kit weighs](#what-it-weighs) follows its parts.
 
 The first part of the template is **Required**, **Included, no charge** and **Installed in the product**, one for each kit. Change what does not fit:
