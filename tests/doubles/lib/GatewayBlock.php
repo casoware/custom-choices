@@ -21,7 +21,7 @@ final class GatewayBlock extends AbstractPaymentMethodType {
 	 * @return list<string>
 	 */
 	public function get_payment_method_script_handles(): array {
-		wp_register_script( 'cwchoice-test-gateway', content_url( 'mu-plugins/lib/gateway-block.js' ), array( 'wc-blocks-registry', 'wp-element' ), CWCHOICE_VERSION, true );
+		wp_register_script( 'cwchoice-test-gateway', content_url( 'mu-plugins/lib/gateway-block.js' ), array( 'wc-blocks-registry', 'wp-element' ), '1', true );
 
 		return array( 'cwchoice-test-gateway' );
 	}
