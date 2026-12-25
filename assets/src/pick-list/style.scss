@@ -185,9 +185,15 @@ $quiet: #50575e;
 		padding-inline-end: 8px;
 	}
 
+	// A long word would run into the next column.
+	.cwchoice-pick-list table th {
+		padding-inline-end: 4px;
+		white-space: normal;
+	}
+
 	.cwchoice-pick-list .cwchoice-goods col:nth-child(1),
 	.cwchoice-pick-list .cwchoice-totals col:nth-child(1) {
-		width: 14%;
+		width: 16%;
 	}
 
 	.cwchoice-pick-list .cwchoice-goods col:nth-child(2),
