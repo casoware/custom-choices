@@ -29,6 +29,7 @@ use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\BrokenDefinitions;
+use Casoware\CustomChoices\Catalog\Capacity;
 use Casoware\CustomChoices\Catalog\LibrarySearch;
 use Casoware\CustomChoices\Catalog\Lockdown;
 use Casoware\CustomChoices\Catalog\OwnerConflicts;
@@ -147,7 +148,8 @@ final class Plugin {
 		$owners    = new ActiveOwner( $database );
 		$conflicts = new OwnerConflicts( $database, $owners );
 
-		$quotes  = new QuoteService( new Targets( $database ), new SnapshotBuilder( $database ), new Evaluator(), $owners, $conflicts );
+		$targets = new Targets( $database );
+		$quotes  = new QuoteService( $targets, new SnapshotBuilder( $database ), new Evaluator(), $owners, $conflicts );
 		$context = new ChildAddContext();
 		$guard   = new PurchaseGuard( $context, $quotes );
 		$prices  = new RowPrices();
@@ -166,6 +168,7 @@ final class Plugin {
 		$prices->register();
 		$stored->register();
 		$checks->register();
+		( new Capacity( $targets, new SnapshotBuilder( $database ) ) )->register();
 		( new NativeEdits( $groups, $writer ) )->register();
 
 		$limits     = new RateLimits( $database );
