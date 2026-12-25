@@ -19,6 +19,8 @@ You need the same permission as for the refund of WooCommerce.
 4. Choose **Preview**. You see units, amounts and taxes of each item, what goes back into stock, and what is left afterwards.
 5. Confirm. **Refund … via** *payment method* returns the money through the payment provider, if it can do that. **Refund … manually** only notes the refund, and you return the money yourself.
 
+![The preview of a refund of one cable with its length and sleeve, with tax, stock and what is left](images/refund.png)
+
 Nothing happens before you confirm. If somebody changed or refunded the order in the meantime, nothing is refunded and you see the new amounts. A double click makes one refund.
 
 ## How the money is divided

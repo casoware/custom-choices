@@ -1,7 +1,7 @@
 INHERIT: docs/assets/casoware/mkdocs.yml
 
 site_name: Casoware Custom Choices
-site_description: Product options, accessories, kits and guided builds for WooCommerce
+site_description: Product options and accessories for WooCommerce, with a real product behind every paid choice
 site_url: https://casoware.github.io/custom-choices/
 repo_url: https://github.com/casoware/custom-choices
 repo_name: casoware/custom-choices
@@ -44,7 +44,7 @@ nav:
   - Orders: orders.md
   - Refunds: refunds.md
   - 'Shipping, picking and building': picking.md
-  - Settings, health and shutdown: operate.md
+  - 'Settings, privacy, health and shutdown': operate.md
   - Command line: command-line.md
   - Limits and compatibility: limits.md
   - Interfaces: api.md

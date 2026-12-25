@@ -2,6 +2,8 @@
 
 A configured product is one thing in the cart, although it consists of several products. This is the same on the cart page and in the checkout, as shortcodes and as blocks.
 
+![The cart with a configured product: the cable with its answers and "Edit choices", and its parts below it](images/cart.png)
+
 | The shopper sees | Where |
 |---|---|
 | The answers, and "Total with choices" when there are parts, at the main product | Cart, checkout, small carts |

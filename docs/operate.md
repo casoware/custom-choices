@@ -2,6 +2,8 @@
 
 **WooCommerce → Custom Choices → Settings**, or **Settings** in the row of the plugin on the **Plugins** screen. It needs the capability `cwchoice_manage`, which administrators and shop managers have.
 
+![The settings: pause, statuses for pick lists, log, private answers, deletion, and what to do before deactivating](images/settings.png)
+
 | Setting | Default | Effect |
 |---|---|---|
 | Pause | off | Nobody can configure a new product. Carts, also changes of what is in them, orders, refunds and component-only products go on as before |

@@ -1,32 +1,37 @@
 # Casoware Custom Choices
 
-Product options, accessories, kits and guided builds for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
+Let shoppers choose options and accessories for a product in WooCommerce. Whatever costs or supplies something is a real product with its own SKU, price and stock, so stock, tax and reports stay right.
 
 !!! warning "In development"
 
-    No version has been released. The parts below work.
+    No version has been released.
 
-## What it does today
+![A product page with a length, a sleeve, a label text and an adapter, and the total](images/first-product.png)
 
-- Has a screen below **WooCommerce → Custom Choices** in which a merchant writes, tries and publishes choices: see [First configuration](first-configuration.md).
-- Shows in every product where it is sold, which choices it has and where it is used, creates missing parts, and warns before a change breaks published choices: see [Choices on the product screen](product-screen.md).
-- Starts only with WooCommerce 11.3 or newer. Otherwise it stays inactive and shows one notice to users who can activate plugins.
-- Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the Add to Cart + Options block: [every type of field](fields.md), and products to add.
-- Applies one definition to a product, a variation, a category, a tag, a product type or the whole shop, and several to one product: see [Which products get which choices](targets.md).
-- Updates the price after every change. Without JavaScript, the first press of the button shows the price and the second one buys.
-- Puts every paid or supplied choice into the cart as a product of its own, tied to the main product. An edit, a new quantity or a removal applies to all of them together, [in the cart page and in the Cart block](cart.md).
-- Sells accessories with a price of their own and a discount on the main product, or, when the shopper prefers that, as ordinary items: see [Accessories and offers](accessories.md).
-- Records in each order what was chosen and charged, and shows it to the customer and the staff even after products change or go.
-- Ships installed parts inside their main product, and prints [pick lists and build sheets](picking.md).
-- On activation, gives administrators and shop managers the capabilities `cwchoice_manage`, for the screen, and `cwchoice_fulfill`, for the pick lists.
+## For your shoppers
 
-## Where to go next
+- [Fields](fields.md) such as lists, colors, pictures, texts and numbers, with rules that hide or require them.
+- [Accessories](accessories.md) at a price of their own, if you like with a discount on the main product.
+- [One configured product in the cart](cart.md), changed or removed as a whole.
+- [Order again](orders.md#order-again), after a look at today's price and stock.
 
-- [Install and update](install.md)
-- [First configuration](first-configuration.md)
-- [Which products get which choices](targets.md)
-- [Accessories and offers](accessories.md)
-- [Orders](orders.md)
-- [Limits and compatibility](limits.md)
-- [Interfaces for shops with their own frontend](api.md)
-- [Extend](extend.md)
+## For you
+
+- A screen to [write, try and publish choices](first-configuration.md), for [one product or the whole shop](targets.md).
+- [Parts and services that are never sold alone](component-only.md).
+- [Choices on the product screen](product-screen.md), with a warning before a change breaks them.
+- [Orders](orders.md) that keep what was chosen and charged, and [refunds](refunds.md) of single units or an amount.
+- [Pick lists and build sheets](picking.md), on paper or as CSV.
+- [Import of old dropdowns](import.md), after a price comparison, and the way back.
+- [A pause, health checks and privacy tools](operate.md): private answers can be exported and erased.
+- [Commands](command-line.md) for WP-CLI.
+
+Kits and guided builds are not included yet.
+
+## Where to start
+
+1. [Install and update](install.md)
+2. [First configuration](first-configuration.md)
+3. [Limits and compatibility](limits.md)
+
+For developers: [interfaces for your own frontend](api.md) and [hooks and templates](extend.md).

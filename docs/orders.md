@@ -20,6 +20,8 @@ To pack an order and to build what is in it, print its [pick list and build shee
 
 The button **Order again** of WooCommerce puts the ordinary items of the order into the cart. A configured product waits above the cart until the customer has reviewed it, because its price, stock and choices can have changed.
 
+![Above the cart: "From your earlier order", with the buttons "Review and add" and "Remove from this list"](images/order-again.png)
+
 1. **Review and add** opens the form with the choices of that order and the price of today.
 2. The form lists what is different: another price or quantity, products that are new or no longer included, answers that could not be taken over. A choice that is sold out is marked.
 3. The customer changes what is needed and adds the product. The price and the stock of that moment count, never those of the old order.

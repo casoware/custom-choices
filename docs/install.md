@@ -15,6 +15,15 @@ There is no release yet. To try the current code, build the zip from a clone of 
 1. In WordPress, go to **Plugins → Add Plugin → Upload Plugin**, choose the zip and install it.
 2. Activate WooCommerce, then **Casoware Custom Choices**.
 
+## Who can do what
+
+The plugin gives two permissions (WordPress calls them capabilities) to administrators and shop managers:
+
+| Capability | For |
+|---|---|
+| `cwchoice_manage` | Choices, settings and the import of dropdowns |
+| `cwchoice_fulfill` | [Pick lists and build sheets](picking.md#who-may-use-it) |
+
 ## Notices
 
 | Notice says | What to do |

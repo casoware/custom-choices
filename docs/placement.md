@@ -2,7 +2,7 @@
 
 The choices of a product appear inside the add form on its product page. Nothing has to be placed for that.
 
-With the placement `manual`, the merchant puts the form somewhere else, for example on a page that explains how to build the product. The product page then leaves the add form out and has a button "Configure" that leads to that page.
+You can put the form somewhere else, for example on a page that explains how to build the product. In the editor, under **Where it applies**, set **Place on the product page** to **Where the block or shortcode is**. The product page then leaves the add form out and has a button "Configure" that leads to that page.
 
 ## Block and shortcode
 

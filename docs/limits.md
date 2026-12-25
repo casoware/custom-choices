@@ -2,15 +2,17 @@
 
 ## Status
 
-The plugin is in development. The editor for definitions covers fields, products to add and rules. A definition with kits, guided steps or questions inside a choice opens in it, and those parts stay unchanged.
+No version has been released. Kits and guided builds are not included yet. A definition that already contains kits, guided steps or questions inside a choice opens in the editor, and those parts stay unchanged.
 
 ## Compatibility
 
-| | Required | Highest version named |
+| | Required | Tested with |
 |---|---|---|
-| PHP | 8.3 | 8.5 (static checks and unit tests) |
-| WordPress | 7.1 | 7.2 |
-| WooCommerce | 11.3 | 11.4 |
+| PHP | 8.3 or newer | 8.3, 8.4 and 8.5 |
+| WordPress | 7.1 or newer | 7.1.5 and 7.2.0 |
+| WooCommerce | 11.3 or newer | 11.3.2 and 11.4.1 |
+
+WordPress 7.1.5 is tested with WooCommerce 11.3.2, and WordPress 7.2.0 with WooCommerce 11.4.1.
 
 The plugin is compatible with High-Performance Order Storage, with the older storage of orders as posts, and with the Cart and Checkout blocks as well as the shortcode pages. Its tests place orders in stores of each kind.
 
@@ -71,6 +73,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 ## Shipping and picking
 
+- The settings **Package** and **Weight** of a definition do not change shipping yet. A configured product travels with the weight and the dimensions of the main product, as [described here](picking.md#what-a-carrier-sees).
 - A shipping extension that adds up the prices of the products by itself, in place of reading the value of the package, does not count what was paid for installed parts.
 - An extension that divides the cart into several packages can do so before or after the plugin puts installed parts into their main product. When it does so before and separates the two, the value goes to the package with the main product.
 - The [pick lists](picking.md) show what other extensions note at an item of the order, as the order screen does. If such a note has a price or a name, it is on paper as well.

@@ -22,7 +22,7 @@ You can also skip this and create the parts later, where you need them: the sear
 
 Choices are kept in *definitions*. Go to **WooCommerce → Custom Choices** and choose **Fields**.
 
-![The empty list with the two templates Fields and Accessories](images/first-library.png)
+![The empty screen with the two templates Fields and Accessories, and the link to import dropdowns](images/first-library.png)
 
 Enter a title. Only staff sees it. Every change is saved as a draft a moment later, and shoppers see nothing of it until you publish.
 
@@ -81,12 +81,15 @@ A definition for thousands of products takes a while, because each of them is ch
 | Change something | Edit the definition and publish again. Until then the shop keeps the last published revision. |
 | See what changed | **⋯ → Revisions** compares two revisions, or one with the draft |
 | Go back | **Publish this revision again** in the same dialog. The draft stays as it is. |
-| Take the choices off the shop for a while | **Pause** |
-| Get rid of a definition | **Pause**, then **Trash**. **Restore** brings it back. |
+| Take the choices off the shop for a while | **⋯ → Pause…**, later **⋯ → Resume…** |
+| Get rid of a definition | **⋯ → Move to the trash…**. **Restore** in the list brings it back, paused if it was published before. |
+| Start from a copy | **⋯ → Clone** makes an independent draft |
 | Use a choice again in another definition | Select it, press ++ctrl+c++, open the other definition and press ++ctrl+v++ |
-| Keep a copy outside the shop | **Export** gives a JSON file |
+| Keep a copy outside the shop | **⋯ → Export** gives a JSON file. It cannot be read back in yet. |
 
 When somebody else changed the same definition in the meantime, the editor says so before it saves anything. You then load the other version or save yours as a copy.
+
+Once you have a definition, **WooCommerce → Custom Choices** lists them all, with their status, what they apply to, the number of products, priority, owner and last change. You can search for a title or ID, the label of a choice or a SKU, and filter by status, product, offered product, category or tag.
 
 ## Keys
 

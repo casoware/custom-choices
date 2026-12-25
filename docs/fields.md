@@ -2,53 +2,59 @@
 
 What a product can ask for, which answers it accepts, and what happens to an answer when another one rules it out.
 
-Set them up in the [editor](first-configuration.md). The names in `code style` below are the ones of the definition, which code and an exported file use.
+Set them up in the [editor](first-configuration.md): press **Add** beside **Choices** and choose a type. The names in `code style` below are only needed in code and in exported files.
+
+![A product page with color swatches, radio buttons, a dropdown, a yes or no, a text, an accessory, pictures and a long text](images/form-fields.png)
 
 ## Types
 
-| Type | The shopper sees | Answer |
-|---|---|---|
-| `text` | One line of text | Text |
-| `textarea` | Several lines of text | Text with line breaks, but without tabs |
-| `email` | An email address | Text that is an email address |
-| `url` | A web address | Text that starts with `https://` or `http://` |
-| `number` | A number as the shop writes them | A decimal, such as `12.5` |
-| `amount` | An amount of money that the shopper decides, such as a donation | A decimal, never negative, with at most the decimals of the currency |
-| `select` | A list that opens | One option |
-| `radio` | Options with round buttons, all in view | One option |
-| `swatch` | Options in a grid with a color, an image or both | One option |
-| `checkboxes` | Options with checkboxes, all in view | Several options |
-| `multiselect` | The same in a box that scrolls, for long lists | Several options |
-| `images` | Options in a grid with large images | Several options |
-| `toggle` | One checkbox | Yes or no. An untouched one has no answer. |
+| Type in the editor | In code | The shopper sees | Answer |
+|---|---|---|---|
+| Text | `text` | One line of text | Text |
+| Long text | `textarea` | Several lines of text | Text with line breaks, but without tabs |
+| Email address | `email` | A field for an email address | An email address |
+| Web address | `url` | A field for a web address | An address that starts with `https://` or `http://` |
+| Number | `number` | A number as the shop writes them | A number, such as `12.5` |
+| Amount of money | `amount` | An amount that the shopper decides, such as a donation | An amount, never negative, with at most the decimals of the currency |
+| Dropdown | `select` | A list that opens | One option |
+| Radio buttons | `radio` | Options with round buttons, all in view | One option |
+| Swatches | `swatch` | Options in a grid with a color, a picture or both | One option |
+| Checkboxes | `checkboxes` | Options with checkboxes, all in view | Several options |
+| Long list of checkboxes | `multiselect` | The same in a box that scrolls | Several options |
+| Images | `images` | Options in a grid with large pictures | Several options |
+| Yes or no | `toggle` | One checkbox | Yes or no. An untouched one has no answer. |
 
 - Every option has its label as visible text, a swatch or image too. A color or a picture alone says nothing to many people.
-- A single choice that is not required starts with **No choice**.
+- A choice of one option that is not required offers **No choice**.
 - An option, a toggle, a text or a number can add products. Their prices are shown at the option, and each becomes a row of its own in the cart. When such a product has an open attribute, such as its color, the form asks for it below the answer.
-- An `amount` is the price of a virtual product, for example a service or a donation. It needs a binding with the price mode `answer` and the fulfillment `virtual`.
+- An amount of money is the price of a virtual product, for example a service or a donation. Give the product the **Price** "Amount that the shopper enters" and the **Supply** "Service, nothing to ship".
 
-These parts have no answer: `section` and `heading` for titles, `paragraph` for text, `image`, `separator`, and `html`. HTML is limited to what WordPress allows in posts. Shortcodes are not run. The label of an image is its alternative text.
+These parts have no answer: **Section title** and **Heading** for titles, **Paragraph** for text, **Picture**, **Line** and **HTML**. HTML is limited to what WordPress allows in posts. Shortcodes are not run.
 
 ## What every field can have
 
-| Setting | In the form |
+| Setting | Effect |
 |---|---|
-| `label` | The name of the field |
-| `help` | Text below it. Options have their own. |
-| `required` | The label ends with "(required)". Without an answer, nothing is added to the cart, whatever sends the request. |
-| `default` | Chosen when the form is shown for the first time |
-| `placeholder` | For typed answers: text in the empty field |
+| **Label** | The name of the field |
+| **Help text** | Text below it. Options have their own. |
+| **Required** | The label ends with "(required)". Without an answer, nothing is added to the cart, whatever sends the request. |
+| **Selected at first**, **Value at first**, **Text at first** | The answer that is there when the form is shown for the first time |
+| **Example in the empty field** | A hint inside an empty field, for typed answers |
+| **Hidden from shoppers** | Takes the choice out of the form without deleting it |
+| **Private answer** | Only staff see the answer after the purchase. It is in no email and no receipt. See [Orders](orders.md#what-people-see). |
+
+An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which length to use. **Not offered any more** keeps an option for older orders without offering it.
 
 ## Limits of an answer
 
-| Constraint | For | Meaning |
-|---|---|---|
-| `minGraphemes`, `maxGraphemes` | Texts | Characters as people count them: a letter with its accents or an emoji is one |
-| `charset` | Texts | `letters`, `digits` or `alphanumeric` |
-| `min`, `max` | `number`, `amount` | Smallest and largest value |
-| `step` | `number`, `amount` | Distance between values, counted from `min` |
-| `scale` | `number`, `amount` | Most decimal places. More are refused, not rounded. |
-| `minSelected`, `maxSelected` | `checkboxes`, `multiselect`, `images` | Fewest and most options, as soon as one is chosen |
+| Setting in the editor | In code | For | Meaning |
+|---|---|---|---|
+| Fewest and Most characters | `minGraphemes`, `maxGraphemes` | Texts | Characters as people count them: a letter with its accents or an emoji is one |
+| Characters | `charset` | Texts | Letters, digits, or letters and digits |
+| Smallest and Largest value | `min`, `max` | Numbers and amounts of money | The range |
+| In steps of | `step` | Numbers and amounts of money | Distance between values, counted from the smallest value |
+| Decimal places | `scale` | Numbers and amounts of money | Most decimal places. More are refused, not rounded. |
+| Fewest and Most options | `minSelected`, `maxSelected` | Checkboxes, long lists and images | Applies as soon as one is chosen |
 
 The form says each limit in words below the label. It does not cut off or change what is typed: the server checks the answer, and a wrong one stays in its field with an error beside it.
 
@@ -70,15 +76,15 @@ Shoppers write numbers with the separators of the prices of the shop, **WooComme
 
 ## What rules do in the form
 
-| Effect | In the form |
+| Effect in the editor | In the form |
 |---|---|
-| `hide` | The field, product list or option is not there |
-| `disable` | It is there but cannot be used, with the reason of the rule |
-| `require` | It is marked as required |
-| `allowOnly`, `exclude` | The products that are ruled out cannot be chosen, with the reason |
-| `units` | Other limits for the number of units |
+| Hide | The field, product list or option is not there |
+| Disable | It is there but cannot be used, with the reason of the rule |
+| Require | It is marked as required |
+| Allow only these products, Exclude these products | The products that are ruled out cannot be chosen, with the reason |
+| Limit the units | Other limits for the number of units |
 
-Give every rule a `reason`. Shoppers read it at the disabled choice, and when an answer of theirs is removed.
+Give every rule a reason (**Reason that the shopper reads**). Shoppers read it at the disabled choice, and when an answer of theirs is removed.
 
 ## Answers that are no longer possible
 
@@ -89,3 +95,7 @@ When a changed answer rules out others, the form removes exactly those. It lists
 - Defaults are there when the form is shown for the first time. A field that the shopper emptied stays empty.
 - Without JavaScript, the first press of the button says above the fields what was removed. The next one shows the price, and the one after that buys.
 - A purchase that still contains such an answer is refused, whether it comes from the form, a script or the Store API.
+
+## Other languages
+
+When WordPress has more than one language installed, the part **Translations** of the editor has a field for every text that a shopper reads: labels, help texts, options and reasons of rules. Shoppers who see the shop in that language read the translation. Where a field is empty, they read the original.
