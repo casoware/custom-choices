@@ -477,7 +477,9 @@ test(
 		await page
 			.getByText( '1 problem keeps this from being published' )
 			.click();
-		const problem = page.locator( '.cwchoice-issues li' );
+		const problem = page
+			.locator( '.cwchoice-issues li' )
+			.filter( { hasText: 'Another plugin' } );
 		await expect( problem ).toContainText(
 			'Import its dropdowns, remove them there, or exclude the product from this definition.'
 		);
