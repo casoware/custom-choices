@@ -331,5 +331,8 @@ abstract class StoreTestCase extends TestCase {
 	private static function restore_snapshot(): void {
 		require dirname( __DIR__ ) . '/env/reset.php';
 		wp_cache_flush();
+
+		// Orders get their numbers again, and WooCommerce takes a number that this process has locked before for one of another request.
+		( new \ReflectionProperty( \Automattic\WooCommerce\StoreApi\Utilities\OrderController::class, 'order_locks' ) )->setValue( null, array() );
 	}
 }
