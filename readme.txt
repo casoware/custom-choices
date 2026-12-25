@@ -24,6 +24,7 @@ Let shoppers choose options and accessories on the product page. Whatever costs 
 * Refunds of single units or an amount of a configured product.
 * Order again, after the customer has reviewed the choices at today's price and stock.
 * Pick lists and build sheets, on paper or as CSV.
+* A pause for new configured products, checks in Site Health, export and erasure of private answers, and commands for WP-CLI.
 * Import of option lists stored in the product field `_product_addons`, one product at a time, after a price comparison. It can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
 
 Kits and guided builds are not part of it yet.

@@ -13,6 +13,7 @@ Product options and accessories for WooCommerce, in which every paid or supplied
 - **Refunds:** refund single units or an amount of a configured product; the money is divided for you.
 - **Order again:** the customer reviews an earlier configured product, at the price and stock of today, before it goes into the cart.
 - **Pick lists and build sheets:** on paper or as CSV.
+- **Operation:** a pause for new configured products, checks in Site Health, export and erasure of private answers, and commands for WP-CLI.
 - **Import of old dropdowns:** turns option lists stored in the product field `_product_addons` into choices, one product at a time, after a price comparison, and can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
 
 Kits and guided builds are not part of it yet.
