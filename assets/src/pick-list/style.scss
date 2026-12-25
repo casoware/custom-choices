@@ -185,11 +185,13 @@ $quiet: #50575e;
 		padding-inline-end: 8px;
 	}
 
-	.cwchoice-pick-list col:nth-child(1) {
+	.cwchoice-pick-list .cwchoice-goods col:nth-child(1),
+	.cwchoice-pick-list .cwchoice-totals col:nth-child(1) {
 		width: 14%;
 	}
 
-	.cwchoice-pick-list col:nth-child(2) {
+	.cwchoice-pick-list .cwchoice-goods col:nth-child(2),
+	.cwchoice-pick-list .cwchoice-totals col:nth-child(2) {
 		width: 24%;
 	}
 }

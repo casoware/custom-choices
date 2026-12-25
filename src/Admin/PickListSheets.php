@@ -146,10 +146,11 @@ final class PickListSheets {
 			$is_host = Group::HOST === $part->path;
 			$each    = $build->each[ $part->path ] ?? null;
 			$share   = match ( true ) {
-				$is_host || ! $build->is_known => '',
+				// With a single product there is nothing to divide.
+				$is_host || ! $build->is_known || ( 1 === $build->quantity && ( null === $each || $each === $part->units ) ) => '',
 				/* translators: %s: number of units in every finished product. */
-				null !== $each                 => sprintf( __( '%s each', 'casoware-custom-choices' ), Units::text( $each ) ),
-				default                        => __( 'once', 'casoware-custom-choices' ),
+				null !== $each => sprintf( __( '%s each', 'casoware-custom-choices' ), Units::text( $each ) ),
+				default        => __( 'once', 'casoware-custom-choices' ),
 			};
 			/* translators: %s: length, width and height of a product, with their unit. */
 			$size = '' === $part->size ? '' : sprintf( __( 'Size in the shop: %s', 'casoware-custom-choices' ), $part->size );

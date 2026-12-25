@@ -184,7 +184,7 @@ final readonly class PickList {
 		// The items of an order can be in any order after somebody edited it.
 		usort( $parts, static fn( PickLine $a, PickLine $b ): int => $is_host( $b ) <=> $is_host( $a ) );
 
-		return new Build( $group, $record?->snapshot->group_revision() ?? 0, null !== $record, $record->definition ?? '', $record->locale ?? '', $host, $quantity, $parts, $each, $answers, $notes );
+		return new Build( $group, null !== $record, $record->definition ?? '', $record->locale ?? '', $host, $quantity, $parts, $each, $answers, $notes );
 	}
 
 	/**

@@ -8,7 +8,6 @@ namespace Casoware\CustomChoices\Fulfillment;
 final readonly class Build {
 	/**
 	 * @param string                    $id         UUID of the group.
-	 * @param int                       $revision   One more after every edit in the cart.
 	 * @param bool                      $is_known   Whether the record of the purchase can be read. Otherwise there are only
 	 *                                              the items of the order.
 	 * @param string                    $definition Which choices it was made with, such as `cable@7`.
@@ -23,7 +22,6 @@ final readonly class Build {
 	 */
 	public function __construct(
 		public string $id,
-		public int $revision,
 		public bool $is_known,
 		public string $definition,
 		public string $locale,

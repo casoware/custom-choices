@@ -48,7 +48,7 @@ final class PickListTest extends StoreTestCase {
 		$this->assertCount( 1, $sheet->builds );
 
 		$build = $sheet->builds[0];
-		$this->assertSame( array( $group->id, 1, 'lamp@1', 'Demo Lamp - Desk', $vector->inputs[0]->quantity ), array( $build->id, $build->revision, $build->definition, $build->name, $build->quantity ) );
+		$this->assertSame( array( $group->id, 'lamp@1', 'Demo Lamp - Desk', $vector->inputs[0]->quantity ), array( $build->id, $build->definition, $build->name, $build->quantity ) );
 		$this->assertSame( $expected['build'], array_map( static fn( PickLine $part ): array => array( $part->path, $part->sku, $part->units, $part->fulfillment ), $build->parts ) );
 		$this->assertSame( $expected['answers'], array_map( static fn( BuildAnswer $answer ): string => "$answer->label: $answer->text", $build->answers ) );
 	}
