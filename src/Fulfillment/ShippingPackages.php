@@ -152,7 +152,7 @@ final readonly class ShippingPackages {
 
 		if ( isset( $container['grams'] ) ) {
 			// All digits, so that the units together weigh what the plan says.
-			$box->set_weight( number_format( wc_get_weight( $container['grams'] / $container['containers'], (string) get_option( 'woocommerce_weight_unit' ), 'g' ), 17, '.', '' ) );
+			$box->set_weight( rtrim( rtrim( number_format( wc_get_weight( $container['grams'] / $container['containers'], (string) get_option( 'woocommerce_weight_unit' ), 'g' ), 17, '.', '' ), '0' ), '.' ) );
 		}
 
 		if ( isset( $container['size'] ) ) {
