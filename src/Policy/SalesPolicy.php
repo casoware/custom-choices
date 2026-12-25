@@ -37,7 +37,14 @@ final readonly class SalesPolicy {
 	 * @return list<mixed> Without the hidden ones.
 	 */
 	public static function visible( array $ids ): array {
-		return self::is_public() ? array_values( array_filter( $ids, static fn( mixed $id ): bool => ! self::is_closed( (int) $id ) ) ) : array_values( $ids );
+		if ( ! self::is_public() ) {
+			return array_values( $ids );
+		}
+
+		// Otherwise each one is two statements, and there can be hundreds.
+		_prime_post_caches( array_filter( array_map( intval( ... ), array_values( $ids ) ), static fn( int $id ): bool => $id > 0 ), false );
+
+		return array_values( array_filter( $ids, static fn( mixed $id ): bool => ! self::is_closed( (int) $id ) ) );
 	}
 
 	/**
