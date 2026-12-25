@@ -13,6 +13,7 @@ module.exports = {
 		'product-panel': './assets/src/product-panel/index.ts',
 		import: './assets/src/import/index.ts',
 		refund: './assets/src/refund/index.ts',
+		'pick-list': './assets/src/pick-list/index.ts',
 	},
 	output: {
 		...defaultConfig.output,

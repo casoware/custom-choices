@@ -1,0 +1,292 @@
+// Pick lists and build sheets. Paper gets the same in black on white, without
+// the admin around it.
+
+$line: #8c8f94;
+$pale: #dcdcde;
+$quiet: #50575e;
+
+.cwchoice-pick-list {
+	max-width: 1000px;
+
+	.cwchoice-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 16px;
+		margin-block: 12px;
+	}
+
+	select {
+		max-width: 100%;
+	}
+
+	.cwchoice-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.cwchoice-pages {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin-block: 8px;
+
+		a,
+		.current {
+			min-width: 24px;
+			line-height: 24px;
+			text-align: center;
+		}
+
+		.current {
+			font-weight: 600;
+		}
+	}
+}
+
+.cwchoice-pick-list .cwchoice-missing,
+.cwchoice-pick-list .cwchoice-notes {
+	margin: 0 0 12px;
+	padding: 6px 12px;
+	border: 1px solid $line;
+	border-inline-start-width: 4px;
+	background: #fff;
+	color: #1d2327;
+
+	p,
+	li {
+		margin: 2px 0;
+		font-size: 13px;
+	}
+}
+
+.cwchoice-pick-list .cwchoice-sheet {
+	margin-block: 16px;
+	padding: 12px 16px;
+	border: 1px solid $pale;
+	background: #fff;
+	color: #1d2327;
+	overflow-wrap: anywhere;
+
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 16px;
+		margin-block-end: 8px;
+	}
+
+	header p {
+		margin: 0;
+	}
+
+	h2 {
+		margin: 0 0 4px;
+		font-size: 17px;
+		line-height: 1.4;
+	}
+
+	dl {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 24px;
+		margin: 0 0 12px;
+	}
+
+	dt {
+		color: $quiet;
+		font-size: 12px;
+	}
+
+	dd {
+		margin: 0;
+		font-weight: 600;
+	}
+}
+
+.cwchoice-pick-list table {
+	table-layout: fixed;
+	width: 100%;
+	border-collapse: collapse;
+
+	col:nth-child(1) {
+		width: 10%;
+	}
+
+	col:nth-child(2) {
+		width: 20%;
+	}
+
+	&.cwchoice-goods col:nth-child(3) {
+		width: 27%;
+	}
+
+	&.cwchoice-totals col:nth-child(3) {
+		width: 24%;
+	}
+
+	&.cwchoice-answers col {
+		width: auto;
+
+		&:first-child {
+			width: 30%;
+		}
+	}
+
+	+ table {
+		margin-block-start: 16px;
+	}
+
+	th,
+	td {
+		padding: 6px 12px 6px 0;
+		border-block-end: 1px solid $pale;
+		text-align: start;
+		vertical-align: top;
+		font-size: 13px;
+		line-height: 1.4;
+	}
+
+	th {
+		border-block-end-color: $line;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+
+	small {
+		color: $quiet;
+		font-size: 12px;
+	}
+
+	.cwchoice-again {
+		display: none;
+	}
+}
+
+.cwchoice-pick-list .cwchoice-units {
+	white-space: nowrap;
+}
+
+.cwchoice-pick-list .cwchoice-box {
+	display: none;
+}
+
+@media screen and (max-width: 782px) {
+
+	.cwchoice-pick-list .cwchoice-sheet {
+		padding: 10px;
+		overflow-x: auto;
+	}
+
+	.cwchoice-pick-list th,
+	.cwchoice-pick-list td {
+		padding-inline-end: 8px;
+	}
+
+	.cwchoice-pick-list col:nth-child(1) {
+		width: 14%;
+	}
+
+	.cwchoice-pick-list col:nth-child(2) {
+		width: 24%;
+	}
+}
+
+@media print {
+	@page {
+		margin: 12mm;
+	}
+
+	html.wp-toolbar {
+		padding: 0;
+	}
+
+	// Whatever other extensions put around the sheets, notices included.
+	#adminmenumain,
+	#wpadminbar,
+	#wpfooter,
+	#screen-meta,
+	#screen-meta-links,
+	.woocommerce-layout,
+	#wpbody-content > :not(.cwchoice-pick-list),
+	.cwchoice-pick-list > h1,
+	.cwchoice-pick-list > .notice,
+	.cwchoice-pick-list .cwchoice-tools,
+	.cwchoice-pick-list .cwchoice-pages {
+		display: none !important;
+	}
+
+	html,
+	body,
+	#wpwrap,
+	#wpcontent,
+	#wpbody,
+	#wpbody-content {
+		float: none;
+		height: auto;
+		min-height: 0;
+		margin: 0 !important;
+		padding: 0 !important;
+		background: #fff !important;
+	}
+
+	.cwchoice-pick-list {
+		max-width: none;
+		margin: 0;
+	}
+
+	.cwchoice-pick-list,
+	.cwchoice-pick-list * {
+		color: #000 !important;
+	}
+
+	.cwchoice-pick-list .cwchoice-sheet {
+		margin: 0 0 8mm;
+		padding: 0;
+		border: 0;
+	}
+
+	.cwchoice-pick-list header,
+	.cwchoice-pick-list dl,
+	.cwchoice-pick-list .cwchoice-notes {
+		break-after: avoid;
+	}
+
+	.cwchoice-pick-list tr,
+	.cwchoice-pick-list li {
+		break-inside: avoid;
+	}
+
+	.cwchoice-pick-list table th,
+	.cwchoice-pick-list table td,
+	.cwchoice-pick-list .cwchoice-missing,
+	.cwchoice-pick-list .cwchoice-notes {
+		border-color: #000;
+	}
+
+	// To tick off by hand.
+	.cwchoice-pick-list .cwchoice-box {
+		display: inline-block;
+		width: 3mm;
+		height: 3mm;
+		margin-inline-end: 2mm;
+		border: 1px solid #000;
+		vertical-align: -0.3mm;
+	}
+
+	.cwchoice-pick-list table .cwchoice-again {
+		display: table-row;
+
+		td {
+			padding: 0 0 1mm;
+			border: 0;
+			font-size: 8pt;
+		}
+	}
+
+	.cwchoice-pick-list.cwchoice-split .cwchoice-sheet:not(:first-of-type) {
+		break-before: page;
+	}
+}

@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Order\SnapshotRepository;
 use WC_Order;
 use WC_Order_Item_Product;
 use WC_Product;
+use WP_Term;
 
 /**
  * Reads what has to be picked and built for an order.
@@ -55,12 +56,12 @@ final readonly class PickList {
 		$hosts = array();
 
 		foreach ( $records as $group => $record ) {
-			$hosts[ $group ] = $record->lines[ Group::HOST ]['name'] ?? '';
+			$hosts[ $group ] = self::plain( $record->lines[ Group::HOST ]['name'] ?? '' );
 		}
 
 		foreach ( $items as list( $item, $group ) ) {
 			if ( null !== $group && Group::HOST === ItemMeta::of( $item )?->path ) {
-				$hosts[ $group ] = $item->get_name();
+				$hosts[ $group ] = self::plain( $item->get_name() );
 			}
 		}
 
@@ -135,7 +136,7 @@ final readonly class PickList {
 			$is_same ? $bought[0] : $ids[0],
 			$is_same ? $bought[1] : $ids[1],
 			$sku,
-			$item->get_name(),
+			self::plain( $item->get_name() ),
 			$details,
 			max( 0, Units::of( (float) $item->get_quantity() - $back ) ),
 			$back,
@@ -165,7 +166,7 @@ final readonly class PickList {
 			$owner     = Group::owner_of( $answer['path'] );
 			$is_public = false === ( $answer['private'] ?? true );
 			$answers[] = new BuildAnswer(
-				Group::HOST === $owner ? '' : ( $record->lines[ $owner ]['name'] ?? $owner ),
+				Group::HOST === $owner ? '' : self::plain( $record->lines[ $owner ]['name'] ?? $owner ),
 				$answer['label'],
 				$record->snapshot->text( $answer ),
 				self::OMITTED !== $answer['outcome'],
@@ -177,7 +178,7 @@ final readonly class PickList {
 
 		foreach ( $record->apart ?? array() as $name => $units ) {
 			/* translators: 1: name of a product, 2: number of units. */
-			$notes[] = sprintf( __( 'Chosen as an item of its own: %1$s × %2$d', 'casoware-custom-choices' ), $name, $units );
+			$notes[] = sprintf( __( 'Chosen as an item of its own: %1$s × %2$d', 'casoware-custom-choices' ), self::plain( (string) $name ), $units );
 		}
 
 		// The items of an order can be in any order after somebody edited it.
@@ -201,11 +202,12 @@ final readonly class PickList {
 		$found = array();
 
 		foreach ( $record->lines as $path => $recorded ) {
-			$own = array_values( array_filter( $parts, static fn( PickLine $part ): bool => $part->path === $path ) );
+			$name = self::plain( $recorded['name'] );
+			$own  = array_values( array_filter( $parts, static fn( PickLine $part ): bool => $part->path === $path ) );
 
 			if ( array() === $own ) {
 				/* translators: %s: name of a product. */
-				$found[] = sprintf( __( 'No longer in this order: %s', 'casoware-custom-choices' ), $recorded['name'] );
+				$found[] = sprintf( __( 'No longer in this order: %s', 'casoware-custom-choices' ), $name );
 				continue;
 			}
 
@@ -213,7 +215,7 @@ final readonly class PickList {
 
 			if ( $units !== $recorded['units'] ) {
 				/* translators: 1: name of a product, 2: number of units that were bought, 3: number of units that are in the order now. */
-				$found[] = sprintf( __( 'Changed after the purchase: %1$s, bought %2$s, now %3$s', 'casoware-custom-choices' ), $recorded['name'], Units::text( $recorded['units'] ), Units::text( $units ) );
+				$found[] = sprintf( __( 'Changed after the purchase: %1$s, bought %2$s, now %3$s', 'casoware-custom-choices' ), $name, Units::text( $recorded['units'] ), Units::text( $units ) );
 			}
 
 			$bought = array( $recorded['product']['productId'], $recorded['product']['variationId'] ?? 0 );
@@ -221,7 +223,7 @@ final readonly class PickList {
 			foreach ( $own as $part ) {
 				if ( array( $part->product_id, $part->variation_id ) !== $bought ) {
 					/* translators: 1: name of the product that was bought, 2: name of the product that is in the order now. */
-					$found[] = sprintf( __( 'Changed after the purchase: %1$s was bought, now it is %2$s', 'casoware-custom-choices' ), $recorded['name'], self::title( $part ) );
+					$found[] = sprintf( __( 'Changed after the purchase: %1$s was bought, now it is %2$s', 'casoware-custom-choices' ), $name, self::title( $part ) );
 				}
 			}
 		}
@@ -302,15 +304,19 @@ final readonly class PickList {
 		$details = array();
 
 		foreach ( $item->get_meta_data() as $meta ) {
-			if ( ! str_starts_with( (string) $meta->key, '_' ) && is_scalar( $meta->value ) ) {
-				$details[] = self::plain( wc_attribute_label( (string) $meta->key, $product ) ) . ': ' . self::plain( (string) $meta->value );
+			$key  = (string) $meta->key;
+			$term = taxonomy_exists( $key ) && is_string( $meta->value ) ? get_term_by( 'slug', $meta->value, $key ) : null;
+
+			if ( ! str_starts_with( $key, '_' ) && is_scalar( $meta->value ) ) {
+				$details[] = self::plain( wc_attribute_label( $key, $product ) ) . ': ' . self::plain( $term instanceof WP_Term ? $term->name : (string) $meta->value );
 			}
 		}
 
 		return $details;
 	}
 
+	/** Names can have markup. A `<` that is none, as in "for cables < 5 mm", stays. */
 	private static function plain( string $html ): string {
-		return trim( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' ) );
+		return trim( html_entity_decode( wp_strip_all_tags( wp_kses_post( $html ) ), ENT_QUOTES, 'UTF-8' ) );
 	}
 }

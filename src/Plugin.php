@@ -8,6 +8,8 @@ use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Admin\OwnerNotices;
+use Casoware\CustomChoices\Admin\PickListLinks;
+use Casoware\CustomChoices\Admin\PickListPage;
 use Casoware\CustomChoices\Admin\ProductModes;
 use Casoware\CustomChoices\Admin\ProductNotices;
 use Casoware\CustomChoices\Admin\ProductTab;
@@ -33,6 +35,8 @@ use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Fulfillment\PickList;
+use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\ShippingPackages;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
@@ -174,6 +178,8 @@ final class Plugin {
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
 		( new ShippingPackages( $snapshots ) )->register();
+		( new PickListPage( new PickOrders( new PickList( $snapshots ) ) ) )->register();
+		( new PickListLinks() )->register();
 
 		self::start_refunds( $snapshots, $leases );
 	}
