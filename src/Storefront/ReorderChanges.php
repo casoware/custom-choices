@@ -46,8 +46,13 @@ final class ReorderChanges {
 
 		return null === ( $host['product']['variationId'] ?? null ) || null === $offer->plan || null !== $offer->plan->selection->variation_id
 			? array()
-			/* translators: %s: name of a product, with the attributes that were ordered. */
-			: array( sprintf( __( '%s is not available now. Please choose another version of the product.', 'casoware-custom-choices' ), $host['name'] ) );
+			: array(
+				sprintf(
+					/* translators: %s: name of a product, with the attributes that were ordered. */
+					__( '%s is not available now. Please choose another version of the product.', 'casoware-custom-choices' ),
+					$host['name']
+				),
+			);
 	}
 
 	/**
@@ -69,10 +74,17 @@ final class ReorderChanges {
 			if ( '' === $new ) {
 				$gone[]  = (string) strtok( $before['path'], '/' );
 				$texts[] = false === ( $before['private'] ?? true )
-					/* translators: 1: a question, 2: the answer in an earlier order. */
-					? sprintf( __( '%1$s: "%2$s" could not be taken over.', 'casoware-custom-choices' ), $before['label'], $old )
-					/* translators: %s: a question. */
-					: sprintf( __( '%s: your answer could not be taken over.', 'casoware-custom-choices' ), $before['label'] );
+					? sprintf(
+						/* translators: 1: a question, 2: the answer in an earlier order. */
+						__( '%1$s: "%2$s" could not be taken over.', 'casoware-custom-choices' ),
+						$before['label'],
+						$old
+					)
+					: sprintf(
+						/* translators: %s: a question. */
+						__( '%s: your answer could not be taken over.', 'casoware-custom-choices' ),
+						$before['label']
+					);
 			} else {
 				/* translators: 1: a question, 2: the answer as it is called now, 3: as it was called. */
 				$texts[] = sprintf( __( '%1$s: "%2$s" instead of "%3$s"', 'casoware-custom-choices' ), $before['label'], $new, $old );
