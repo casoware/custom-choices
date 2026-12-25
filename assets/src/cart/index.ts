@@ -42,6 +42,9 @@ const texts = getSetting( `${ NAMESPACE }_data`, {
 } );
 const requests = new RequestId();
 let removed: Removed | null = null;
+
+/** Keys of the rows that went with it. WooCommerce tells of each for some seconds. */
+let gone = new Set< string >();
 let isBusy = false;
 
 /**
@@ -72,8 +75,18 @@ async function change(
 			},
 		} );
 		requests.settle();
+		const outdated = [ NOTICE.id ];
+
+		if ( data.op === 'undo' ) {
+			outdated.push(
+				...[ ...gone ].map( ( key ) => `${ key }-removed` )
+			);
+		}
+
 		removed = null;
-		dispatch( NOTICES ).removeNotice( NOTICE.id, NOTICE.context );
+		outdated.forEach( ( id ) =>
+			dispatch( NOTICES ).removeNotice( id, NOTICE.context )
+		);
 		speak( said );
 		refocus(
 			() => !! editLink( group ),
@@ -173,7 +186,7 @@ function follow(): void {
 
 	const now = new Set( cart.items.map( ( { key } ) => key ) );
 	const keys = before.items.map( ( { key } ) => key );
-	const gone = new Set( keys.filter( ( key ) => ! now.has( key ) ) );
+	gone = new Set( keys.filter( ( key ) => ! now.has( key ) ) );
 
 	offerUndo( what );
 	refocus(
