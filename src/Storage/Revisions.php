@@ -13,8 +13,14 @@ use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
  * Published documents. A revision is written once: there is no way to change or delete one here, because carts
  * and orders name it, and a document that was changed in the database is refused.
  */
-final readonly class Revisions {
-	public function __construct( private Database $database ) {}
+final class Revisions {
+	/** Checked documents that are kept for the request at most. */
+	private const MOST = 50;
+
+	/** @var array<string, Definition> By the hash of the text. What a text means does not depend on the tables. */
+	private static array $checked = array();
+
+	public function __construct( private readonly Database $database ) {}
 
 	/**
 	 * @return Definition|null Null when the revision does not exist.
@@ -83,14 +89,28 @@ final readonly class Revisions {
 	}
 
 	/**
+	 * The text is compared with its hash at every read. Only the slow part, to make a definition of it, is done once.
+	 *
 	 * @param array<string, string|null> $row
 	 */
 	private static function read( int $definition_id, int $revision, array $row ): Definition {
-		if ( hash( 'sha256', (string) $row['document'] ) !== $row['content_hash'] ) {
+		$hash = hash( 'sha256', (string) $row['document'] );
+
+		if ( $hash !== $row['content_hash'] ) {
 			throw new StorageFailure( sprintf( 'Revision %d of definition %d is damaged.', (int) $revision, (int) $definition_id ) );
 		}
 
-		return Definition::from_json( (string) $row['document'] );
+		$definition = self::$checked[ $hash ] ?? Definition::from_json( (string) $row['document'] );
+
+		// The one that was used last goes to the end, and the first one goes away.
+		unset( self::$checked[ $hash ] );
+		self::$checked[ $hash ] = $definition;
+
+		if ( count( self::$checked ) > self::MOST ) {
+			unset( self::$checked[ array_key_first( self::$checked ) ] );
+		}
+
+		return $definition;
 	}
 
 	/**
