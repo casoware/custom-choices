@@ -8,6 +8,8 @@ use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Cart\GroupCart;
 use WC_Product;
+use WP_REST_Request;
+use WP_REST_Response;
 
 /**
  * Says at each row of a group what was chosen, what it costs together and what the shopper has to decide. WooCommerce
@@ -38,6 +40,10 @@ final class CartText {
 
 	public function register(): void {
 		add_filter( 'woocommerce_get_item_data', array( $this, 'describe' ), 10, 2 );
+
+		// Pages with blocks have the first answer in them, without a request.
+		add_filter( 'rest_request_after_callbacks', array( $this, 'drop_old_prices' ), 10, 3 );
+		add_filter( 'woocommerce_hydration_request_after_callbacks', array( $this, 'drop_old_prices' ), 10, 3 );
 	}
 
 	/**
@@ -117,6 +123,40 @@ final class CartText {
 		$this->told[ $about->id() ] = true;
 
 		return '' === $html ? '' : "<div class=\"cwchoice-controls\">$html</div>";
+	}
+
+	/**
+	 * Nobody saves the price of something that comes with the product. Blocks would strike it through next to the zero;
+	 * the templates show only what a row costs. This changes the answer and not the product in the cart, whose sale
+	 * counts for coupons.
+	 *
+	 * @param mixed $response To a request to the REST API.
+	 * @param mixed $handler
+	 * @param mixed $request
+	 */
+	public function drop_old_prices( mixed $response, mixed $handler, mixed $request ): mixed {
+		if ( ! $response instanceof WP_REST_Response || ! $request instanceof WP_REST_Request || ! str_starts_with( $request->get_route(), '/wc/store/' ) || null === WC()->cart ) {
+			return $response;
+		}
+
+		$data = (array) $response->get_data();
+
+		// The checkout answers with the cart inside.
+		foreach ( (array) ( ( (array) ( $data['__experimentalCart'] ?? $data ) )['items'] ?? array() ) as $item ) {
+			$prices = $item['prices'] ?? null;
+			$about  = is_object( $prices ) && 0 === (int) ( $prices->raw_prices['price'] ?? 1 ) ? GroupRow::of( $this->groups, WC()->cart->get_cart_item( (string) ( $item['key'] ?? '' ) ) ) : null;
+
+			if ( null === $about || $about->is_host() ) {
+				continue;
+			}
+
+			foreach ( array( 'regular_price', 'sale_price' ) as $name ) {
+				$prices->$name               = $prices->price;
+				$prices->raw_prices[ $name ] = $prices->raw_prices['price'];
+			}
+		}
+
+		return $response;
 	}
 
 	/**
