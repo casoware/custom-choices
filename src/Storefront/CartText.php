@@ -141,8 +141,11 @@ final class CartText {
 
 		$data = (array) $response->get_data();
 
-		// The checkout answers with the cart inside.
-		foreach ( (array) ( ( (array) ( $data['__experimentalCart'] ?? $data ) )['items'] ?? array() ) as $item ) {
+		// The checkout answers with the cart inside, and so does every refusal because of a conflict, such as too little
+		// stock. Each request of a batch comes here by itself.
+		$cart = (array) ( $data['__experimentalCart'] ?? ( (array) ( $data['data'] ?? array() ) )['cart'] ?? $data );
+
+		foreach ( (array) ( $cart['items'] ?? array() ) as $item ) {
 			$prices = $item['prices'] ?? null;
 			$about  = is_object( $prices ) && 0 === (int) ( $prices->raw_prices['price'] ?? 1 ) ? GroupRow::of( $this->groups, WC()->cart->get_cart_item( (string) ( $item['key'] ?? '' ) ) ) : null;
 
