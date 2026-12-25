@@ -37,6 +37,9 @@ final readonly class PreviewView {
 		$view = new OfferView( $this->offer );
 		$plan = $this->offer->plan;
 
+		// A package rule of a definition changes nothing in shipping yet, so what it would do is not shown.
+		$is_ruled = array() !== array_filter( $this->definitions, static fn( Definition $definition ): bool => null !== $definition->package );
+
 		return $view->quote() + array(
 			'form'  => $view->controls(),
 			'staff' => array(
@@ -56,7 +59,7 @@ final readonly class PreviewView {
 					),
 					$plan->lines ?? array()
 				),
-				'packages' => array_map( static fn( Package $package ): array => $package->to_array(), $plan->packages ?? array() ),
+				'packages' => $is_ruled ? array() : array_map( static fn( Package $package ): array => $package->to_array(), $plan->packages ?? array() ),
 			),
 		);
 	}
