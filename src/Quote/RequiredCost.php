@@ -7,22 +7,28 @@ namespace Casoware\CustomChoices\Quote;
 use Casoware\CustomChoices\Catalog\ShopView;
 use Casoware\CustomChoices\Catalog\VariationPrices;
 use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Engine\Catalog\Product;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\Binding;
 use Casoware\CustomChoices\Engine\Definition\FieldNode;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
 use Casoware\CustomChoices\Engine\Definition\Node;
+use Casoware\CustomChoices\Engine\Definition\PriceBasis;
 use Casoware\CustomChoices\Engine\Definition\PriceMode;
+use Casoware\CustomChoices\Engine\Definition\PriceRule;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Definition\SlotNode;
 use Casoware\CustomChoices\Engine\Definition\UnitBasis;
+use Casoware\CustomChoices\Engine\Evaluation\UnitPrice;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Engine\Overflow;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
 use Casoware\CustomChoices\Engine\PriceList;
 use Casoware\CustomChoices\Engine\RequiredParts;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
+use WC_Product;
 
 /**
  * What the required choices of a host cost at least and at most.
@@ -30,6 +36,9 @@ use Casoware\CustomChoices\Engine\Selection\Choice;
  * It tries no combinations. Choices that no rule touches do not depend on each other, so the cheapest and the dearest
  * answer to each one give the two ends, and the evaluator says what both cost. Whatever does not fit this has no
  * price before the shopper has chosen.
+ *
+ * Answers are compared by the amounts that the shop shows for their lines, each rounded once as the evaluator does it.
+ * A price of one unit, or one without its tax, can put them in another order.
  *
  * @phpstan-type Answer array{answers: array<string, string|bool|list<string>>, attributes: array<string, array<string, string>>, choices: list<Choice>}
  * @phpstan-type Entry array{cost: int, answer: Answer}
@@ -41,16 +50,24 @@ final readonly class RequiredCost {
 		'choices'    => array(),
 	);
 
+	/** Prices of lines that are worth it to find the ends of one box. */
+	private const MAX_PRICES = 2000;
+
+	/** Additions that are worth it. */
+	private const MAX_SUMS = 200000;
+
 	private PriceText $text;
 
 	/**
 	 * @param non-empty-list<Definition> $definitions In the order in which they apply, for which `matters` is true.
 	 * @param ShopView                   $view        With the host and every product that the definitions offer.
+	 * @param bool|null                  $with_tax    Amounts with or without tax; null for the ones that the shop shows.
 	 */
 	public function __construct(
 		private Evaluator $evaluator,
 		private array $definitions,
 		private ShopView $view,
+		private ?bool $with_tax = null,
 	) {
 		$this->text = new PriceText( $view->prices->decimals );
 	}
@@ -76,8 +93,15 @@ final readonly class RequiredCost {
 
 	public function of( int $product_id, ?int $variation_id ): PriceRange {
 		$definitions = $this->parts();
+		$range       = null === $definitions ? PriceRange::unknown() : $this->between( $definitions, $product_id, $variation_id, $variation_id );
 
-		return null === $definitions ? PriceRange::unknown() : $this->between( $definitions, $product_id, $variation_id, $variation_id );
+		// Answers with the same shown price can have different tax rates.
+		return null === $this->with_tax && $range->is_one_price() && PriceRange::needs_taxes()
+			? $range->with_taxes(
+				( new self( $this->evaluator, $this->definitions, $this->view, true ) )->of( $product_id, $variation_id ),
+				( new self( $this->evaluator, $this->definitions, $this->view, false ) )->of( $product_id, $variation_id )
+			)
+			: $range;
 	}
 
 	/**
@@ -142,12 +166,18 @@ final readonly class RequiredCost {
 		}
 
 		$revisions = implode( '+', array_map( static fn( Definition $definition ): string => $definition->key(), $definitions ) );
+		$nodes     = array_column( array_merge( ...array_map( static fn( Definition $definition ): array => $definition->nodes, $definitions ) ), null, 'id' );
 		$select    = static fn( array $answer ): Selection => Selection::of( $product_id, $variation_id, $attributes, 1, $revisions, $answer['answers'], $answer['attributes'], $answer['choices'] );
 		$least     = array();
 		$most      = array();
 
 		foreach ( $this->evaluate( $definitions, $select( self::NOTHING ) )->form() as $control ) {
-			$ends = in_array( $control['kind'], array( 'slot', 'box' ), true ) ? $this->products( $control ) : $this->options( $control );
+			$node = $nodes[ $control['node'] ];
+			$ends = match ( true ) {
+				$node instanceof ProductNode => $this->products( $control, $node, $host ),
+				$node instanceof FieldNode   => $this->options( $control, $node, $host ),
+				default                      => null,
+			};
 
 			if ( null === $ends ) {
 				return null;
@@ -223,7 +253,43 @@ final readonly class RequiredCost {
 	}
 
 	private function total( Plan $plan ): int {
-		return array_sum( array_map( fn( Line $line ): int => $this->text->displayed( $line->amount, $line->product->concrete_id() ), $plan->lines ) );
+		return array_sum( array_map( fn( Line $line ): int => $this->displayed( $line->amount, $line->product->concrete_id() ), $plan->lines ) );
+	}
+
+	/**
+	 * @param int $amount Of a line.
+	 */
+	private function displayed( int $amount, int $product_id ): int {
+		$product = null === $this->with_tax ? null : wc_get_product( $product_id );
+
+		if ( ! $product instanceof WC_Product || 0 === $amount ) {
+			return $this->text->displayed( $amount, $product_id );
+		}
+
+		$scale = 10 ** $this->view->prices->decimals;
+		$price = array(
+			'price' => (string) ( $amount / $scale ),
+			'qty'   => 1,
+		);
+
+		return (int) round( (float) ( $this->with_tax ? wc_get_price_including_tax( $product, $price ) : wc_get_price_excluding_tax( $product, $price ) ) * $scale );
+	}
+
+	/**
+	 * What a line costs, as the evaluator calculates and rounds it.
+	 *
+	 * @return int|null As it is displayed. Null when it has no exact price.
+	 */
+	private function line( PriceRule $rule, int $product_id, int $units, ?Product $host ): ?int {
+		$product = $this->view->catalog->product( $product_id );
+
+		try {
+			$amount = null === $product ? null : UnitPrice::of( $rule, $product, $host )?->times( $units )->round();
+		} catch ( Overflow ) {
+			return null;
+		}
+
+		return null === $amount ? null : $this->displayed( $amount, $product_id );
 	}
 
 	/**
@@ -232,47 +298,52 @@ final readonly class RequiredCost {
 	 * @param array<string, mixed> $control Of the form.
 	 * @return array{Answer, Answer}|null Null when its price is not known.
 	 */
-	private function products( array $control ): ?array {
+	private function products( array $control, ProductNode $node, ?Product $host ): ?array {
 		// Taken alone, the same product has another price.
 		if ( LinkMode::Shopper->value === $control['link'] ) {
 			return null;
 		}
 
+		$offered = array();
+
+		foreach ( $control['products'] as $product ) {
+			if ( $product['available'] && null !== $product['unitAmount'] ) {
+				// Bought beside the host, a product has the price that the shop asks for it.
+				$offered[] = $product + array( 'rule' => LinkMode::Independent === $node->link ? new PriceRule( PriceMode::Fixed, $product['unitAmount'], PriceBasis::Active, null, false ) : $node->price );
+			}
+		}
+
+		if ( isset( $control['fill'] ) ) {
+			return $this->fillings( $control, $offered, $host );
+		}
+
 		$units = $control['units'];
 		$first = max( $units['min'], 0 === $units['min'] ? $units['step'] : 1 );
 		$last  = $units['min'] + intdiv( $units['max'] - $units['min'], $units['step'] ) * $units['step'];
-		$count = $control['select'] ?? array(
-			'min' => 1,
-			'max' => 1,
-		);
-
-		// The units of one product can fill a box.
-		if ( isset( $control['fill'] ) ) {
-			$first = max( 1, $control['fill']['min'] );
-			$last  = $control['fill']['max'];
-		}
 
 		return self::ends(
-			$this->offered( $control, $first ),
-			$this->offered( $control, $last ),
-			max( 1, $count['min'] ),
-			$count['max']
+			$this->priced( $control, $offered, $first, $host ),
+			$this->priced( $control, $offered, $last, $host ),
+			max( 1, $control['select']['min'] ),
+			$control['select']['max']
 		);
 	}
 
 	/**
-	 * @param array<string, mixed> $control
-	 * @return list<Entry> Each product that can be had, in this number.
+	 * @param array<string, mixed>       $control
+	 * @param list<array<string, mixed>> $offered
+	 * @return list<Entry> Each product that has a price, in this number.
 	 */
-	private function offered( array $control, int $units ): array {
+	private function priced( array $control, array $offered, int $units, ?Product $host ): array {
 		$entries = array();
 
-		foreach ( $control['products'] as $product ) {
-			if ( $product['available'] && null !== $product['unitAmount'] ) {
-				$key       = (string) ( $product['variationId'] ?? $product['productId'] );
+		foreach ( $offered as $product ) {
+			$cost = $this->line( $product['rule'], $product['variationId'] ?? $product['productId'], $units, $host );
+
+			if ( null !== $cost ) {
 				$entries[] = array(
-					'cost'   => $this->text->displayed( $product['unitAmount'] * $units, $product['variationId'] ?? $product['productId'] ),
-					'answer' => array( 'choices' => array( new Choice( $control['multiple'] ? "{$control['path']}/$key" : $control['path'], $product['productId'], $product['variationId'], self::first_values( $product['ask'] ), $units, null, array() ) ) ) + self::NOTHING,
+					'cost'   => $cost,
+					'answer' => self::chosen( $control, $product, $units ),
 				);
 			}
 		}
@@ -281,14 +352,141 @@ final readonly class RequiredCost {
 	}
 
 	/**
+	 * @param array<string, mixed> $control
+	 * @param array<string, mixed> $product
+	 * @return Answer
+	 */
+	private static function chosen( array $control, array $product, int $units ): array {
+		$path = $control['multiple'] ? "{$control['path']}/" . ( $product['variationId'] ?? $product['productId'] ) : $control['path'];
+
+		return array( 'choices' => array( new Choice( $path, $product['productId'], $product['variationId'], self::first_values( $product['ask'] ), $units, null, array() ) ) ) + self::NOTHING;
+	}
+
+	/**
+	 * The cheapest and the dearest way to fill a box. Each product in it is a line, and each line is rounded, so that a
+	 * mixture can cost less or more than any product alone.
+	 *
+	 * @param array<string, mixed>       $control
+	 * @param list<array<string, mixed>> $offered
+	 * @return array{Answer, Answer}|null Null when it takes too long to find them.
+	 */
+	private function fillings( array $control, array $offered, ?Product $host ): ?array {
+		$first = max( 1, $control['fill']['min'] );
+		$last  = $control['fill']['max'];
+		$known = array();
+		$lines = array();
+
+		if ( 1 === count( $offered ) || array() === array_filter( $offered, fn( array $product ): bool => ! $this->is_never_rounded( $product['rule'], $product['variationId'] ?? $product['productId'] ) ) ) {
+			return self::ends( $this->priced( $control, $offered, $first, $host ), $this->priced( $control, $offered, $last, $host ), 1, 1 );
+		}
+
+		foreach ( $offered as $place => $product ) {
+			$id   = $product['variationId'] ?? $product['productId'];
+			$item = $this->view->catalog->product( $id );
+			$sold = wc_get_product( $id );
+			$key  = implode( ' ', array( $product['rule']->amount, $item?->active_price, $item?->regular_price, $sold instanceof WC_Product && $sold->is_taxable() ? "taxed {$sold->get_tax_class()}" : '' ) );
+
+			if ( ! isset( $known[ $key ] ) ) {
+				if ( ( count( $known ) + 1 ) * $last > self::MAX_PRICES ) {
+					return null;
+				}
+
+				for ( $units = 1; $units <= $last; $units++ ) {
+					$cost = $this->line( $product['rule'], $id, $units, $host );
+
+					if ( null === $cost ) {
+						return null;
+					}
+
+					$known[ $key ][ $units ] = $cost;
+				}
+			}
+
+			$lines[ $place ] = $known[ $key ];
+		}
+
+		$least = self::cheapest_filling( $lines, $first );
+		$most  = self::cheapest_filling( array_map( static fn( array $costs ): array => array_map( static fn( int $cost ): int => -$cost, $costs ), $lines ), $last );
+		$fill  = static fn( array $filling ): array => self::joined( array_map( static fn( int $place, int $units ): array => self::chosen( $control, $offered[ $place ], $units ), array_keys( $filling ), $filling ) );
+
+		return null === $least || null === $most ? null : array( $fill( $least ), $fill( $most ) );
+	}
+
+	/** Whether any number of units costs exactly as many times the price of one. */
+	private function is_never_rounded( PriceRule $rule, int $product_id ): bool {
+		$product   = wc_get_product( $product_id );
+		$has_taxes = $this->with_tax ?? ( 'incl' === get_option( 'woocommerce_tax_display_shop' ) );
+
+		return in_array( $rule->mode, array( PriceMode::Catalog, PriceMode::Fixed, PriceMode::AmountOff ), true )
+			&& $product instanceof WC_Product
+			&& ( ! $product->is_taxable() || ( ! $has_taxes && ! wc_prices_include_tax() ) );
+	}
+
+	/**
+	 * @param array<int, array<int, int>> $lines What each product costs, by its number of units from 1. Negative to find
+	 *                                           the dearest filling.
+	 * @return array<int, int>|null Units by the key of the product. Null when it takes too long.
+	 */
+	private static function cheapest_filling( array $lines, int $units ): ?array {
+		if ( array() === $lines ) {
+			return null;
+		}
+
+		$alone = array_map( static fn( array $costs ): int => $costs[ $units ], $lines );
+		$best  = min( $alone );
+		$found = array( (int) array_search( $best, $alone, true ) => $units );
+		$rate  = array( $best, $units );
+
+		foreach ( $lines as $costs ) {
+			for ( $count = 1; $count <= $units; $count++ ) {
+				if ( $costs[ $count ] * $rate[1] < $rate[0] * $count ) {
+					$rate = array( $costs[ $count ], $count );
+				}
+			}
+		}
+
+		// No unit costs less than this rate. What a line costs beyond it is lost, and only a mixture that loses at least one
+		// minor unit less than the best product alone is better.
+		$loss = static fn( int $cost, int $count ): int => $cost * $rate[1] - $rate[0] * $count;
+		$most = $loss( $best, $units ) - $rate[1];
+		$ways = array( 0 => array( 0, array() ) );
+		$sums = 0;
+
+		foreach ( $lines as $place => $costs ) {
+			$useful = array_filter( $costs, static fn( int $cost, int $count ): bool => $count <= $units && $loss( $cost, $count ) <= $most, ARRAY_FILTER_USE_BOTH );
+			$next   = $ways;
+			$sums  += count( $ways ) * count( $useful );
+
+			if ( $sums > self::MAX_SUMS ) {
+				return null;
+			}
+
+			foreach ( $ways as $filled => list( $spent, $parts ) ) {
+				foreach ( $useful as $count => $cost ) {
+					$sum = $filled + $count;
+
+					if ( $sum <= $units && $spent + $cost < ( $next[ $sum ][0] ?? PHP_INT_MAX ) && $loss( $spent + $cost, $sum ) <= $most ) {
+						$next[ $sum ] = array( $spent + $cost, $parts + array( $place => $count ) );
+					}
+				}
+			}
+
+			$ways = $next;
+		}
+
+		return $ways[ $units ][1] ?? $found;
+	}
+
+	/**
 	 * The cheapest and the dearest options of a field.
 	 *
 	 * @param array<string, mixed> $control Of the form.
 	 * @return array{Answer, Answer}|null Null for a field that asks for a text or a number.
 	 */
-	private function options( array $control ): ?array {
+	private function options( array $control, FieldNode $node, ?Product $host ): ?array {
 		$is_multiple = in_array( $control['type'], FieldNode::MULTI_CHOICE_TYPES, true );
 		$entries     = array();
+		$bindings    = array_column( $node->options, 'bindings', 'id' );
 		// Required, a yes or no has to be yes.
 		$options = 'toggle' === $control['type'] ? array( array( 'id' => true ) + $control ) : $control['options'] ?? null;
 
@@ -300,12 +498,15 @@ final readonly class RequiredCost {
 			$cost       = 0;
 			$attributes = array();
 
-			foreach ( $option['products'] as $product ) {
-				if ( UnitBasis::Answer->value === $product['per'] || ! $product['available'] || null === $product['unitAmount'] ) {
+			foreach ( $option['products'] as $place => $product ) {
+				$binding = ( $bindings[ $option['id'] ] ?? $node->bindings )[ $place ];
+				$line    = UnitBasis::Answer !== $binding->per && $product['available'] ? $this->line( $binding->price, $binding->product->concrete_id(), $binding->count, $host ) : null;
+
+				if ( null === $line ) {
 					continue 2;
 				}
 
-				$cost += $this->text->displayed( $product['unitAmount'] * $product['count'], $product['variationId'] ?? $product['productId'] );
+				$cost += $line;
 				$first = self::first_values( $product['ask'] );
 
 				if ( array() !== $first ) {
