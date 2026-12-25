@@ -295,7 +295,11 @@ final class ShippingPackagesTest extends StoreTestCase {
 
 		$this->next_request();
 		$this->assertSame( $before, $this->rate() );
-		$this->assertCount( $count, Log::read( 'carrier' ), 'The same cart is quoted once' );
+
+		// next_request() empties an object cache, and with it the version that WooCommerce compares stored rates with.
+		if ( ! wp_using_ext_object_cache() ) {
+			$this->assertCount( $count, Log::read( 'carrier' ), 'The same cart is quoted once' );
+		}
 
 		$without = Selections::cable( 1, array( 'length' => 'standard', 'sleeve' => false ), false ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One selection.
 		$outcome = LiveCart::groups()->replace( wp_generate_uuid4(), $group->id, 1, $without, LiveCart::fingerprint( $without, $group->id ) );
