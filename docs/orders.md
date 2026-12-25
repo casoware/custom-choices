@@ -14,7 +14,7 @@ The order also keeps a record of each configured product: its choices and answer
 
 An answer to a question that is set to private appears only on the order screen of the staff. It is in no email, because an email can be forwarded.
 
-To pack an order and to build what is in it, print its [pick list and build sheets](picking.md).
+To pack an order and to build what is in it, print its [pick list and build sheets](picking.md). They say when an order was corrected.
 
 ## Order again
 

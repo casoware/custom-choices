@@ -7,7 +7,7 @@
 | Setting | Default | Effect |
 |---|---|---|
 | Pause | off | Nobody can configure a new product. Carts, also changes of what is in them, orders, refunds and component-only products go on as before |
-| Pick lists | Processing, completed | Orders with these statuses are on the [pick lists and build sheets](picking.md#pick-lists-and-build-sheets) |
+| Pick lists | Processing, completed | Orders with these statuses are on the [pick lists and build sheets](picking.md#pick-lists-and-build-sheets), and other plugins [hear of them](extend.md#work-orders-cwchoice_work_order_v1) |
 | Log | Errors | How much is written under **WooCommerce → Status → Logs**, source `casoware-custom-choices` |
 | Private answers | kept with the order | Remove them from finished orders that are older than this number of days |
 | Deletion | off | Delete definitions, revisions, the index and the settings together with the plugin |

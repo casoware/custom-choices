@@ -53,7 +53,7 @@ Only orders with the status *Processing* or *Completed* are listed. [The setting
 |---|---|
 | Total | For more than one order: every SKU with all units, and how many go into which order |
 | Pick list | For each order: units, SKU, product and what each item is for. Ordinary products are on it, services are not. |
-| Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, and how they are supplied, every answer with its internal code and its instruction for production, and the revision of the choices |
+| Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, and how they are supplied, every answer with its internal code and its instruction for production, the revision of the choices and that of the order |
 
 **Show** leaves out what you do not need. **Print** gives the sheets without the menus, in black on white, with boxes to tick off. With **Print each order and build on its own page** you can hand them to different people. A list that is longer than a page repeats the number of the order.
 
@@ -78,12 +78,29 @@ A sheet says in a box when something needs a look:
 
 An ordinary product that was deleted stays on the list with its name. WooCommerce does not keep its SKU.
 
+### When an order changes: the revision
+
+Each sheet has an **order revision**. The first is 1. The number goes up when there is something else to pick or to build:
+
+- Units were refunded, or a refund was deleted.
+- Somebody added, removed or replaced an item, or changed its units, its name or a note at it, such as a color.
+
+A new status, a second attempt to pay, another address, a refund of money without units and changes in the catalog, such as a new SKU, leave it as it is. So a sheet on the bench is still right as long as its number is that of the order.
+
+From revision 2 on, a box at the top says **Correction: replaces revision 1** and what is different: what was added, what was taken off, and "Now 1 instead of 2". The changes before that follow, for whoever holds an older sheet; the last five revisions are kept. The box on a build sheet names only its own parts, or says that nothing is different in this build. Throw the older sheets of the order away.
+
+- The number counts from the first time that the order has one of the [statuses for pick lists](operate.md). What happens before that, or while the order has another status, counts once, when it is back.
+- An order that is cancelled or refunded as a whole leaves the list. It gets no correction: the list names its status.
+- When a sheet says that the revision could not be stored, load the page again before you use it.
+
+Another system can fetch [the same as data](api.md#work-orders), and, for orders with a configured product, [hears of every new revision](extend.md#work-orders-cwchoice_work_order_v1). The plugin itself sends nothing.
+
 ### CSV file
 
-**Download CSV** has every line of the pick lists, of all pages at once. It is in UTF-8, with commas between the columns. The notes of an order are at each of its lines, so that sorting does not separate them. An order without anything to pick has one line with 0 units.
+**Download CSV** has every line of the pick lists, of all pages at once. It is in UTF-8, with commas between the columns. The notes of an order are at each of its lines, so that sorting does not separate them. An order without anything to pick has one line with 0 units. The last column is the revision of the order; what a correction changed is in the notes.
 
 A text that a spreadsheet would take for a formula starts with an apostrophe in the file. If your SKUs consist of digits with a zero in front, import the column as text: spreadsheets drop the zero otherwise.
 
 ### Who may use it
 
-The screen, the sheets and the file need the capability `cwchoice_fulfill`. Administrators and shop managers have it. For somebody who only packs, make a role with `read`, `view_admin_dashboard` and `cwchoice_fulfill`: it opens the pick lists, and neither orders nor prices.
+The screen, the sheets and the file need the capability `cwchoice_fulfill`. Administrators and shop managers have it. For somebody who only packs, make a role with `read`, `view_admin_dashboard` and `cwchoice_fulfill`: it opens the pick lists, and neither orders nor prices. The [work order as data](api.md#work-orders) needs the right to edit the order.

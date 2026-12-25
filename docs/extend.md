@@ -90,6 +90,43 @@ add_action(
 
 Private answers, prices and customer data are not part of it. An accessory that became [an item of its own](accessories.md) is not either: it is an ordinary item of the order.
 
+## Work orders: `cwchoice_work_order_v1`
+
+Since 0.1.0. The action tells other plugins that there is something to pick and to build, and every correction of it: once for each [revision of an order](picking.md#when-an-order-changes-the-revision). It covers orders with a configured product, as soon as they have one of the [statuses for pick lists](operate.md), and the ordinary products in them. It runs a moment later in Action Scheduler. The plugin sends nothing to anybody; that is up to the listener.
+
+```php
+add_action(
+	'cwchoice_work_order_v1',
+	function ( array $event ): void {
+		if ( my_plugin_has_seen( $event['event_id'] ) ) {
+			return;
+		}
+
+		$work_order = cwchoice_get_work_order( $event['order_id'] );
+
+		if ( null !== $work_order && $work_order['revision'] === $event['revision'] ) {
+			my_plugin_send( $work_order, 'corrected' === $event['event_type'] );
+		}
+	}
+);
+```
+
+| Part of the event | Type | Meaning |
+|---|---|---|
+| `event_id` | string | UUID made of the order, the revision and the type. Always the same for the same event |
+| `event_type` | string | `created` for revision 1, `corrected` for every later one |
+| `site_id` | integer | Site in a network, otherwise 1 |
+| `order_id` | integer | The order |
+| `revision` | integer | A higher number replaces a lower one |
+
+- **The same event can come again**, and events can arrive in another order than they happened, as described [above](#configured-products-in-orders-cwchoice_group_recorded_v1). Compare `event_id` and `revision`.
+- A second attempt to pay, a new status and a change in the catalog are no event.
+- An order that is cancelled, or gets another status that is not one for pick lists, has no event here. Listen to `woocommerce_order_status_changed` of WooCommerce to stop the work.
+- An order of ordinary products only has no event: the plugin leaves such purchases alone. Its revision is counted when somebody prints it or asks for it.
+- An order from before this version gets its first event the next time that it is changed.
+
+`cwchoice_get_work_order( int $order_id )` returns the order as it is now, with the parts of the [route for work orders](api.md#work-orders), or `null` when it is not one to work on. When its revision is higher than the one of the event, another event follows. In a request, the user has to be staff who may edit the order. A scheduled action needs no user. Private answers are part of it.
+
 ## Templates
 
 Since 0.1.0. A theme can replace each part of the form with a file of the same name in its folder `casoware-custom-choices/`.

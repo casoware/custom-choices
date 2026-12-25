@@ -180,3 +180,33 @@ The new product is simple, hidden in the shop and component-only. The answer is 
 `role=component`, the default, lists the definitions that offer or add the product. `role=host` lists those that give it choices, whether they name it or reach it through a category, a tag, the product type or the whole store. Drafts and paused definitions are in the list, those in the trash are not. `page` and `perPage` work as in the search.
 
 Each of `items` is a definition with `editUrl` and `targets`, the names of what it is for. `places` says where the product is: the field, the option, the price and the link. `reachedBy` has the targets that reach it as a host. Both say with `inDraft` and `inPublished` which version is meant. A definition with many places lists the first 50 and sets `hasMorePlaces`.
+
+## Work orders
+
+`GET /wp-json/casoware-custom-choices/v1/orders/{id}/builds`
+
+What to pick and to build for an order, the same as on its [pick list and build sheets](picking.md#pick-lists-and-build-sheets). The user has to be allowed to edit the order; `cwchoice_fulfill` alone is not enough. A script in the browser sends `X-WP-Nonce`; other clients use an application password.
+
+| Part of the answer | Meaning |
+|---|---|
+| `version` | 1. New parts can be added without a new number |
+| `orderId`, `orderNumber`, `status` | The order |
+| `revision` | The [revision of the order](picking.md#when-an-order-changes-the-revision). A higher number replaces everything that you have of the order. |
+| `changes` | What the last five revisions changed, the latest first: `revision`, `buildId`, `path`, `sku`, `name`, `fromUnits`, `toUnits`. 0 stands for new or gone. When both are the same, only details changed. |
+| `dimensionUnit` | Unit of all `dimensions`, as the shop has it: `mm`, `cm`, `m`, `in` or `yd` |
+| `items` | What to take off the shelf, ordinary products included. Services are left out. |
+| `builds` | Each configured product: `id`, `definition` with its revision, `locale` of the labels, `name`, `units` to build, `parts`, `answers`, `notes`, and `isRecorded`, which is `false` when the record of the purchase cannot be read |
+| `notes` | What a person has to look at, as text |
+
+Each of `items` and `parts` has `buildId` and `path` (`null` for an ordinary product; `host` is the main product), `role`, `label`, `productId`, `variationId`, `sku`, `name`, `details`, `units` after refunds, `fulfillment` (`installed`, `loose`, `virtual`, or `null`) and `dimensions` of the product today, with `length`, `width` and `height` as decimal text. A part also has `unitsEach`, the units in every finished product, or `null` when it is there once for all of them. A part that was refunded stays with 0 units.
+
+Each of `answers` has `path`, `label`, `text` as the customer read it (`null` without an answer), `codes`, `instructions`, `isPrivate` and `isErased`. Private answers are included, as on the order screen: pass them on only to who makes the product.
+
+There are no prices, and no names or addresses of customers.
+
+| Status | Meaning |
+|---|---|
+| 401, 403 | Not logged in, or not allowed. Whether there is such an order is not said. |
+| 404 | There is no such order |
+| 409, `cwchoice_order_not_listed` | The order has a status that the [settings](operate.md) do not name for pick lists. Do not work on it. |
+| 503, `cwchoice_lease_busy` | The order is being changed. Ask again. |
