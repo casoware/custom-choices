@@ -48,7 +48,14 @@ const priced = ( label: string, products: Offered[] ) =>
  */
 function offerText( product: Offered ): string {
 	const { aloneAmount, unitAmount, name } = product;
-	const text = priced( name, [ product ] );
+	const text =
+		unitAmount === 0
+			? sprintf(
+					/* translators: %s: product. */
+					__( '%s, included', 'casoware-custom-choices' ),
+					name
+				)
+			: priced( name, [ product ] );
 
 	return aloneAmount && unitAmount !== null && aloneAmount > unitAmount
 		? sprintf(
