@@ -339,7 +339,47 @@ class Panel {
 	}
 }
 
+/**
+ * WooCommerce refunds line by line and knows nothing about the parts of a configured product, so its refund says where
+ * they come back together.
+ *
+ * @param box  The items of the order.
+ * @param open The button of our refund.
+ */
+function hint( box: HTMLElement, open: HTMLElement ): void {
+	const row = box.querySelector< HTMLElement >( '.wc-order-refund-items' );
+
+	if ( ! row || row.querySelector( '.cwchoice-refund-hint' ) ) {
+		return;
+	}
+
+	const text = document.createElement( 'p' );
+	const button = document.createElement( 'button' );
+
+	text.className = 'cwchoice-refund-hint';
+	text.textContent = `${ __(
+		'This refund returns only the lines that you fill in. The parts of a configured product do not come back with its main product, neither to the stock nor in the money.',
+		'casoware-custom-choices'
+	) } `;
+	button.type = 'button';
+	button.className = 'button-link';
+	button.textContent = open.textContent;
+	button.addEventListener( 'click', () => {
+		row.querySelector< HTMLElement >( '.cancel-action' )?.click();
+		open.click();
+	} );
+	text.append( button );
+	row.prepend( text );
+}
+
 document.getElementById( ITEMS )?.addEventListener( 'click', ( { target } ) => {
+	const box = document.getElementById( ITEMS );
+	const ours = box?.querySelector< HTMLElement >( '.cwchoice-refund-open' );
+
+	if ( box && ours && ( target as Element ).closest( '.refund-items' ) ) {
+		hint( box, ours );
+	}
+
 	const button = ( target as Element ).closest< HTMLElement >(
 		'.cwchoice-refund-open'
 	);

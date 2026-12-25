@@ -3,6 +3,14 @@
 $line: #dcdcde;
 $quiet: #50575e;
 
+#woocommerce-order-items .cwchoice-refund-hint {
+	margin: 0 0 12px;
+	padding: 6px 10px;
+	border-inline-start: 4px solid #dba617;
+	background: #fcf9e8;
+	text-align: start;
+}
+
 #woocommerce-order-items .cwchoice-refund {
 	padding: 12px 1.5em 16px;
 	border-block-start: 1px solid $line;
