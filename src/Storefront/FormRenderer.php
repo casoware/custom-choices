@@ -76,9 +76,9 @@ final class FormRenderer {
 		$this->show( $product, $this->state( $product ) );
 	}
 
-	/** Whether new configurations are paused and the page does not show one from the cart. */
+	/** Whether the product has a form, new configurations are paused and the page does not show one from the cart. */
 	public function is_paused( WC_Product $product ): bool {
-		return ! $this->quotes->accepts_new() && null === $this->requested( $product )?->group;
+		return null !== $this->placement->of( $product ) && ! $this->quotes->accepts_new() && null === $this->requested( $product )?->group;
 	}
 
 	/** The styles belong into the head, which is written before the form. */

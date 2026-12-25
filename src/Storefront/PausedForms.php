@@ -44,6 +44,6 @@ final readonly class PausedForms {
 
 	private function is_closed( mixed $product ): bool {
 		return $product instanceof WC_Product && $this->renderer->is_paused( $product )
-			&& true === $this->quotes->need_configuration( array( array( $product->get_id(), null ) ) )[0];
+			&& true === $this->quotes->need_configuration( array( array( $product->get_id(), null ) ), is_shown: true )[0];
 	}
 }
