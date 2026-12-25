@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Cart;
 
 use Casoware\CustomChoices\Quote\CartRows;
 use WC_Cart;
+use WC_Data;
 use WC_Product;
 use WeakMap;
 
@@ -64,14 +65,27 @@ final class RowPrices {
 		$price = $facts['amount'] / 10 ** $facts['decimals'] / $facts['units'];
 
 		if ( ! isset( $this->prices[ $product ] ) ) {
-			$product     = clone $product;
-			$row['data'] = $product;
+			$row['data'] = self::copy( $product );
+			$product     = $row['data'];
 		}
 
 		$product->set_price( wc_format_decimal( $price ) );
 		$this->prices[ $product ] = (float) $price;
 
 		return $row;
+	}
+
+	/** The usual copy is for a new product, and reads the metadata from the database first. This one is only shown and sold. */
+	private static function copy( WC_Product $product ): WC_Product {
+		$mode = $product->get_clone_mode();
+		$product->set_clone_mode( WC_Data::CLONE_MODE_CACHE );
+
+		$copy = clone $product;
+
+		$product->set_clone_mode( $mode );
+		$copy->set_clone_mode( $mode );
+
+		return $copy;
 	}
 
 	public function price_all( WC_Cart $cart ): void {
