@@ -172,11 +172,15 @@ final class Control {
 	 * Null for a kind without such a limit.
 	 */
 	public function units(): ?Range {
-		if ( ! $this->node instanceof SlotNode ) {
+		$range = match ( true ) {
+			$this->node instanceof SlotNode => $this->node->units->range,
+			$this->node instanceof BoxNode  => new Range( 1, $this->node->fill->max ),
+			default                         => null,
+		};
+
+		if ( null === $range ) {
 			return null;
 		}
-
-		$range = $this->node->units->range;
 
 		return new Range( max( $range->min, $this->min_units ?? $range->min ), min( $range->max, $this->max_units ?? $range->max ) );
 	}

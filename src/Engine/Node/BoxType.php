@@ -7,11 +7,13 @@ namespace Casoware\CustomChoices\Engine\Node;
 use Casoware\CustomChoices\Engine\Definition\BoxNode;
 use Casoware\CustomChoices\Engine\Definition\Node;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
+use Casoware\CustomChoices\Engine\Definition\UnitBasis;
 use Casoware\CustomChoices\Engine\Evaluation\Control;
 use Casoware\CustomChoices\Engine\Evaluation\Showcase;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\PriceContext;
+use Casoware\CustomChoices\Engine\Selection\Choice;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
 use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
 use Casoware\CustomChoices\Engine\Validation\Issues;
@@ -62,12 +64,20 @@ final class BoxType extends ProductNodeType {
 	}
 
 	public function describe( Control $control, Showcase $showcase ): Description {
-		$fill = $control->node instanceof BoxNode ? array(
+		$units = $control->units();
+		$fill  = $control->node instanceof BoxNode ? array(
 			'fill'   => array(
 				'min' => $control->node->fill->min,
 				'max' => $control->node->fill->max,
 			),
 			'filled' => $control->filled(),
+			'units'  => array(
+				'per'     => UnitBasis::Host->value,
+				'min'     => $units->min ?? 1,
+				'max'     => $units->max ?? $control->node->fill->max,
+				'step'    => 1,
+				'default' => $units->min ?? 1,
+			),
 		) : array();
 
 		return new Description( parent::describe( $control, $showcase )->details + $fill );
@@ -75,5 +85,14 @@ final class BoxType extends ProductNodeType {
 
 	protected function is_per_host( ProductNode $node ): bool {
 		return true;
+	}
+
+	/**
+	 * Only a rule limits the units of one product. More than the box holds is said about the box.
+	 */
+	protected function refuse_units( Control $control, Choice $choice ): ?IssueCode {
+		$fits = $control->node instanceof BoxNode && $choice->units <= $control->node->fill->max;
+
+		return $fits && true !== $control->units()?->contains( $choice->units ) ? IssueCode::QuantityRange : null;
 	}
 }
