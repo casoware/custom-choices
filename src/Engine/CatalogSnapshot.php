@@ -43,6 +43,11 @@ final readonly class CatalogSnapshot {
 		return new self( $this->products, $this->pools, $this->cart_demand, $this->cart_units, $unfinished );
 	}
 
+	/** The same catalog with enough of everything and an empty cart, to know a price whatever the stock is. */
+	public function without_stock(): self {
+		return new self( array_map( static fn( Product $product ): Product => $product->untracked(), $this->products ), unfinished: $this->unfinished );
+	}
+
 	public function product( int $id ): ?Product {
 		return $this->products[ $id ] ?? null;
 	}

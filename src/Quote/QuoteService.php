@@ -16,6 +16,7 @@ use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
+use Casoware\CustomChoices\Engine\Definition\Node;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\InvalidInput;
@@ -237,7 +238,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * It evaluates each host without any answer.
+	 * It evaluates each host without any answer, unless a look at the definitions is enough.
 	 *
 	 * @param bool $is_shown Whether the answer is only for a page that is shown, see Targets::shown().
 	 */
@@ -248,7 +249,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			$reachable   = array();
 
 			foreach ( $definitions as $key => $found ) {
-				if ( is_array( $found ) && array() !== $found ) {
+				if ( is_array( $found ) && array() !== $found && ! self::always_asks( $found ) ) {
 					array_push( $reachable, ...ProductResolver::reachable( $found, self::unanswered( $hosts[ $key ], $found ) ) );
 				}
 			}
@@ -263,13 +264,40 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 
 		foreach ( $definitions as $key => $found ) {
 			try {
-				$answers[ $key ] = $found instanceof UnclearHost ? $found : null !== $view && array() !== $found && $this->needs_answers( $hosts[ $key ], $found, $view );
+				$answers[ $key ] = $found instanceof UnclearHost ? $found : self::always_asks( $found ) || ( null !== $view && array() !== $found && $this->needs_answers( $hosts[ $key ], $found, $view ) );
 			} catch ( Throwable $error ) {
 				$answers[ $key ] = $error;
 			}
 		}
 
 		return $answers;
+	}
+
+	/**
+	 * What products cost with everything that the shopper has to choose, for the price that a page shows. All of them
+	 * are looked up together. Stock and cart do not count, because the page can come from a cache.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @return array<K, PriceRange|null> By the same key. Null for a product whose own price is what the shopper pays at least.
+	 */
+	public function price_ranges( array $hosts ): array {
+		$found = array_filter( $this->targets->shown( $hosts ), static fn( array|UnclearHost $definitions ): bool => is_array( $definitions ) && RequiredCost::matters( $definitions ) );
+
+		if ( array() === $found ) {
+			return array_map( static fn(): null => null, $hosts );
+		}
+
+		$views = $this->catalog->build_all(
+			array_map( static fn( array $host, array $definitions ): array => ProductResolver::reachable( $definitions, self::unanswered( $host, $definitions ) ), array_intersect_key( $hosts, $found ), $found ),
+			array_map( static fn(): array => array(), array_values( $found ) )
+		);
+		$views = array_combine( array_keys( $found ), $views );
+
+		return array_map(
+			fn( int|string $key ): ?PriceRange => isset( $found[ $key ] ) ? ( new RequiredCost( $this->evaluator, $found[ $key ], new ShopView( $views[ $key ]->catalog->without_stock(), $views[ $key ]->prices ) ) )->of( ...$hosts[ $key ] ) : null,
+			array_combine( array_keys( $hosts ), array_keys( $hosts ) )
+		);
 	}
 
 	/**
@@ -375,10 +403,11 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 */
 	private function preselected( array $definitions, Selection $empty, ShopView $view ): Plan {
 		$plan    = $this->evaluate( $definitions, $empty, $view );
-		$answers = array_filter( array_column( $plan->form(), 'default', 'path' ), static fn( mixed $answer ): bool => ! in_array( $answer, array( null, '', array() ), true ) );
+		$answers = Preselection::answers( $plan->form() );
+		$choices = Preselection::choices( $plan->form() );
 
-		while ( array() !== $answers ) {
-			$answered = $this->evaluate( $definitions, Selection::of( $empty->host_id, $empty->variation_id, $empty->attributes, $empty->quantity, $empty->revisions, $answers, array(), array() ), $view );
+		while ( array() !== $answers || array() !== $choices ) {
+			$answered = $this->evaluate( $definitions, Selection::of( $empty->host_id, $empty->variation_id, $empty->attributes, $empty->quantity, $empty->revisions, $answers, array(), $choices ), $view );
 			$denied   = array_filter( $answered->issues, static fn( Issue $issue ): bool => isset( $answers[ $issue->path ] ) && in_array( $issue->error, array( IssueCode::InactiveAnswer, IssueCode::HiddenOption ), true ) );
 
 			if ( array() === $denied ) {
@@ -389,6 +418,21 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		}
 
 		return $plan;
+	}
+
+	/**
+	 * Whether something is required that no rule can take away. No product has to be read to know it.
+	 *
+	 * @param list<Definition> $definitions
+	 */
+	private static function always_asks( array $definitions ): bool {
+		foreach ( $definitions as $definition ) {
+			if ( array() === $definition->rules && array() !== array_filter( $definition->nodes, static fn( Node $node ): bool => $node->visible && $node->required ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

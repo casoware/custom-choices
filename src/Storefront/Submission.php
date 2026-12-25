@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Storefront;
 
+use Casoware\CustomChoices\Quote\Preselection;
 use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 use stdClass;
 
@@ -90,20 +91,21 @@ final readonly class Submission {
 	}
 
 	/**
-	 * What the merchant preselected for a product, or none().
+	 * What is chosen when the form opens: what the merchant preselected, and what everybody has to take. Or none().
 	 *
 	 * @param list<array<string, mixed>> $controls Of the form.
 	 */
 	public static function of_defaults( int $product_id, string $revisions, array $controls ): self {
-		$answers = array_filter( array_column( $controls, 'default', 'path' ), static fn( mixed $default ): bool => ! in_array( $default, array( null, '', array() ), true ) );
+		$answers = Preselection::answers( $controls );
+		$choices = Preselection::data( $controls );
 
-		return array() === $answers ? self::none() : new self(
+		return array() === $answers && array() === $choices ? self::none() : new self(
 			(object) array(
 				'hostId'             => $product_id,
 				'quantity'           => 1,
 				'definitionRevision' => $revisions,
 				'answers'            => (object) $answers,
-				'choices'            => array(),
+				'choices'            => $choices,
 			)
 		);
 	}

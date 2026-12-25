@@ -108,6 +108,8 @@ use Casoware\CustomChoices\Storefront\ClassicCart;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormPlaces;
 use Casoware\CustomChoices\Storefront\FormRenderer;
+use Casoware\CustomChoices\Storefront\KitPrices;
+use Casoware\CustomChoices\Storefront\ListedProducts;
 use Casoware\CustomChoices\Storefront\PausedForms;
 use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Storefront\ReorderPage;
@@ -183,6 +185,7 @@ final class Plugin {
 		$operations = new Operations( $groups, $limits, $reorders );
 		$reviews    = new Reviews();
 		$placement  = new Placement( $quotes );
+		$listed     = new ListedProducts();
 		$cart_text  = new CartText( $groups, $placement );
 		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
 		$renderer   = new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement, $reorders );
@@ -199,7 +202,9 @@ final class Plugin {
 		( new AcceptLink( $operations ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
 		( new QuoteRoute( $quotes, $limit ) )->register();
-		( new ArchiveButtons( $quotes ) )->register();
+		$listed->register();
+		( new ArchiveButtons( $quotes, $listed ) )->register();
+		( new KitPrices( $quotes, $listed ) )->register();
 		( new CartExtension( $operations, $groups ) )->register();
 		( new OrderLinks() )->register();
 		( new Integration( Definitions::were_published( ... ) ) )->register();

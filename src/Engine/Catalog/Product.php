@@ -57,6 +57,16 @@ final readonly class Product {
 		return null === $this->shop_price ? $this : new self( ...array( 'active_price' => $this->shop_price ) + get_object_vars( $this ) );
 	}
 
+	/** The product as if there was always enough of it. */
+	public function untracked(): self {
+		return new self(
+			...array(
+				'stock_owner_id' => null,
+				'stock_status'   => StockStatus::InStock,
+			) + get_object_vars( $this )
+		);
+	}
+
 	public function quantity_mode(): QuantityMode {
 		return match ( $this->stock_owner_id ) {
 			null      => QuantityMode::Untracked,

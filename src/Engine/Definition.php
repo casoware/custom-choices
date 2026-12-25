@@ -107,6 +107,20 @@ final readonly class Definition {
 	}
 
 	/**
+	 * The same definition with other nodes and without its rules, to look at a part of it.
+	 *
+	 * @param non-empty-list<Node> $nodes
+	 */
+	public function with_nodes( array $nodes ): self {
+		return new self(
+			...array(
+				'nodes' => $nodes,
+				'rules' => array(),
+			) + get_object_vars( $this )
+		);
+	}
+
+	/**
 	 * Every node, each parent before its children, by its position in the document.
 	 *
 	 * @return array<string, Node>
