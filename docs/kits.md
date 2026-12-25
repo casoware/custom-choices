@@ -22,8 +22,6 @@ The first part of the template is **Required**, **Included, no charge** and **In
 | A part that is only put into the package | **Supply**: "Supplied separately" |
 | A part that nobody can buy alone | [**Sales channels**](component-only.md) of that product: **Component only** |
 
-The product page marks each part as "(required)" or "(optional)", and parts without a charge as "included". A required part with a single product is chosen from the start.
-
 ## Create a box
 
 1. Create a simple product for the box. Its price is what the empty box costs. It can be 0.
@@ -32,7 +30,11 @@ The product page marks each part as "(required)" or "(optional)", and parts with
 4. Under **Items in one box** enter how many items it takes. The same number twice is a box that has to be full.
 5. Choose the **Price** of the items. With "Included, no charge" the box always costs the same.
 
-The shopper ticks products and enters how many of each. The form counts along, "4 of 6", and a box with the wrong number of items cannot be bought. Two boxes in the cart hold the same items; for different ones, the shopper adds the box twice.
+## Fill it in the shop
+
+The product page marks each part as "(required)" or "(optional)", and parts without a charge as "included". A required part with a single product is chosen from the start.
+
+In a box, the shopper ticks products and enters how many of each. The form counts along, "4 of 6", and a box with the wrong number of items cannot be bought. Two boxes in the cart hold the same items; for different ones, the shopper adds the box twice.
 
 ## The price in the shop
 
