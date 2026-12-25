@@ -18,7 +18,7 @@ Without a package rule, the **weight and the dimensions are those of the main pr
 
 ### Package rules
 
-A definition can say how its products travel, with `package` in its [document](command-line.md):
+A definition can say how its products travel, with `package` in its [document](api.md#definitions):
 
 | `mode` | What is shipped |
 |---|---|
