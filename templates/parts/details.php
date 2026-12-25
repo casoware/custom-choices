@@ -3,7 +3,7 @@
  * What belongs to a chosen product: how many, whether it stays when the main product goes, and questions about it.
  *
  * @var array{
- *     chosen: bool, fields: list<array<string, mixed>>, own: string,
+ *     about?: string, chosen: bool, fields: list<array<string, mixed>>, own: string,
  *     units: array{id: string, name: string, value: string, text: string, per: string, min: int, max: int, step: int}|null,
  *     independent: array{id: string, name: string, checked: bool}|null
  * } $view
@@ -19,7 +19,7 @@ $cwchoice_units = $view['units'];
 $cwchoice_own   = $view['independent'];
 
 ?>
-<div class="cwchoice-details">
+<div class="cwchoice-details"<?php echo isset( $view['about'] ) ? ' role="group" aria-labelledby="' . esc_attr( $view['about'] ) . '"' : ''; ?>>
 	<?php if ( null !== $cwchoice_units && $cwchoice_units['min'] >= $cwchoice_units['max'] ) : ?>
 		<input type="hidden" name="<?php echo esc_attr( $cwchoice_units['name'] ); ?>" value="<?php echo esc_attr( $cwchoice_units['value'] ); ?>">
 		<?php if ( '' !== $cwchoice_units['text'] ) : ?>

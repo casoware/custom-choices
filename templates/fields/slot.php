@@ -34,7 +34,7 @@ defined( 'ABSPATH' ) || exit;
 			<label class="cwchoice-choice" for="<?php echo esc_attr( $cwchoice_product['id'] ); ?>">
 				<input type="<?php echo esc_attr( $view['input'] ); ?>" id="<?php echo esc_attr( $cwchoice_product['id'] ); ?>" name="<?php echo esc_attr( $cwchoice_product['name'] ); ?>" value="<?php echo esc_attr( $cwchoice_product['key'] ); ?>" data-cwchoice-input<?php checked( $cwchoice_product['checked'] ); ?><?php disabled( ! $cwchoice_product['enabled'] && ! $cwchoice_product['checked'] ); ?>>
 				<?php echo wp_kses_post( $cwchoice_product['image'] ); ?>
-				<span class="cwchoice-choice__name"><?php echo esc_html( $cwchoice_product['label'] ); ?></span>
+				<span class="cwchoice-choice__name" id="<?php echo esc_attr( $cwchoice_product['id'] ); ?>-name"><?php echo esc_html( $cwchoice_product['label'] ); ?></span>
 				<span class="cwchoice-price"><?php echo esc_html( $cwchoice_product['price'] ); ?></span>
 				<?php if ( '' !== $cwchoice_product['instead'] ) : ?>
 					<span class="cwchoice-hint"><?php echo esc_html( $cwchoice_product['instead'] ); ?></span>
@@ -47,7 +47,7 @@ defined( 'ABSPATH' ) || exit;
 			Template::render( 'parts/asks', $cwchoice_product );
 
 			if ( null !== $cwchoice_product['details'] ) {
-				Template::render( 'parts/details', $cwchoice_product['details'] );
+				Template::render( 'parts/details', array( 'about' => "{$cwchoice_product['id']}-name" ) + $cwchoice_product['details'] );
 			}
 			?>
 		</div>
