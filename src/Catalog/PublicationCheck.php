@@ -259,8 +259,8 @@ final readonly class PublicationCheck {
 	}
 
 	/**
-	 * Products that have required choices of their own. The definition can neither offer nor add them: nobody is asked for
-	 * these choices, and what they add would be missing in the order.
+	 * Products that have required choices of their own, or of which nobody can say that they have none. The definition can
+	 * neither offer nor add them: nobody is asked for these choices, and what they add would be missing in the order.
 	 *
 	 * @return list<ProductProblem> With the role or the node as path.
 	 */
@@ -271,8 +271,7 @@ final readonly class PublicationCheck {
 
 		foreach ( $offered as $path => list( $link, $products ) ) {
 			foreach ( array_intersect_key( $answers, $products ) as $id => $answer ) {
-				// What belongs to the host is sold as it is when nobody can say what applies to it.
-				if ( true === $answer || ( $answer instanceof Throwable && LinkMode::Independent === $link ) ) {
+				if ( false !== $answer ) {
 					$problems[] = self::choices( (string) $path, $id, $link, true !== $answer );
 				}
 			}
@@ -283,7 +282,7 @@ final readonly class PublicationCheck {
 
 	/**
 	 * Hosts that get required choices from the definition while another one in force offers or adds them. Those that already
-	 * have some are not the fault of this definition.
+	 * have some are not the fault of this definition, and neither are those that were unclear before and stay it.
 	 *
 	 * @param list<int> $product_ids
 	 * @return list<ProductProblem> With the other definition and its role or node as path.
@@ -299,13 +298,14 @@ final readonly class PublicationCheck {
 		}
 
 		$products = array() === $offered ? array() : array_replace( ...array_column( $offered, 3 ) );
-		$asking   = array() === $products ? array() : array_filter( $this->choices->need_configuration( $products, $definition ), static fn( bool|Throwable $answer ): bool => true === $answer );
-		$new      = array() === $asking ? array() : array_filter( $this->choices->need_configuration( array_intersect_key( $products, $asking ), null, true ), static fn( bool|Throwable $answer ): bool => false === $answer );
+		$asking   = array() === $products ? array() : array_filter( $this->choices->need_configuration( $products, $definition ), static fn( bool|Throwable $answer ): bool => false !== $answer );
+		$before   = array() === $asking ? array() : $this->choices->need_configuration( array_intersect_key( $products, $asking ), null, true );
+		$new      = array_filter( $asking, static fn( bool|Throwable $answer, int $id ): bool => false === $before[ $id ] || ( true === $answer && true !== $before[ $id ] ), ARRAY_FILTER_USE_BOTH );
 		$problems = array();
 
 		foreach ( $offered as list( $key, $path, $link, $products ) ) {
 			foreach ( array_keys( array_intersect_key( $products, $new ) ) as $id ) {
-				$problems[] = self::choices( "$key/$path", $id, $link, false, '' === $needing[ $key ][1] ? $key : $needing[ $key ][1] );
+				$problems[] = self::choices( "$key/$path", $id, $link, true !== $new[ $id ], '' === $needing[ $key ][1] ? $key : $needing[ $key ][1] );
 			}
 		}
 

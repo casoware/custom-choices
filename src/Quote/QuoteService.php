@@ -698,10 +698,10 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 
 	/**
 	 * Products that the definitions offer or add, whatever the link, and that have required choices of their own. Inside
-	 * another product nobody would ask for those, and what they add would be missing.
+	 * another product nobody would ask for those, and what they add would be missing. When nobody can say what applies to
+	 * a product, for example because its definition is damaged, it counts as well.
 	 *
-	 * One for which another plugin charges, or of which nobody can say what applies, does not count: as a part it is
-	 * sold without any of that.
+	 * That another plugin charges for one does not count: as a part it is sold without those options.
 	 *
 	 * @param list<Definition> $definitions
 	 * @return list<int> The IDs of what is sold.
@@ -709,7 +709,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	private function asking( array $definitions ): array {
 		$parts = ProductResolver::parts( $definitions );
 
-		return array() === $parts ? array() : array_keys( array_filter( $this->need_configuration( $parts, null, true ), static fn( bool|Throwable $answer ): bool => true === $answer ) );
+		return array() === $parts ? array() : array_keys( array_filter( $this->need_configuration( $parts, null, true ), static fn( bool|Throwable $answer ): bool => false !== $answer ) );
 	}
 
 	/**

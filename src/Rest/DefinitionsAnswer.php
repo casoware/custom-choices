@@ -146,7 +146,7 @@ final class DefinitionsAnswer {
 
 	private static function reason( ProductProblem $problem ): string {
 		return match ( true ) {
-			$problem->is_unclear         => __( 'Another published definition for this product is damaged or contradicts this one, so the product could not be bought.', 'casoware-custom-choices' ),
+			$problem->is_unclear         => __( 'Another definition for this product is paused, damaged or contradicts this one, so nobody can say which choices it needs, and it could not be bought.', 'casoware-custom-choices' ),
 			/* translators: 1: name of a product, 2: title of a definition. */
 			null !== $problem->needed_by => sprintf( __( '"%1$s" belongs to the published definition "%2$s", where nobody is asked for the choices of a part. With required choices it could not be bought there. Take it out of that definition first, or make these choices optional.', 'casoware-custom-choices' ), self::name( $problem->product_id ), $problem->needed_by ),
 			/* translators: %s: name of a product. */

@@ -110,15 +110,31 @@ final class OwnItemsTest extends StoreTestCase {
 		$this->assertSame( array( array( 'component_only_detach', 'offer', 101 ) ), $this->problems( 'cable', $offer ) );
 	}
 
-	/** Nobody can say what applies to the accessory, so it cannot be bought alone either. */
-	public function test_an_accessory_whose_definition_is_damaged(): void {
+	/** Nobody can say what applies to the accessory. That is no "nothing", whatever the link. */
+	#[DataProvider( 'every_link' )]
+	public function test_an_accessory_whose_definition_is_damaged( string $link ): void {
 		self::ask( array( array( 'productId' => 300 ) ) );
-		DefinitionStore::open()->create( 'Cable', self::cable( 'independent' ) );
+		$cable = DefinitionStore::open()->create( 'Cable', self::cable( $link ) );
 		DefinitionStore::database()->run( 'UPDATE %i SET document = LEFT( document, 40 )', Database::table( 'revisions' ) );
 
-		$found = $this->validate( 'cable', self::cable( 'independent' ) )['problems'];
+		$found = $this->validate( 'cable', self::cable( $link ) )['problems'];
 		$this->assertSame( array( array( 'offer', 300 ) ), array_map( static fn( array $one ): array => array( $one['path'], $one['productId'] ), $found ) );
 		$this->assertStringContainsString( 'damaged', $found[0]['message'] );
+		$this->assertContains( 'required_choices', array_column( $this->rest( 'GET', '/casoware-custom-choices/v1/products/search', array( 'ids' => '300' ) )->get_data()['items'][0]['problems'], 'error' ) );
+
+		DefinitionStore::open()->publish( 'cable', $cable->lock_version, null );
+		$this->assertFalse( LiveCart::quotes()->quote( Selections::cable() )->is_valid() );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function every_link(): array {
+		return array(
+			'independent' => array( 'independent' ),
+			'shopper'     => array( 'shopper' ),
+			'linked'      => array( 'linked' ),
+		);
 	}
 
 	/** The definition asks for something at its own accessory. */

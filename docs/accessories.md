@@ -23,6 +23,7 @@ With **The shopper decides**, the form has the box "Add as an item of its own", 
 A product with **required** choices of its own cannot be offered or added with another product, whatever **In the cart** says: nobody would be asked for these choices, and the parts that they add would be missing in the order and in the stock. The shopper has to buy it on its own page. This goes for accessories, for parts of a [kit](kits.md) and for the products behind an option.
 
 - The list of products in the editor shows such a product with the reason, and it cannot be picked.
+- The same goes for a product whose own definition is damaged or contradicts another one: nobody can say then what it needs.
 - A definition that has one is not published. The message names the product.
 - A definition that would give required choices to a product is not published while another published definition offers or adds this product. The message names both. Take the product out of the other definition first.
 - A definition for many products, such as the whole shop, cannot ask for something required and offer one of these products. Exclude the product [where the definition applies](targets.md).

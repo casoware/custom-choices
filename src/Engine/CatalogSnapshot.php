@@ -25,8 +25,8 @@ final readonly class CatalogSnapshot {
 	 * @param array<int, int>       $cart_units Units per product or variation in those rows, tracked or not.
 	 * @param list<int>             $unfinished Products and variations that nobody can buy alone as they are, because they
 	 *                                          have required choices of their own.
-	 * @param list<int>             $asking     Those of which it is sure that they have required choices of their own. Inside
-	 *                                          another product nobody asks for them, so they cannot be a part either.
+	 * @param list<int>             $asking     Those that have required choices of their own, or may have some. Inside another
+	 *                                          product nobody asks for them, so they cannot be a part either.
 	 */
 	public function __construct(
 		public array $products,
@@ -97,7 +97,7 @@ final readonly class CatalogSnapshot {
 		return SalesMode::sells_as_component( $product->sales_mode, $parent?->sales_mode, null !== $parent );
 	}
 
-	/** Whether the product has required choices of its own, so that it can only be bought on its own page. */
+	/** Whether the product has, or may have, required choices of its own, so that it can only be bought on its own page. */
 	public function has_required_choices( Product $product ): bool {
 		return in_array( $product->id, $this->asking, true );
 	}

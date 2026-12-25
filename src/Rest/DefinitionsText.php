@@ -37,7 +37,7 @@ final class DefinitionsText {
 			'box_size'                => __( 'The number of items does not fill the box.', 'casoware-custom-choices' ),
 			'component_only'          => __( 'The product is sold only as a part of others, so it cannot have choices of its own.', 'casoware-custom-choices' ),
 			'component_only_detach'   => __( 'The product is sold only as a part of others, so it cannot become an item of its own in the cart.', 'casoware-custom-choices' ),
-			'required_choices'        => __( 'The product has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product.', 'casoware-custom-choices' ),
+			'required_choices'        => __( 'The product has required choices of its own, or its definition is paused or damaged. Nobody would be asked for these choices here, so it cannot be offered or added with another product.', 'casoware-custom-choices' ),
 			'not_a_component'         => __( 'The product is not approved as a part of others.', 'casoware-custom-choices' ),
 			'not_for_sale'            => __( 'The product is not for sale.', 'casoware-custom-choices' ),
 			'product_unavailable'     => __( 'The product does not exist, is not published, or is of a type that is not supported.', 'casoware-custom-choices' ),
