@@ -80,12 +80,36 @@ final readonly class PurchaseGuard {
 		return false;
 	}
 
-	/** An order takes a component only as part of a build, as the cart does. */
+	/**
+	 * An order takes a component only as part of a build, as the cart does, and no product without the parts that it
+	 * needs. The order screen has no place to choose them.
+	 */
 	public function validate_order_item( mixed $errors, mixed $product ): mixed {
-		$refusal = $errors instanceof WP_Error && $product instanceof WC_Product ? self::sales_refusal( $product->get_id(), 0 ) : null;
+		if ( ! $errors instanceof WP_Error || ! $product instanceof WC_Product ) {
+			return $errors;
+		}
+
+		$refusal = self::sales_refusal( $product->get_id(), 0 );
 
 		if ( null !== $refusal ) {
 			$errors->add( Denial::PREFIX . $refusal, self::message( $refusal ) );
+			return $errors;
+		}
+
+		$lacks = $this->hosts->lack_parts( array( 0 === $product->get_parent_id() ? array( $product->get_id(), null ) : array( $product->get_parent_id(), $product->get_id() ) ) )[0];
+
+		if ( $lacks instanceof UnclearHost && $lacks->is_owned() ) {
+			$errors->add( Denial::PREFIX . self::OWNER_CONFLICT, self::message( self::OWNER_CONFLICT ) );
+		} elseif ( $lacks instanceof UnclearHost && $lacks->is_on_hold() ) {
+			/* translators: %s: name of a product. */
+			$errors->add( Denial::PREFIX . self::ON_HOLD, sprintf( __( '"%s" was not added: it needs parts from a definition of its choices that is paused or in the trash. Resume or publish the definition first, then order the product on its page.', 'casoware-custom-choices' ), $product->get_name() ) );
+		} elseif ( $lacks instanceof Throwable ) {
+			wc_get_logger()->critical( "Product {$product->get_id()} could not be checked before it was added to an order: " . $lacks->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
+			/* translators: %s: name of a product. */
+			$errors->add( Denial::PREFIX . self::NOT_FOR_SALE, sprintf( __( '"%s" was not added: its choices cannot be read, so nobody knows which parts it needs. The log of WooCommerce says why.', 'casoware-custom-choices' ), $product->get_name() ) );
+		} elseif ( $lacks ) {
+			/* translators: 1: name of a product, 2: address of its page. */
+			$errors->add( Denial::PREFIX . self::REQUIRED, sprintf( __( '"%1$s" was not added: it needs parts that have to be chosen, and this screen cannot choose them. Order it on its page in the shop: %2$s', 'casoware-custom-choices' ), $product->get_name(), $product->get_permalink() ) );
 		}
 
 		return $errors;

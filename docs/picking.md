@@ -55,6 +55,8 @@ Only orders with the status *Processing* or *Completed* are listed. [The setting
 | Pick list | For each order: units, SKU, product and what each item is for. Ordinary products are on it, services are not. |
 | Build sheet | For each configured product: the build ID, the parts by their label, with the role in the build where the definition names one, units in all and in each, and how they are supplied, every answer with its internal code and its instruction for production, the revision of the choices and that of the order |
 
+A product that came into the order [without the parts that it needs](orders.md#orders-that-staff-or-other-systems-change) says so on the pick list. In place of its build sheet there is a sheet that asks to call the customer first.
+
 The main product of a definition with **Assembled in one package** says how it is packed: "Packed with everything that is installed, as ordered: 210 g each, 300 × 200 × 100 mm, Bulky". That is what the order recorded, and a refund of a part does not change it. What is not named there, such as a size, is that of the main product. A part that is in no package says "not shipped".
 
 **Show** leaves out what you do not need. **Print** gives the sheets without the menus, in black on white, with boxes to tick off. With **Print each order and build on its own page** you can hand them to different people. A list that is longer than a page repeats the number of the order.

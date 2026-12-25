@@ -30,6 +30,7 @@ final readonly class PickLine {
 	 *                                  Null for an ordinary item and when the record does not say it.
 	 * @param Container|null $container What the main product is packed in. Null for everything else, and when the choices do not
 	 *                                  ask for a container.
+	 * @param bool           $lacks_parts Whether nobody has chosen the parts that it needs. See Order\Completeness.
 	 */
 	public function __construct(
 		public string $build,
@@ -52,6 +53,7 @@ final readonly class PickLine {
 		public ?array $dimensions = null,
 		public ?string $package = null,
 		public ?Container $container = null,
+		public bool $lacks_parts = false,
 	) {}
 
 	/**

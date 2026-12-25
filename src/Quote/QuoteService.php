@@ -26,6 +26,7 @@ use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
+use Casoware\CustomChoices\Engine\RequiredParts;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Engine\Selection\Choice;
 use Casoware\CustomChoices\Engine\Validation\DefinitionReader;
@@ -285,6 +286,15 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		}
 
 		return $answers;
+	}
+
+	/** {@inheritDoc} */
+	public function lack_parts( array $hosts ): array {
+		try {
+			return array_map( static fn( array|UnclearHost $found ): bool|UnclearHost => is_array( $found ) ? RequiredParts::are_in( $found ) : $found, $this->targets->for_hosts( $hosts ) );
+		} catch ( Throwable $error ) {
+			return array_map( static fn(): Throwable => $error, $hosts );
+		}
 	}
 
 	/**

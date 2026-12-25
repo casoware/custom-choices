@@ -20,4 +20,14 @@ interface HostRules {
 	 * @return array<K, bool|Throwable> By the same key. The error when nobody can say it; such a product may not be sold.
 	 */
 	public function need_configuration( array $hosts ): array;
+
+	/**
+	 * Whether products would lack a part when they are sold as they are, without the choices that have to be made. A
+	 * question that brings no product does not count.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @return array<K, bool|Throwable> By the same key. The error when nobody can say it, or when their definition is on hold.
+	 */
+	public function lack_parts( array $hosts ): array;
 }

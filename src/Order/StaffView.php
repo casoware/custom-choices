@@ -35,6 +35,10 @@ final readonly class StaffView {
 	public function show( mixed $item_id, WC_Order_Item $item, mixed $product ): void {
 		$meta = ItemMeta::of( $item );
 
+		if ( Completeness::lacks_parts( $item ) && SnapshotRepository::is_staff() ) {
+			self::warn( Completeness::text() );
+		}
+
 		if ( null === $meta || ! SnapshotRepository::is_staff() ) {
 			return;
 		}

@@ -13,6 +13,7 @@ use Casoware\CustomChoices\Fulfillment\PickLine;
 use Casoware\CustomChoices\Fulfillment\Total;
 use Casoware\CustomChoices\Fulfillment\Units;
 use Casoware\CustomChoices\Naming;
+use Casoware\CustomChoices\Order\Completeness;
 
 /**
  * Prints what is on paper afterwards: the total, a pick list for each order and a sheet for each build.
@@ -37,7 +38,7 @@ final class PickListSheets {
 		}
 
 		if ( PickListRequest::BUILD === $show ) {
-			$without = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() === $sheet->builds );
+			$without = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() === $sheet->builds && array() === self::incomplete( $sheet ) );
 
 			if ( array() !== $without ) {
 				/* translators: %s: list of order numbers. */
@@ -52,6 +53,10 @@ final class PickListSheets {
 
 			foreach ( PickListRequest::PICK === $show ? array() : $sheet->builds as $build ) {
 				self::build( $sheet, $build );
+			}
+
+			foreach ( PickListRequest::PICK === $show ? array() : self::incomplete( $sheet ) as $line ) {
+				self::unknown_build( $sheet, $line );
 			}
 		}
 	}
@@ -140,6 +145,32 @@ final class PickListSheets {
 			self::answers( $title, $build->answers );
 		}
 
+		echo '</section>';
+	}
+
+	/**
+	 * Products that came into the order without the parts that they need.
+	 *
+	 * @return list<PickLine>
+	 */
+	private static function incomplete( OrderSheet $sheet ): array {
+		return array_values( array_filter( $sheet->lines, static fn( PickLine $line ): bool => $line->lacks_parts ) );
+	}
+
+	/** In place of a build sheet that nobody can write, so that the workshop asks and does not wait. */
+	private static function unknown_build( OrderSheet $sheet, PickLine $line ): void {
+		/* translators: %s: name of a product. */
+		printf( '<section class="cwchoice-sheet cwchoice-build"><header><h2>%s</h2></header><dl>', esc_html( sprintf( __( 'Build sheet: %s', 'casoware-custom-choices' ), $line->name ) ) );
+
+		foreach ( array(
+			__( 'Units to build', 'casoware-custom-choices' ) => Units::text( $line->units ),
+			__( 'Order', 'casoware-custom-choices' ) => implode( ', ', array_filter( array( "#$sheet->number", self::date( $sheet ) ) ) ),
+		) as $name => $fact ) {
+			printf( '<div><dt>%s</dt><dd>%s</dd></div>', esc_html( $name ), esc_html( $fact ) );
+		}
+
+		echo '</dl>';
+		self::notes( array( Completeness::text(), __( 'Do not build this before somebody has asked the customer.', 'casoware-custom-choices' ) ) );
 		echo '</section>';
 	}
 

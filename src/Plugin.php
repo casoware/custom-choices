@@ -41,6 +41,7 @@ use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\SalesModes;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Catalog\Targets;
+use Casoware\CustomChoices\Catalog\UnclearHost;
 use Casoware\CustomChoices\Cli\Commands;
 use Casoware\CustomChoices\Cli\DefinitionCommands;
 use Casoware\CustomChoices\Cli\IndexCommands;
@@ -59,6 +60,7 @@ use Casoware\CustomChoices\Fulfillment\WorkOrderEvents;
 use Casoware\CustomChoices\Fulfillment\WorkOrders;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
+use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\Events;
 use Casoware\CustomChoices\Order\OrderView;
 use Casoware\CustomChoices\Order\RecordedGroupContext;
@@ -119,6 +121,8 @@ use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Storefront\ReorderPage;
 use Casoware\CustomChoices\Storefront\Reviews;
 use Casoware\CustomChoices\Storefront\Shortcode;
+use Closure;
+use Throwable;
 
 /**
  * The one place that creates and connects the objects of the plugin.
@@ -220,6 +224,7 @@ final class Plugin {
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
+		( new Completeness( $snapshots, self::lack_parts( $quotes ) ) )->register();
 		( new ShippingPackages( $snapshots ) )->register();
 
 		self::start_picking( $snapshots, $leases );
@@ -357,5 +362,14 @@ final class Plugin {
 		} else {
 			Maintenance::unschedule();
 		}
+	}
+
+	/**
+	 * Of a definition that nobody can read, the parts are missing, too.
+	 *
+	 * @return Closure(list<array{int, int|null}>): array<int, bool>
+	 */
+	private static function lack_parts( QuoteService $quotes ): Closure {
+		return static fn( array $hosts ): array => array_map( static fn( bool|Throwable $answer ): bool => true === $answer || ( $answer instanceof UnclearHost && ! $answer->is_owned() ), $quotes->lack_parts( $hosts ) );
 	}
 }

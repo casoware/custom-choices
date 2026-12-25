@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Fulfillment;
 
 use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\ItemMeta;
 use Casoware\CustomChoices\Order\Snapshot;
 use Casoware\CustomChoices\Order\SnapshotRepository;
@@ -81,6 +82,10 @@ final readonly class PickList {
 				$lines[] = $line;
 			}
 
+			if ( $line->lacks_parts && $line->units > 0 ) {
+				$notes[] = self::title( $line ) . ': ' . Completeness::text();
+			}
+
 			if ( $line->is_goods && $line->returned > 0 ) {
 				/* translators: 1: name of a product, 2: number of units. */
 				$notes[] = sprintf( __( 'Refunded and not on this list: %1$s × %2$s', 'casoware-custom-choices' ), self::title( $line ), Units::text( $line->returned ) );
@@ -137,6 +142,10 @@ final readonly class PickList {
 			$details[] = sprintf( __( 'SKU now: %s', 'casoware-custom-choices' ), $sku_now );
 		}
 
+		if ( Completeness::lacks_parts( $item ) ) {
+			$details[] = Completeness::text();
+		}
+
 		if ( null === $product && '' === $sku ) {
 			$details[] = __( 'The product was deleted, and its SKU is not known.', 'casoware-custom-choices' );
 		}
@@ -161,7 +170,8 @@ final readonly class PickList {
 			self::mark( $item, $meta, null === $record || null === $recorded ? array() : array( $is_same ? $sku : '', $record->snapshot->package( $recorded['path'] ), $record->snapshot->supply( $recorded['path'] ) ) ),
 			null !== $product && $product->has_dimensions() ? array_map( strval( ... ), array_intersect_key( $product->get_dimensions( false ), array_flip( array( 'length', 'width', 'height' ) ) ) ) : null,
 			$is_same ? self::package( $record->snapshot, $recorded['path'] ) : null,
-			$is_same && Group::HOST === $recorded['path'] ? $record->container : null
+			$is_same && Group::HOST === $recorded['path'] ? $record->container : null,
+			Completeness::lacks_parts( $item )
 		);
 	}
 
