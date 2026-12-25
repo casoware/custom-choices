@@ -138,7 +138,7 @@ final class ClassicChannel implements Channel {
 	}
 
 	/** Press the button on the page with the price. */
-	private function confirm( Form $page ): Answer {
+	public function confirm( Form $page ): Answer {
 		$fields = $page->fields();
 
 		if ( ! isset( $fields['cwchoice_quote'] ) ) {

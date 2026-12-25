@@ -125,6 +125,11 @@ final readonly class Snapshot {
 		return array_column( $this->data['lines'], null, 'path' );
 	}
 
+	/** What was chosen, as JSON. In the decoded data an empty object is an empty list, which means something else. */
+	public function selection(): string {
+		return Json::canonical( json_decode( $this->json, false, 512, JSON_THROW_ON_ERROR )->selection );
+	}
+
 	/**
 	 * Every answer, for staff.
 	 *

@@ -70,6 +70,8 @@ export interface Config {
 	restNonce: string;
 	opensCart: boolean;
 	quotesAtStart: boolean;
+	/** Start of the ID of every operation; the shop knows by it which earlier order is repeated. Mostly empty. */
+	requestPrefix: string;
 	/** How the shop writes numbers. */
 	numbers: NumberFormat;
 }

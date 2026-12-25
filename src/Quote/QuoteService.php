@@ -125,12 +125,13 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	/**
-	 * What a selection that is stored in the cart buys now, under the revisions that are in force now.
+	 * What a selection that is stored in the cart or in an order buys now, under the revisions that are in force now.
 	 *
+	 * @param string|null $group_id The group in the cart. Null for a selection that is not there.
 	 * @param int|null    $quantity Another number of hosts.
 	 * @param string|null $without  Path of a choice to leave out.
 	 */
-	public function again( string $stored, string $group_id, ?int $quantity = null, ?string $without = null ): Offer {
+	public function again( string $stored, ?string $group_id, ?int $quantity = null, ?string $without = null ): Offer {
 		try {
 			$read        = Selection::from_json( $stored );
 			$definitions = $this->definitions( $read, $group_id );

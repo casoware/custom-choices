@@ -24,7 +24,7 @@ const OPEN = new Set( [ 'required', 'missing_attribute', 'selection_count' ] );
 export class Configurator {
 	private readonly server: Server;
 	private readonly view: View;
-	private readonly request = new OpenRequest();
+	private readonly request: OpenRequest;
 	private sequence = 0;
 	private timer = 0;
 	private abort = new AbortController();
@@ -54,6 +54,7 @@ export class Configurator {
 		private readonly config: Config
 	) {
 		this.server = new Server( config );
+		this.request = new OpenRequest( config.requestPrefix );
 		this.view = new View( root, config.texts );
 		// A browser can bring back what was chosen before a reload.
 		this.view.openAsks();

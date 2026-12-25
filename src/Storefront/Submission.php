@@ -127,6 +127,14 @@ final readonly class Submission {
 		return new self( $selection );
 	}
 
+	/** For another choice of the variation. */
+	public function without_variation(): self {
+		$selection = clone $this->selection;
+		unset( $selection->variationId, $selection->attributes );
+
+		return new self( $selection );
+	}
+
 	/**
 	 * @param string|null $option The only one to take out of several; null for the whole answer.
 	 */
@@ -247,6 +255,25 @@ final readonly class Submission {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * What a position in the selection is about, as the evaluation names it: `answers/{node}`, `choices/{index}/path`,
+	 * `choices/{index}/answers/{node}` or `bindingAttributes/{path}`.
+	 *
+	 * @return array{string, string} `answer`, `choice` or `binding`, and the path of it.
+	 */
+	public function path_at( string $position ): array {
+		list( $part, $rest ) = explode( '/', $position, 2 ) + array( '', '' );
+
+		if ( 'choices' !== $part ) {
+			return array( 'bindingAttributes' === $part ? 'binding' : 'answer', $rest );
+		}
+
+		list( $index, $rest ) = explode( '/', $rest, 2 ) + array( '', '' );
+		$choice               = $this->selection->choices[ (int) $index ]->path ?? '';
+
+		return 'path' === $rest ? array( 'choice', $choice ) : array( 'answer', $choice . substr( $rest, strlen( 'answers' ) ) );
 	}
 
 	private function choice_at( string $path ): ?stdClass {

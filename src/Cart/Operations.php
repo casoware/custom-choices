@@ -53,6 +53,7 @@ final readonly class Operations {
 	public function __construct(
 		private GroupCart $groups,
 		private RateLimits $limits,
+		private Reorders $reorders,
 	) {}
 
 	/** The version that an edit of a group has to name now. Null when it is not in the cart. */
@@ -88,12 +89,23 @@ final readonly class Operations {
 		}
 
 		return match ( $operation ) {
-			'add'      => $this->groups->add( $input['requestId'], $input['selection'], $input['quoteFingerprint'] ),
+			'add'      => $this->add( $input['requestId'], $input['selection'], $input['quoteFingerprint'] ),
 			'replace'  => $this->groups->replace( $input['requestId'], $input['groupId'], $input['groupVersion'], $input['selection'], $input['quoteFingerprint'] ),
 			'quantity' => $this->groups->quantity( $input['requestId'], $input['groupId'], $input['groupVersion'], $input['quantity'] ),
 			'remove'   => $this->groups->remove( $input['requestId'], $input['groupId'], $input['groupVersion'] ),
 			'undo'     => $this->groups->undo( $input['requestId'], $input['groupId'] ),
 			default    => $this->groups->accept( $input['requestId'], $input['groupId'], $input['groupVersion'], $input['quoteFingerprint'] ),
 		};
+	}
+
+	private function add( string $request_id, string $selection, string $quote_fingerprint ): Outcome {
+		$outcome = $this->groups->add( $request_id, $selection, $quote_fingerprint );
+
+		// Also after a replay: the attempt before can have died between the two.
+		if ( $outcome->is_done() ) {
+			$this->reorders->settle( $request_id );
+		}
+
+		return $outcome;
 	}
 }

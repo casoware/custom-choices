@@ -17,12 +17,17 @@ export class OpenRequest {
 	private operation: Operation | null = null;
 
 	/**
+	 * @param prefix Of every request ID.
+	 */
+	constructor( private readonly prefix = '' ) {}
+
+	/**
 	 * @param wish What the shopper wants now.
 	 * @return The operation to send. Another one when the shopper wants something else.
 	 */
 	for( wish: Omit< Operation, 'requestId' > ): Operation {
 		if ( ! this.operation || ! this.isAbout( wish ) ) {
-			this.operation = { ...wish, requestId: randomId() };
+			this.operation = { ...wish, requestId: this.prefix + randomId() };
 		}
 
 		return this.operation;

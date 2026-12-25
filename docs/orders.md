@@ -16,6 +16,19 @@ An answer to a question that is set to private appears only on the order screen 
 
 To pack an order and to build what is in it, print its [pick list and build sheets](picking.md).
 
+## Order again
+
+The button **Order again** of WooCommerce puts the ordinary items of the order into the cart. A configured product waits above the cart until the customer has reviewed it, because its price, stock and choices can have changed.
+
+1. **Review and add** opens the form with the choices of that order and the price of today.
+2. The form lists what is different: another price or quantity, products that are new or no longer included, answers that could not be taken over. A choice that is sold out is marked.
+3. The customer changes what is needed and adds the product. The price and the stock of that moment count, never those of the old order.
+
+- When the product no longer has choices, or when it is not for sale now, the list says so.
+- Only the customer who placed the order can repeat it, after logging in. Staff cannot do it for them.
+- An order with nothing but configured products leaves the cart as it is. Otherwise WooCommerce replaces the cart with the items of the order, as always.
+- WooCommerce shows the button for completed orders.
+
 ## Good to know
 
 - The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason.

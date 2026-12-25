@@ -118,7 +118,7 @@ final readonly class FormHandler {
 			}
 		}
 
-		$token = $this->reviews->keep( $submission, $group, $version, $messages, $request );
+		$token = $this->reviews->keep( $submission, $group, $version, $messages, $request, $review['again'] ?? '' );
 
 		return add_query_arg( self::REVIEW, $token, self::page( $submission, $fields ) ) . '#' . FormView::id( $submission->host_id(), 'messages' );
 	}

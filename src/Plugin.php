@@ -23,6 +23,7 @@ use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\GroupWriter;
 use Casoware\CustomChoices\Cart\NativeEdits;
 use Casoware\CustomChoices\Cart\Operations;
+use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Cart\RowPrices;
 use Casoware\CustomChoices\Cart\StoredCart;
 use Casoware\CustomChoices\Catalog\BrokenDefinitions;
@@ -41,8 +42,12 @@ use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\ShippingPackages;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
+use Casoware\CustomChoices\Order\Events;
 use Casoware\CustomChoices\Order\OrderView;
+use Casoware\CustomChoices\Order\RecordedGroupContext;
 use Casoware\CustomChoices\Order\Recorder;
+use Casoware\CustomChoices\Order\Reorder;
+use Casoware\CustomChoices\Order\ReorderSource;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
@@ -87,6 +92,7 @@ use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormPlaces;
 use Casoware\CustomChoices\Storefront\FormRenderer;
 use Casoware\CustomChoices\Storefront\Placement;
+use Casoware\CustomChoices\Storefront\ReorderPage;
 use Casoware\CustomChoices\Storefront\Reviews;
 use Casoware\CustomChoices\Storefront\Shortcode;
 
@@ -149,14 +155,16 @@ final class Plugin {
 
 		$limits     = new RateLimits( $database );
 		$limit      = new QuoteLimit( $limits );
-		$operations = new Operations( $groups, $limits );
+		$snapshots  = new SnapshotRepository();
+		$reorders   = new Reorders( new ReorderSource( $snapshots ) );
+		$operations = new Operations( $groups, $limits, $reorders );
 		$reviews    = new Reviews();
 		$placement  = new Placement( $quotes );
 		$cart_text  = new CartText( $groups, $placement );
 		$form       = new FormHandler( $quotes, $limit, $operations, $reviews );
 
 		$form->register();
-		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement ) )->register();
+		( new FormRenderer( $quotes, $limit, $groups, $reviews, $form, $placement, $reorders ) )->register();
 		$placement->register();
 		( new FormPlaces() )->register();
 		( new Shortcode( $placement ) )->register();
@@ -173,8 +181,6 @@ final class Plugin {
 
 		self::start_library( $database, $leases, $quotes, $conflicts );
 
-		$snapshots = new SnapshotRepository();
-
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
@@ -187,6 +193,17 @@ final class Plugin {
 		( new PickListLinks() )->register();
 
 		self::start_refunds( $snapshots, $leases );
+		self::start_reorders( $snapshots, $reorders, new ReorderPage( $reorders, $quotes, $limit, $reviews, $placement ) );
+	}
+
+	/** What happens with a recorded build after the checkout: others hear of it, and the customer can want it again. */
+	private static function start_reorders( SnapshotRepository $snapshots, Reorders $reorders, ReorderPage $page ): void {
+		require_once __DIR__ . '/Order/RecordedGroupFunction.php';
+
+		RecordedGroupContext::register();
+		( new Events( $snapshots ) )->register();
+		( new Reorder( $snapshots, $reorders ) )->register();
+		$page->register();
 	}
 
 	/** After the recorder, because the schedule of a refund is made from the snapshot. */

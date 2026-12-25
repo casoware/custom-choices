@@ -46,6 +46,50 @@ add_filter(
 
 Price filters of WooCommerce itself, such as `woocommerce_product_get_price`, are respected as well.
 
+## Configured products in orders: `cwchoice_group_recorded_v1`
+
+Since 0.1.0. The action tells other plugins that an order with a configured product was placed, once for each product and revision. It runs a moment later in Action Scheduler, so nothing that a listener does can disturb the checkout.
+
+```php
+add_action(
+	'cwchoice_group_recorded_v1',
+	function ( array $event ): void {
+		if ( my_plugin_has_seen( $event['event_id'] ) ) {
+			return;
+		}
+
+		$group = cwchoice_get_recorded_group( $event['order_id'], $event['group_id'] );
+
+		foreach ( $group['lines'] ?? array() as $line ) {
+			my_plugin_plan( $line['product_id'], $line['variation_id'], $line['units'] );
+		}
+	}
+);
+```
+
+| Part of the event | Type | Meaning |
+|---|---|---|
+| `event_id` | string | UUID, always the same for the same event |
+| `site_id` | integer | Site in a network, otherwise 1 |
+| `order_id`, `group_id` | integer, string | The order and the configured product in it |
+| `group_revision` | integer | A higher number for the same group replaces a lower one |
+| `item_ids` | list of integers | Order items of the group, the main product first |
+
+- **The same event can come again.** When any listener throws an error, all of them get the event again after 1 minute, 10 minutes, 1 hour, 6 hours and 1 day. Then the plugin gives up and writes to the WooCommerce log. Compare `event_id`.
+- Events can arrive in another order than they happened.
+- The order may not be paid yet. The event says what was ordered, not that it can be made or sent.
+
+`cwchoice_get_recorded_group( int $order_id, string $group_id )` returns the products and the answers, or `null`. In a request, the user has to be the customer of the order or staff who may edit it. A scheduled action needs no user.
+
+| Part of the result | Meaning |
+|---|---|
+| `version` | 1. New parts can be added without a new number |
+| `order_id`, `group_id`, `group_revision` | As in the event |
+| `lines` | The main product first. Each has `path` (its place, unique in the group), `role`, `item_id` (`null` when staff removed the item), `product_id`, `variation_id` (`null` without one), `attributes`, `sku`, `name`, `units` and `fulfillment` (`installed`, `loose`, `virtual`, or `null` for the main product), all as ordered |
+| `answers` | Each has `path`, `label`, `type`, `outcome`, `value` and `labels` |
+
+Private answers, prices and customer data are not part of it. An accessory that became [an item of its own](accessories.md) is not either: it is an ordinary item of the order.
+
 ## Templates
 
 Since 0.1.0. A theme can replace each part of the form with a file of the same name in its folder `casoware-custom-choices/`.
@@ -64,6 +108,8 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `parts/details.php` | Quantity and questions of a chosen product |
 | `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
 | `parts/removed.php` | Answers that the form had to remove, with the reasons |
+| `parts/changes.php` | What is different since the order that is [repeated](orders.md#order-again) |
+| `reorder.php` | Above the cart: configured products of an earlier order that wait for a review |
 | `elsewhere.php` | What a product page shows when [the form is on another page](placement.md) |
 
 Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.

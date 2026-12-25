@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Storefront;
 
 use Casoware\CustomChoices\Cart\GroupCart;
+use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\QuoteLimit;
@@ -37,6 +38,7 @@ final class FormRenderer {
 		private readonly Reviews $reviews,
 		private readonly FormHandler $handler,
 		private readonly Placement $placement,
+		private readonly Reorders $reorders,
 	) {
 		$this->dependents = new Dependents( $quotes );
 	}
@@ -204,7 +206,7 @@ final class FormRenderer {
 			array(
 				'id'      => FormView::id( $id, 'form' ),
 				'product' => $id,
-				'config'  => self::config( $state->is_fresh && 0 !== $state->submission->host_id() ),
+				'config'  => self::config( $state->is_fresh && 0 !== $state->submission->host_id(), $state->again ),
 				'hidden'  => array_filter(
 					array(
 						'cwchoice[hostId]'             => (string) $id,
@@ -223,6 +225,7 @@ final class FormRenderer {
 					'errors' => $errors,
 					'notice' => self::notice( $state ),
 				),
+				'changes' => $state->changes,
 				'fields'  => $form->fields(),
 				'removed' => $state->removed,
 				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),
@@ -279,8 +282,9 @@ final class FormRenderer {
 
 			if ( $review && $product_id === $review['product'] ) {
 				$submission = Submission::from_json( $review['selection'] );
+				$state      = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'], $review['again'] );
 
-				return $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'] );
+				return $review['is_first'] ? $this->compared( $state ) : $state;
 			}
 
 			return $review && ! self::is_page_of( $product_id ) ? $this->fresh( $product_id ) : $this->fresh( $product_id, array( __( 'Your choices are no longer stored. Please choose again.', 'casoware-custom-choices' ) ) );
@@ -308,10 +312,20 @@ final class FormRenderer {
 	 *
 	 * @param list<string> $messages
 	 */
-	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array() ): FormState {
+	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array(), string $again = '' ): FormState {
 		list( $left, $current, $removed ) = $this->dependents->clear( $submission, $offer, $group );
 
-		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed );
+		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed, again: $again );
+	}
+
+	/**
+	 * A build of an earlier order. What is no longer possible is one of its differences, all of which stand beside
+	 * the price of what is left. So one look is enough to confirm it.
+	 */
+	private function compared( FormState $state ): FormState {
+		$build = $this->reorders->build( $state->again );
+
+		return null === $build ? $state : new FormState( $state->submission, $state->offer, token: $state->token, messages: $state->messages, again: $state->again, changes: ReorderChanges::of( $build, $state->offer, $state->removed ) );
 	}
 
 	/**
@@ -351,10 +365,11 @@ final class FormRenderer {
 	/**
 	 * What the script needs to know.
 	 *
-	 * @param bool $quotes_at_start Whether there is something to pay for before the shopper does anything.
+	 * @param bool   $quotes_at_start Whether there is something to pay for before the shopper does anything.
+	 * @param string $again           See FormState.
 	 * @return array<string, mixed>
 	 */
-	private static function config( bool $quotes_at_start ): array {
+	private static function config( bool $quotes_at_start, string $again ): array {
 		return array(
 			'quoteUrl'      => rest_url( 'casoware-custom-choices/v1/quote' ),
 			'formUrl'       => WC_AJAX::get_endpoint( 'cwchoice_form' ),
@@ -366,6 +381,7 @@ final class FormRenderer {
 			'restNonce'     => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 			'opensCart'     => 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ),
 			'quotesAtStart' => $quotes_at_start,
+			'requestPrefix' => '' === $again ? '' : Reorders::prefix( $again ),
 			'numbers'       => NumberFormat::of_shop(),
 			'texts'         => array(
 				/* translators: %s: price of the product with all choices. */

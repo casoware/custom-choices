@@ -73,7 +73,7 @@
     "V17": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
     "V18": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store", "tests/integration/ShippingPackagesTest.php::test_a_vector_with_the_carrier", "tests/integration/PickListTest.php::test_a_vector_on_the_pick_list"]},
     "V19": {"milestone": "M2", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/GroupCartVectorsTest.php::test_a_vector_in_the_cart_of_the_store"]},
-    "V20": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected"], "parts": ["tests/integration/CatalogVectorsTest.php::test_two_values_of_a_wildcard_are_two_identities"]},
+    "V20": {"milestone": "M3", "tests": ["tests/unit/Engine/EvaluatorVectorsTest.php::test_a_vector_is_evaluated_as_expected", "tests/integration/ReorderTest.php::test_a_reorder_pays_the_price_of_today_and_needs_the_stock_of_today"], "parts": ["tests/integration/CatalogVectorsTest.php::test_two_values_of_a_wildcard_are_two_identities"]},
     "V21": {"milestone": "M3", "tests": ["tests/integration/ImportVectorsTest.php::test_a_vector_of_the_import"]},
     "V22": {"milestone": "M3", "tests": ["tests/integration/ImportVectorsTest.php::test_a_vector_of_the_import"]},
     "V23": {"milestone": "M3", "tests": ["tests/integration/ImportVectorsTest.php::test_a_vector_of_the_import"]},
