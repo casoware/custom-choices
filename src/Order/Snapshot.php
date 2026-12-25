@@ -88,7 +88,8 @@ final readonly class Snapshot {
 	}
 
 	/**
-	 * @return self|null Null when the text is damaged or from a newer version of the plugin.
+	 * @return self|null Null when the text is damaged or from a newer version of the plugin. Whoever reads a snapshot can
+	 *                   rely on its lines and answers: a damaged one must not stop a page that shows the order.
 	 */
 	public static function from_json( string $json ): ?self {
 		try {
@@ -98,7 +99,8 @@ final readonly class Snapshot {
 		}
 
 		$is_readable = is_array( $data ) && is_int( $data['schema'] ?? null ) && $data['schema'] >= 1 && $data['schema'] <= self::SCHEMA
-			&& is_string( $data['group'] ?? null ) && is_int( $data['groupRevision'] ?? null ) && is_array( $data['lines'] ?? null ) && is_array( $data['answers'] ?? null );
+			&& is_string( $data['group'] ?? null ) && is_int( $data['groupRevision'] ?? null ) && is_string( $data['currency'] ?? null ) && is_int( $data['decimals'] ?? null )
+			&& self::all( $data['lines'] ?? null, self::is_line( ... ) ) && self::all( $data['answers'] ?? null, self::is_answer( ... ) );
 
 		return $is_readable ? new self( $json, $data ) : null;
 	}
@@ -165,6 +167,62 @@ final readonly class Snapshot {
 	 * @param array<string, mixed> $answer Of this snapshot.
 	 */
 	public function text( array $answer ): string {
-		return AnswerText::of( $answer, $this->data['currency'], $this->data['decimals'] ?? null );
+		return AnswerText::of( $answer, $this->data['currency'], $this->data['decimals'] );
+	}
+
+	/**
+	 * @param mixed                   $values
+	 * @param callable( mixed ): bool $is
+	 */
+	private static function all( mixed $values, callable $is ): bool {
+		return is_array( $values ) && array_is_list( $values ) && count( $values ) === count( array_filter( $values, $is ) );
+	}
+
+	private static function is_line( mixed $line ): bool {
+		if ( ! is_array( $line ) || ! self::has_texts( $line, array( 'path', 'role', 'label', 'name' ) ) || ! is_int( $line['units'] ?? null ) || ! is_bool( $line['independent'] ?? null ) || ! is_bool( $line['perHost'] ?? false ) ) {
+			return false;
+		}
+
+		$product     = $line['product'] ?? null;
+		$fulfillment = $line['fulfillment'] ?? null;
+
+		return ( null === $fulfillment || is_string( $fulfillment ) ) && is_array( $product ) && self::has_texts( $product, array( 'effectiveSku' ) ) && is_int( $product['productId'] ?? null ) && is_int( $product['variationId'] ?? 0 ) && self::is_charge( $line['item'] ?? null );
+	}
+
+	/** What the item of a line cost, or nothing for a choice without an item. */
+	private static function is_charge( mixed $item ): bool {
+		$has_total = static fn( mixed $amounts ): bool => is_array( $amounts ) && is_int( $amounts['total'] ?? null );
+
+		return null === $item || ( $has_total( $item ) && is_array( $item['taxes'] ?? null ) && self::all( array_values( $item['taxes'] ), $has_total ) );
+	}
+
+	private static function is_answer( mixed $answer ): bool {
+		if ( ! is_array( $answer ) || ! self::has_texts( $answer, array( 'path', 'label', 'type', 'outcome' ) ) || ! array_key_exists( 'value', $answer ) ) {
+			return false;
+		}
+
+		foreach ( array( 'labels', 'codes', 'instructions' ) as $list ) {
+			if ( ! is_array( $answer[ $list ] ?? null ) || ! self::all( $answer[ $list ], is_string( ... ) ) ) {
+				return false;
+			}
+		}
+
+		$value = $answer['value'];
+
+		return null === $value || is_string( $value ) || is_bool( $value ) || ( is_array( $value ) && self::all( $value, is_string( ... ) ) );
+	}
+
+	/**
+	 * @param array<mixed> $values
+	 * @param list<string> $keys
+	 */
+	private static function has_texts( array $values, array $keys ): bool {
+		foreach ( $keys as $key ) {
+			if ( ! is_string( $values[ $key ] ?? null ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 }

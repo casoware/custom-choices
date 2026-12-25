@@ -43,8 +43,7 @@ final readonly class Record {
 		$packed = array();
 		$apart  = array();
 
-		if ( ! is_array( $data['packages'] ?? null ) || ! is_string( $data['currency'] ?? null ) || ! is_int( $data['decimals'] ?? null ) || ! is_string( $data['locale'] ?? null ) || ! is_string( $data['selection']['definitionRevision'] ?? null )
-			|| ! self::all( $lines, self::is_line( ... ) ) || ! self::all( $data['answers'], self::is_answer( ... ) ) || ! is_array( $data['independent'] ?? array() ) ) {
+		if ( ! is_array( $data['packages'] ?? null ) || ! is_string( $data['locale'] ?? null ) || ! is_string( $data['selection']['definitionRevision'] ?? null ) || ! is_array( $data['independent'] ?? array() ) ) {
 			return null;
 		}
 
@@ -67,54 +66,5 @@ final readonly class Record {
 		$own = array_column( array_filter( $lines, static fn( array $line ): bool => ! $line['independent'] ), null, 'path' );
 
 		return new self( $snapshot, $own, $data['answers'], $packed, $apart, $data['selection']['definitionRevision'], $data['locale'] );
-	}
-
-	/**
-	 * @param array<mixed>            $values
-	 * @param callable( mixed ): bool $is
-	 */
-	private static function all( array $values, callable $is ): bool {
-		return array_is_list( $values ) && count( $values ) === count( array_filter( $values, $is ) );
-	}
-
-	private static function is_line( mixed $line ): bool {
-		if ( ! is_array( $line ) || ! self::has_texts( $line, array( 'path', 'role', 'label', 'name' ) ) || ! is_int( $line['units'] ?? null ) || ! is_bool( $line['independent'] ?? null ) || ! is_bool( $line['perHost'] ?? false ) ) {
-			return false;
-		}
-
-		$product     = $line['product'] ?? null;
-		$fulfillment = $line['fulfillment'] ?? null;
-
-		return ( null === $fulfillment || is_string( $fulfillment ) ) && is_array( $product ) && self::has_texts( $product, array( 'effectiveSku' ) ) && is_int( $product['productId'] ?? null ) && is_int( $product['variationId'] ?? 0 );
-	}
-
-	private static function is_answer( mixed $answer ): bool {
-		if ( ! is_array( $answer ) || ! self::has_texts( $answer, array( 'path', 'label', 'type', 'outcome' ) ) || ! array_key_exists( 'value', $answer ) ) {
-			return false;
-		}
-
-		foreach ( array( 'labels', 'codes', 'instructions' ) as $list ) {
-			if ( ! is_array( $answer[ $list ] ?? null ) || ! self::all( $answer[ $list ], is_string( ... ) ) ) {
-				return false;
-			}
-		}
-
-		$value = $answer['value'];
-
-		return null === $value || is_string( $value ) || is_bool( $value ) || ( is_array( $value ) && self::all( $value, is_string( ... ) ) );
-	}
-
-	/**
-	 * @param array<mixed> $values
-	 * @param list<string> $keys
-	 */
-	private static function has_texts( array $values, array $keys ): bool {
-		foreach ( $keys as $key ) {
-			if ( ! is_string( $values[ $key ] ?? null ) ) {
-				return false;
-			}
-		}
-
-		return true;
 	}
 }
