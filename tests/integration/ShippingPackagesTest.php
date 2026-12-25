@@ -143,6 +143,30 @@ final class ShippingPackagesTest extends StoreTestCase {
 		$this->assertSame( '100', wc_get_product( 400 )->get_weight() );
 	}
 
+	/**
+	 * Some ways of shipping read the weight of the cart instead of its packages. 820 g for K01, 2 × 900 g for lamps with a
+	 * clip in each, and what has nothing to do with either: three clips of 50 g, and 7 g from another extension.
+	 */
+	public function test_the_weight_of_the_cart_is_that_of_the_packages(): void {
+		$this->weigh();
+		$kit = Vectors::get( 'K01' );
+		$this->patch_catalog( $kit->catalog );
+		$this->patch_catalog( array( 810 => array( 'stock' => 20 ) ) );
+		DefinitionStore::publish( 'kit@2' );
+		DefinitionStore::publish( 'lamp@1' );
+		LiveCart::add( Json::canonical( $kit->inputs[0] ) );
+		LiveCart::add( Selections::lamp( 2 ) );
+		WC()->cart->add_to_cart( 810, 3 );
+		add_filter( 'woocommerce_cart_contents_weight', static fn( float $weight ): float => $weight + 7.0, 5 );
+		$this->next_request();
+
+		$this->assertSame( 820 + 1800 + 150, $this->quoted()[0]['grams'] );
+
+		$statements = $GLOBALS['wpdb']->num_queries;
+		$this->assertSame( 820.0 + 1800.0 + 150.0 + 7.0, WC()->cart->get_cart_contents_weight() );
+		$this->assertSame( $statements, $GLOBALS['wpdb']->num_queries );
+	}
+
 	public function test_builds_of_the_same_products_stay_apart_from_each_other_and_from_ordinary_rows(): void {
 		$this->weigh();
 		$this->patch_catalog( array( 810 => array( 'stock' => 20 ) ) );

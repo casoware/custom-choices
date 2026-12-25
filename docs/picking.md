@@ -39,6 +39,8 @@ Weight and size are for one finished product, in every shop in grams and millime
 
 An order keeps the packages of its purchase. A change of the rule is for carts and later orders.
 
+Some shipping methods read the weight of the whole cart instead of its packages. They get what the packages weigh together: an installed part does not count twice, and a finished box counts with its own weight. What other extensions change about that weight, and ordinary products, stay as they are.
+
 ## Pick lists and build sheets
 
 **WooCommerce → Pick lists** shows the orders that wait. There are three ways to it:

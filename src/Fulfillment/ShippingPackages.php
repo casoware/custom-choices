@@ -25,7 +25,8 @@ use WC_Product;
  *
  * A part of a host that is itself not shipped is packed like a loose one, because nothing else contains it.
  *
- * Only the packages are changed, never the rows of the cart or a product.
+ * Only the packages are changed, never the rows of the cart or a product. The weight of the whole cart, which some ways
+ * of shipping read, is told as that of the packages.
  */
 final readonly class ShippingPackages {
 	/** After extensions that sort the cart into packages. Those that come later get complete packages. */
@@ -34,10 +35,14 @@ final readonly class ShippingPackages {
 	/** What WooCommerce calculates for a row; `line_tax_data` has the taxes by rate. */
 	private const AMOUNTS = array( 'line_subtotal', 'line_subtotal_tax', 'line_total', 'line_tax', 'line_tax_data' );
 
+	/** Decimals of a weight in the unit of the shop. What is behind them is noise of the sum. */
+	private const WEIGHT_DECIMALS = 9;
+
 	public function __construct( private SnapshotRepository $snapshots ) {}
 
 	public function register(): void {
 		add_filter( 'woocommerce_cart_shipping_packages', array( $this, 'pack' ), self::PRIORITY );
+		add_filter( 'woocommerce_cart_contents_weight', array( $this, 'weigh' ) );
 		add_filter( 'woocommerce_cart_needs_shipping', array( $this, 'cart_needs_shipping' ), self::PRIORITY );
 		add_filter( 'woocommerce_order_needs_shipping', array( $this, 'order_needs_shipping' ), self::PRIORITY, 2 );
 	}
@@ -97,6 +102,38 @@ final readonly class ShippingPackages {
 		return self::without_emptied( $packed, array_keys( $moved ) );
 	}
 
+	/**
+	 * WooCommerce adds up all rows of the cart, installed parts as well. Rows that belong to no group stay in the sum as
+	 * they are, and so does what another extension has changed about it.
+	 */
+	public function weigh( mixed $weight ): mixed {
+		$rows = is_numeric( $weight ) ? array_filter( WC()->cart->get_cart_contents(), static fn( array $row ): bool => null !== PackageGroup::id( $row ) && $row['data'] instanceof WC_Product ) : array();
+
+		if ( array() === $rows ) {
+			return $weight;
+		}
+
+		$goods  = array_filter( $rows, static fn( array $row ): bool => $row['data']->needs_shipping() );
+		$groups = PackageGroup::read( array( $goods ), $rows );
+		$change = 0.0;
+
+		foreach ( $rows as $key => $row ) {
+			$group  = $groups[ (string) PackageGroup::id( $row ) ] ?? null;
+			$is_box = null !== $group && array() !== $group->container && in_array( $key, array_column( $group->places, 1 ), true );
+			$counts = $row['data']->has_weight() ? (float) $row['data']->get_weight() : 0.0;
+			$packed = match ( true ) {
+				$is_box && isset( $group->container['grams'] )               => (float) self::weight( $group->container ),
+				$is_box                                                      => (float) $row['data']->get_weight(),
+				isset( $goods[ $key ] ) && true !== $group?->leaves( $row ) => $counts,
+				default                                                      => 0.0,
+			};
+
+			$change += ( $packed - $counts ) * (float) $row['quantity'];
+		}
+
+		return 0.0 === $change ? $weight : NumberUtil::round( (float) $weight + $change, self::WEIGHT_DECIMALS );
+	}
+
 	/** What is not shipped is no reason to ask for an address, even if its product is one that WooCommerce would ship. */
 	public function cart_needs_shipping( mixed $needs_shipping ): mixed {
 		if ( true !== $needs_shipping ) {
@@ -151,8 +188,7 @@ final readonly class ShippingPackages {
 		$box->set_virtual( false );
 
 		if ( isset( $container['grams'] ) ) {
-			// All digits, so that the units together weigh what the plan says.
-			$box->set_weight( rtrim( rtrim( number_format( wc_get_weight( $container['grams'] / $container['containers'], (string) get_option( 'woocommerce_weight_unit' ), 'g' ), 17, '.', '' ), '0' ), '.' ) );
+			$box->set_weight( self::weight( $container ) );
 		}
 
 		if ( isset( $container['size'] ) ) {
@@ -168,6 +204,15 @@ final readonly class ShippingPackages {
 		}
 
 		return $box;
+	}
+
+	/**
+	 * Weight of one container in the unit of the shop. All digits, so that the units together weigh what the plan says.
+	 *
+	 * @param array<string, mixed> $container With `grams`, see PackageGroup.
+	 */
+	private static function weight( array $container ): string {
+		return rtrim( rtrim( number_format( wc_get_weight( $container['grams'] / $container['containers'], (string) get_option( 'woocommerce_weight_unit' ), 'g' ), 17, '.', '' ), '0' ), '.' );
 	}
 
 	/**
