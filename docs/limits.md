@@ -53,6 +53,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - Defaults apply to the questions of the product itself, not to questions about a product that the shopper adds.
 - The Add to Cart + Options block needs JavaScript to choose a variation. Without JavaScript, use the classic add form for products with variations.
 - A page with the price of a shopper is never cached. The product page itself can be cached for guests.
+- A few dozen products to choose from in one definition are quick, and hundreds are slow for a busy shop. In a measurement on two processors, with 100 fields and 50 rules, a price for 24 products took about 0.2 seconds, also with ten shoppers at once. For 500 products it took about 0.4 seconds with one shopper and 3 seconds with ten.
 - For each visitor, the shop answers up to 60 price requests, 60 requests for controls and 30 changes of the cart per minute. Visitors without a session share 600 per address and minute. The address is the one of the connection: headers of a proxy do not count.
 
 ## Cart
