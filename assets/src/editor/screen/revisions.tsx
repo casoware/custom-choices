@@ -12,7 +12,7 @@ import {
 } from '../session/api';
 import { ApiError } from '../session/error';
 import { readContent } from '../session/session';
-import { moneyFormat } from '../settings';
+import { moneyFormat, shippingClassName } from '../settings';
 import { useCatalog, useOnChange } from '../parts/context';
 import { type Pair, SelectField } from '../parts/fields';
 import { dateText } from './dates';
@@ -158,6 +158,7 @@ export function Revisions( {
 								format: moneyFormat,
 								product: catalog.productName,
 								target: catalog.targetName,
+								shippingClass: shippingClassName,
 							} ) }
 							before={ nameBy.get( left ) ?? '' }
 							after={ nameBy.get( right ) ?? '' }

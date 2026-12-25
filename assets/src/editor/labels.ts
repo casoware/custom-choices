@@ -126,14 +126,17 @@ export const hostLabels = (): Record< string, string > => ( {
 export const packageLabels = (): Record< string, string > => ( {
 	host: __( 'Like the main product', 'casoware-custom-choices' ),
 	assembled: __( 'Assembled in one package', 'casoware-custom-choices' ),
-	loose: __( 'Loose parts in one package', 'casoware-custom-choices' ),
+	loose: __( 'Only the parts, loose', 'casoware-custom-choices' ),
 	virtual: __( 'Nothing to ship', 'casoware-custom-choices' ),
 } );
 
 export const weightLabels = (): Record< string, string > => ( {
 	host: __( 'Weight of the main product', 'casoware-custom-choices' ),
 	fixed: __( 'A fixed weight', 'casoware-custom-choices' ),
-	tare_plus_parts: __( 'Packaging and all parts', 'casoware-custom-choices' ),
+	tare_plus_parts: __(
+		'Packaging and installed parts',
+		'casoware-custom-choices'
+	),
 } );
 
 export const placementLabels = (): Record< string, string > => ( {

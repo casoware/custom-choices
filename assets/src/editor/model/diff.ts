@@ -38,6 +38,7 @@ export interface Words {
 	format: MoneyFormat;
 	product: ProductNames;
 	target: TargetNames;
+	shippingClass: ( id: number ) => string;
 }
 
 const same = ( a: Json | undefined, b: Json | undefined ) =>
@@ -360,6 +361,10 @@ class Comparison {
 			return this.words.product( value );
 		}
 
+		if ( key === 'shippingClass' && typeof value === 'number' ) {
+			return this.words.shippingClass( value );
+		}
+
 		return key === 'children' && value !== undefined
 			? printJson( value )
 			: valueText( key, value, this.words.format );
@@ -381,7 +386,7 @@ class Comparison {
  *
  * @param before The older document.
  * @param after  The younger one.
- * @param words  Names of products and terms.
+ * @param words  Names of products, terms and shipping classes.
  */
 export const compareDocuments = (
 	before: JsonObject,

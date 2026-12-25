@@ -26,6 +26,7 @@ interface Settings {
 	canPublish: boolean;
 	/** Empty when the shop has no taxes. */
 	taxClasses: { slug: string; name: string }[];
+	shippingClasses: { id: number; name: string }[];
 }
 
 interface MediaFrame {
@@ -61,6 +62,10 @@ export const moneyFormat: MoneyFormat = {
 	decimal: settings.currency.decimalSeparator,
 	group: settings.currency.thousandSeparator,
 };
+
+export const shippingClassName = ( id: number ): string =>
+	settings.shippingClasses.find( ( one ) => one.id === id )?.name ??
+	`#${ id }`;
 
 /**
  * The address of a definition on this screen, or of the library.

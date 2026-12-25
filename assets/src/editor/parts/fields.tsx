@@ -19,6 +19,8 @@ interface Common {
 	tip?: string | undefined;
 	/** Of the value in the document, for its issues. */
 	path?: string | undefined;
+	/** What is wrong, in better words than the issues of the server, which it replaces. */
+	problem?: string | undefined;
 	/** For labels that the surroundings already say. */
 	hideLabel?: boolean;
 }
@@ -50,6 +52,7 @@ export function Errors( { id, messages }: { id: string; messages: string[] } ) {
  * @param props.label
  * @param props.tip
  * @param props.path
+ * @param props.problem
  * @param props.hideLabel
  * @param props.className
  * @param props.wrong     Said before the issues of the server.
@@ -59,6 +62,7 @@ export function Field( {
 	label,
 	tip,
 	path,
+	problem,
 	hideLabel = false,
 	className = '',
 	wrong = '',
@@ -76,7 +80,9 @@ export function Field( {
 	const errors = `${ id }-errors`;
 	const messages = [
 		...( wrong ? [ wrong ] : [] ),
-		...new Set( issues.map( ( { message } ) => message ) ),
+		...( problem
+			? [ problem ]
+			: new Set( issues.map( ( { message } ) => message ) ) ),
 	];
 
 	return (

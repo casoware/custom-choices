@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use WP_Term;
+
 /**
  * The screen "Custom Choices" below WooCommerce: the library of definitions and their editor. The script draws it and
  * gets everything from the REST routes, which check the capability again.
@@ -83,28 +85,37 @@ final class LibraryPage {
 			);
 		}
 
+		$shipping_classes = array_map(
+			static fn( WP_Term $term ): array => array(
+				'id'   => $term->term_id,
+				'name' => html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' ),
+			),
+			WC()->shipping()->get_shipping_classes()
+		);
+
 		return array(
-			'restUrl'     => rest_url(),
-			'nonce'       => wp_create_nonce( 'wp_rest' ),
-			'adminUrl'    => admin_url(),
-			'pageUrl'     => admin_url( 'admin.php?page=' . self::SLUG ),
-			'importUrl'   => ImportPage::url(),
-			'settingsUrl' => SettingsPage::url(),
-			'decimals'    => wc_get_price_decimals(),
-			'currency'    => array(
+			'restUrl'         => rest_url(),
+			'nonce'           => wp_create_nonce( 'wp_rest' ),
+			'adminUrl'        => admin_url(),
+			'pageUrl'         => admin_url( 'admin.php?page=' . self::SLUG ),
+			'importUrl'       => ImportPage::url(),
+			'settingsUrl'     => SettingsPage::url(),
+			'decimals'        => wc_get_price_decimals(),
+			'currency'        => array(
 				'symbol'            => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 				'position'          => (string) get_option( 'woocommerce_currency_pos' ),
 				'decimalSeparator'  => wc_get_price_decimal_separator(),
 				'thousandSeparator' => wc_get_price_thousand_separator(),
 			),
-			'roles'       => $roles,
+			'roles'           => $roles,
 			// The language of the shop first; its texts are the ones in the document itself.
-			'locales'     => array_values( array_unique( array( get_locale(), 'en_US', ...get_available_languages() ) ) ),
-			'canUpload'   => $can_upload,
-			'templates'   => array( 'fields', 'accessories' ),
-			'canCreate'   => current_user_can( $product_caps->create_posts ),
-			'canPublish'  => current_user_can( $product_caps->publish_posts ),
-			'taxClasses'  => $tax_classes,
+			'locales'         => array_values( array_unique( array( get_locale(), 'en_US', ...get_available_languages() ) ) ),
+			'canUpload'       => $can_upload,
+			'templates'       => array( 'fields', 'accessories' ),
+			'canCreate'       => current_user_can( $product_caps->create_posts ),
+			'canPublish'      => current_user_can( $product_caps->publish_posts ),
+			'taxClasses'      => $tax_classes,
+			'shippingClasses' => $shipping_classes,
 		);
 	}
 }
