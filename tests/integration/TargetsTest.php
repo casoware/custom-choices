@@ -205,11 +205,12 @@ final class TargetsTest extends StoreTestCase {
 	}
 
 	public function test_publishing_again_repairs_a_damaged_definition(): void {
-		$stored = $this->require_length( array( array( 'productId' => 300 ) ) );
+		// Not for its own adapter: a product with required choices cannot be a part.
+		$stored = $this->require_length( array( array( 'productId' => 850 ) ) );
 		$GLOBALS['wpdb']->query( 'UPDATE `' . Database::table( 'revisions' ) . '` SET document = LEFT( document, 40 )' ); // phpcs:ignore WordPress.DB.PreparedSQL
 
 		$this->assertSame( 8, $this->publisher()->publish( 'cable', $stored->lock_version, 7 )->published_revision );
-		$this->assertSame( array( 'cable' ), $this->found( 300 ) );
+		$this->assertSame( array( 'cable' ), $this->found( 850 ) );
 	}
 
 	public function test_a_damaged_definition_and_the_one_that_replaces_it(): void {
