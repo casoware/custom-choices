@@ -146,7 +146,7 @@ function Shipping() {
 	return (
 		<section className="cwchoice-section">
 			<h3>{ __( 'Shipping', 'casoware-custom-choices' ) }</h3>
-			<div className="cwchoice-row">
+			<div className="cwchoice-row cwchoice-row--top">
 				<SelectField
 					label={ __( 'Package', 'casoware-custom-choices' ) }
 					tip={ __(
@@ -170,9 +170,6 @@ function Shipping() {
 									withMembers( pack, {
 										weight:
 											next === 'host' ? undefined : next,
-										...( next === 'fixed' && {
-											fixedGrams: 0,
-										} ),
 										...( next === 'tare_plus_parts' && {
 											tareGrams: 0,
 										} ),
@@ -180,7 +177,16 @@ function Shipping() {
 								)
 							}
 						/>
-						{ weight === 'fixed' && integer( 'fixedGrams' ) }
+						{ weight === 'fixed' &&
+							integer(
+								'fixedGrams',
+								numberAt( pack, 'fixedGrams' )
+									? undefined
+									: __(
+											'Enter the weight that carriers get, more than 0.',
+											'casoware-custom-choices'
+										)
+							) }
 						{ weight === 'tare_plus_parts' &&
 							integer( 'tareGrams' ) }
 						<SelectField

@@ -57,7 +57,8 @@ final class PublicationRun {
 	private Findings $earlier;
 
 	/**
-	 * @param string $key Stands for everything that the check depends on, except for the store.
+	 * @param string $key    Stands for everything that the check depends on, except for the store.
+	 * @param bool   $is_new Whether the definition was never in force.
 	 */
 	public function __construct(
 		private readonly Database $database,
@@ -66,6 +67,7 @@ final class PublicationRun {
 		private readonly HostConflicts $conflicts,
 		private readonly Definition $definition,
 		private readonly string $key,
+		private readonly bool $is_new,
 	) {
 		$this->start   = self::now();
 		$this->saved   = $this->start;
@@ -174,7 +176,7 @@ final class PublicationRun {
 	}
 
 	private function look_at_definition(): Findings {
-		return new Findings( PublicationCheck::document( $this->definition ), $this->products->of( $this->definition ) );
+		return new Findings( PublicationCheck::document( $this->definition, $this->is_new ), $this->products->of( $this->definition ) );
 	}
 
 	/** Everything that was found so far. */

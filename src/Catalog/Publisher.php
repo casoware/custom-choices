@@ -220,7 +220,7 @@ final readonly class Publisher {
 		wc_set_time_limit( 0 );
 
 		$key = Json::hash( array( CWCHOICE_VERSION, $definition->id, $operation->kind, $operation->lock_version, $operation->expected_revision, $operation->to_revision, $definition->content_hash(), get_current_user_id() ) );
-		$run = new PublicationRun( $this->database, $this->records, $this->products, $this->conflicts, $definition, $key );
+		$run = new PublicationRun( $this->database, $this->records, $this->products, $this->conflicts, $definition, $key, 'publish' === $operation->kind );
 
 		return $run->work( $seconds, fn(): bool => null === $this->seen( $operation->key, $operation->lock_version ), $carry_out );
 	}

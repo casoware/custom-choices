@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Engine\Catalog\ProductType;
 use Casoware\CustomChoices\Engine\CatalogSnapshot;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Definition\LinkMode;
+use Casoware\CustomChoices\Engine\Definition\PackageRule;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
 use Casoware\CustomChoices\Engine\Issue;
@@ -51,13 +52,24 @@ final readonly class PublicationCheck {
 	/**
 	 * What speaks against the document itself. The store has to know its shipping class.
 	 *
+	 * @param bool $is_new Whether it was never in force. What was can come back as it is, also without a weight.
 	 * @return list<Issue>
 	 */
-	public static function document( Definition $definition ): array {
-		$issues = ( new Publication() )->check( $definition );
-		$class  = $definition->package?->shipping_class;
+	public static function document( Definition $definition, bool $is_new = true ): array {
+		$issues  = ( new Publication() )->check( $definition );
+		$package = $definition->package;
+		$class   = $package?->shipping_class;
 
-		return null === $class || term_exists( $class, 'product_shipping_class' ) ? $issues : array( ...$issues, new Issue( IssueCode::InvalidReference, 'package/shippingClass' ) );
+		if ( null !== $class && ! term_exists( $class, 'product_shipping_class' ) ) {
+			$issues[] = new Issue( IssueCode::InvalidReference, 'package/shippingClass' );
+		}
+
+		// Carriers would get 0 grams. Packaging can weigh nothing, because the parts are added to it.
+		if ( $is_new && PackageRule::ASSEMBLED === $package?->mode && 'fixed' === $package->weight && (int) $package->fixed_grams < 1 ) {
+			$issues[] = new Issue( null === $package->fixed_grams ? IssueCode::MalformedInput : IssueCode::OutOfRange, 'package/fixedGrams' );
+		}
+
+		return $issues;
 	}
 
 	/**
