@@ -61,7 +61,7 @@ final class PickListSheets {
 	 * @param bool             $is_alone Whether the notes of the orders are nowhere else.
 	 */
 	private static function total( array $sheets, bool $is_alone ): void {
-		$noted = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() !== $sheet->notes );
+		$noted = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() !== $sheet->notes || PickListText::is_corrected( $sheet ) );
 		$title = sprintf(
 			/* translators: %d: number of orders. */
 			_n( 'Total of %d order', 'Total of %d orders', count( $sheets ), 'casoware-custom-choices' ),
@@ -95,10 +95,11 @@ final class PickListSheets {
 
 		echo '<section class="cwchoice-sheet cwchoice-order">';
 		printf( '<header><h2>%s</h2><p>%s</p></header>', esc_html( $title ), esc_html( self::facts( $sheet ) ) );
+		self::correction( PickListText::correction( $sheet ) );
 		self::notes( $sheet->notes );
 
 		if ( array() !== $sheet->lines ) {
-			self::open_table( $title, array( __( 'Units', 'casoware-custom-choices' ), __( 'SKU', 'casoware-custom-choices' ), __( 'Product', 'casoware-custom-choices' ), __( 'For', 'casoware-custom-choices' ) ) );
+			self::open_table( self::heading( $sheet, $title ), array( __( 'Units', 'casoware-custom-choices' ), __( 'SKU', 'casoware-custom-choices' ), __( 'Product', 'casoware-custom-choices' ), __( 'For', 'casoware-custom-choices' ) ) );
 
 			foreach ( $sheet->lines as $line ) {
 				self::row( array( self::box( $line->units ), self::sku( $line ), self::product( $line ), self::lines( array( PickListText::purpose( $sheet, $line ), PickListText::supply( $line ) ) ) ) );
@@ -113,10 +114,11 @@ final class PickListSheets {
 	private static function build( OrderSheet $sheet, Build $build ): void {
 		$position = PickListText::build( $sheet, $build->id );
 		$order    = PickListText::order( $sheet );
-		$title    = implode( ', ', array_filter( array( $order, $position, $build->name ) ) );
+		$title    = self::heading( $sheet, implode( ', ', array_filter( array( $order, $position, $build->name ) ) ) );
 		$facts    = array(
 			__( 'Units to build', 'casoware-custom-choices' ) => Units::text( $build->quantity ),
 			__( 'Order', 'casoware-custom-choices' )    => implode( ', ', array_filter( array( "#$sheet->number", self::date( $sheet ), $position ) ) ),
+			__( 'Order revision', 'casoware-custom-choices' ) => (string) $sheet->revision,
 			__( 'Build ID', 'casoware-custom-choices' ) => $build->id,
 			__( 'Choices', 'casoware-custom-choices' )  => Naming::revisions( $build->definition ),
 			// Labels are in the language of the customer, which is not always the one of the workshop.
@@ -130,6 +132,7 @@ final class PickListSheets {
 		}
 
 		echo '</dl>';
+		self::correction( PickListText::correction( $sheet, $build->id ) );
 		self::notes( $build->notes );
 		self::parts( $title, $build );
 
@@ -269,8 +272,30 @@ final class PickListSheets {
 		echo '</ul>';
 	}
 
+	/**
+	 * @param list<string> $texts The first one is the heading.
+	 */
+	private static function correction( array $texts ): void {
+		if ( array() === $texts ) {
+			return;
+		}
+
+		printf( '<div class="cwchoice-notes cwchoice-correction"><p><strong>%s</strong></p>', esc_html( $texts[0] ) );
+
+		foreach ( array_slice( $texts, 1 ) as $text ) {
+			printf( '<p>%s</p>', esc_html( $text ) );
+		}
+
+		echo '</div>';
+	}
+
+	/** What each sheet of paper repeats. */
+	private static function heading( OrderSheet $sheet, string $title ): string {
+		return implode( ', ', array_filter( array( $title, PickListText::revision( $sheet ) ) ) );
+	}
+
 	private static function facts( OrderSheet $sheet ): string {
-		return implode( ', ', array_filter( array( self::date( $sheet ), wc_get_order_status_name( $sheet->status ) ) ) );
+		return implode( ', ', array_filter( array( self::date( $sheet ), wc_get_order_status_name( $sheet->status ), PickListText::revision( $sheet ) ) ) );
 	}
 
 	private static function date( OrderSheet $sheet ): string {

@@ -61,6 +61,13 @@ $quiet: #50575e;
 	}
 }
 
+// An older sheet of the same order is out of date.
+.cwchoice-pick-list .cwchoice-correction {
+	border-width: 2px;
+	border-inline-start-width: 8px;
+	border-color: #1d2327;
+}
+
 .cwchoice-pick-list .cwchoice-sheet {
 	margin-block: 16px;
 	padding: 12px 16px;

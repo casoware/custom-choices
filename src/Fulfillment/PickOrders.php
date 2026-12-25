@@ -12,12 +12,12 @@ final readonly class PickOrders {
 	/** Orders that one page shows. */
 	public const PAGE = 100;
 
-	private const TYPE = 'shop_order';
+	public const TYPE = 'shop_order';
 
 	/** After so many orders the cache of the request is emptied, so that a long file needs no more memory than a short one. */
 	private const CHUNK = 50;
 
-	public function __construct( private PickList $list ) {}
+	public function __construct( private WorkOrders $work_orders ) {}
 
 	/**
 	 * The orders that wait, the oldest first.
@@ -68,7 +68,7 @@ final readonly class PickOrders {
 			} elseif ( ! in_array( $order->get_status(), $allowed, true ) ) {
 				yield new Unlisted( (string) $order->get_order_number(), $order->get_status() );
 			} else {
-				yield $this->list->of( $order );
+				yield $this->work_orders->sheet( $order );
 			}
 
 			if ( 0 === ( $position + 1 ) % self::CHUNK && wp_cache_supports( 'flush_runtime' ) ) {

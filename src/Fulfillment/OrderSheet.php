@@ -14,6 +14,9 @@ final readonly class OrderSheet {
 	 * @param list<PickLine> $lines  The goods, in the order of the items. Services and what was refunded are left out.
 	 * @param list<Build>    $builds
 	 * @param list<string>   $notes  What the list does not say by itself, in words.
+	 * @param int|null       $revision How often it has changed what there is to pick and to build, from 1. Null when it
+	 *                                 could not be found out.
+	 * @param array<int, list<WorkOrderChange>> $changes What came with a revision, by its number, the latest first.
 	 */
 	public function __construct(
 		public string $number,
@@ -22,5 +25,11 @@ final readonly class OrderSheet {
 		public array $lines,
 		public array $builds,
 		public array $notes,
+		public ?int $revision = null,
+		public array $changes = array(),
 	) {}
+
+	public function at( WorkOrderRevision $revision ): self {
+		return new self( $this->number, $this->created, $this->status, $this->lines, $this->builds, $this->notes, $revision->number, $revision->changes );
+	}
 }

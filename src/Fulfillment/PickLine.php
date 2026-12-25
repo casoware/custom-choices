@@ -23,6 +23,9 @@ final readonly class PickLine {
 	 * @param bool         $has_money   Whether a refund returned money for it without a unit.
 	 * @param bool         $is_goods    Whether somebody has to take it off a shelf.
 	 * @param string       $size        The dimensions that the product has now, with their unit. Empty when not known.
+	 * @param string       $mark        Changes with everything that the order says about the item, except the units. What
+	 *                                  the catalog says about its product today does not count.
+	 * @param array{length: string, width: string, height: string}|null $dimensions As `$size`, in the unit of the shop.
 	 */
 	public function __construct(
 		public string $build,
@@ -41,6 +44,8 @@ final readonly class PickLine {
 		public bool $has_money,
 		public bool $is_goods,
 		public string $size,
+		public string $mark = '',
+		public ?array $dimensions = null,
 	) {}
 
 	/**

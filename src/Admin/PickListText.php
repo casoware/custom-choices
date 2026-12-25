@@ -8,6 +8,8 @@ use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Fulfillment\OrderSheet;
 use Casoware\CustomChoices\Fulfillment\PickLine;
+use Casoware\CustomChoices\Fulfillment\Units;
+use Casoware\CustomChoices\Fulfillment\WorkOrderChange;
 use Casoware\CustomChoices\Naming;
 
 /** Words that the screen and the file of the pick list share. Not escaped. */
@@ -58,5 +60,70 @@ final class PickListText {
 	public static function order( OrderSheet $sheet ): string {
 		/* translators: %s: number of an order. */
 		return sprintf( __( 'Order #%s', 'casoware-custom-choices' ), $sheet->number );
+	}
+
+	/** Which sheet this is of all that were printed for the order. */
+	public static function revision( OrderSheet $sheet ): string {
+		return null === $sheet->revision ? '' : sprintf(
+			/* translators: %d: number of a revision of an order, from 1. */
+			__( 'Order revision %d', 'casoware-custom-choices' ),
+			$sheet->revision
+		);
+	}
+
+	/** Whether an older sheet is out of date, or nobody knows. */
+	public static function is_corrected( OrderSheet $sheet ): bool {
+		return 1 !== $sheet->revision;
+	}
+
+	/**
+	 * What is different from the sheets that were printed before. Empty for the first revision.
+	 *
+	 * @param string|null $build ID of the build whose changes are wanted. Null for all of the order.
+	 * @return list<string> The first one says which sheet this one replaces.
+	 */
+	public static function correction( OrderSheet $sheet, ?string $build = null ): array {
+		if ( null === $sheet->revision ) {
+			return array( __( 'The order is being changed, or its revision could not be stored. Load this page again before you use the list.', 'casoware-custom-choices' ) );
+		}
+
+		if ( 1 === $sheet->revision ) {
+			return array();
+		}
+
+		/* translators: %d: number of the revision before this one. */
+		$texts = array( sprintf( __( 'Correction: replaces revision %d', 'casoware-custom-choices' ), $sheet->revision - 1 ) );
+		$is_of = static fn( WorkOrderChange $change ): bool => null === $build || $change->build === $build;
+
+		foreach ( $sheet->changes as $number => $changes ) {
+			$own = array_map( static fn( WorkOrderChange $change ): string => self::change( $sheet, $change, null === $build ), array_values( array_filter( $changes, $is_of ) ) );
+
+			if ( $number === $sheet->revision ) {
+				array_push( $texts, ...( array() === $own ? array( __( 'Nothing is different in this build.', 'casoware-custom-choices' ) ) : $own ) );
+			} elseif ( array() !== $own ) {
+				/* translators: 1: number of a revision, 2: list of what was changed. */
+				$texts[] = sprintf( __( 'Changed before, with revision %1$d: %2$s', 'casoware-custom-choices' ), $number, implode( '; ', $own ) );
+			}
+		}
+
+		return $texts;
+	}
+
+	private static function change( OrderSheet $sheet, WorkOrderChange $change, bool $names_build ): string {
+		$name = '' === $change->sku ? $change->name : "$change->name ($change->sku)";
+		$for  = $names_build ? implode( ', ', array_filter( array( self::build( $sheet, $change->build ), $change->host ) ) ) : '';
+		$text = match ( true ) {
+			/* translators: 1: name of a product, 2: number of units. */
+			0 === $change->from           => sprintf( __( 'Added: %1$s × %2$s', 'casoware-custom-choices' ), $name, Units::text( $change->to ) ),
+			/* translators: 1: name of a product, 2: number of units. */
+			0 === $change->to             => sprintf( __( 'Taken off: %1$s × %2$s', 'casoware-custom-choices' ), $name, Units::text( $change->from ) ),
+			/* translators: %s: name of a product. */
+			$change->from === $change->to => sprintf( __( 'Same units, other details: %s', 'casoware-custom-choices' ), $name ),
+			/* translators: 1: number of units now, 2: number of units before, 3: name of a product. */
+			default                       => sprintf( __( 'Now %1$s instead of %2$s: %3$s', 'casoware-custom-choices' ), Units::text( $change->to ), Units::text( $change->from ), $name ),
+		};
+
+		/* translators: 1: what was changed about a part, 2: the configured product that it belongs to. */
+		return '' === $for ? $text : sprintf( __( '%1$s, for %2$s', 'casoware-custom-choices' ), $text, $for );
 	}
 }

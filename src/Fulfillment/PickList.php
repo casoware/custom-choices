@@ -112,6 +112,11 @@ final readonly class PickList {
 		return new OrderSheet( (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes );
 	}
 
+	/** Whether a configured product was bought with the order, also when staff have taken it out since. */
+	public function has_builds( WC_Order $order ): bool {
+		return array() !== $this->snapshots->all( $order );
+	}
+
 	private static function line( WC_Order_Item_Product $item, Returned $returned, ?Record $record, string $host ): PickLine {
 		$meta     = ItemMeta::of( $item );
 		$recorded = $record->lines[ $meta->path ?? '' ] ?? null;
@@ -152,7 +157,42 @@ final readonly class PickList {
 			$back,
 			isset( $returned->money[ $item->get_id() ] ),
 			$is_same ? isset( $record->packed[ $recorded['path'] ] ) : null === $product || ! $product->is_virtual(),
-			null !== $product && $product->has_dimensions() ? html_entity_decode( wc_format_dimensions( $product->get_dimensions( false ) ), ENT_QUOTES, 'UTF-8' ) : ''
+			null !== $product && $product->has_dimensions() ? html_entity_decode( wc_format_dimensions( $product->get_dimensions( false ) ), ENT_QUOTES, 'UTF-8' ) : '',
+			self::mark( $item, $meta, null === $record || null === $recorded ? array() : array( $is_same ? $sku : '', $record->snapshot->package( $recorded['path'] ), $record->snapshot->supply( $recorded['path'] ) ) ),
+			null !== $product && $product->has_dimensions() ? array_map( strval( ... ), array_intersect_key( $product->get_dimensions( false ), array_flip( array( 'length', 'width', 'height' ) ) ) ) : null
+		);
+	}
+
+	/**
+	 * Only what is stored with the order: a new SKU, a translation or a deleted product change nothing about it.
+	 *
+	 * @param list<string|null> $recorded What the purchase says about it: SKU, parcel and how it is supplied.
+	 */
+	private static function mark( WC_Order_Item_Product $item, ?ItemMeta $meta, array $recorded ): string {
+		$notes = array();
+
+		foreach ( $item->get_meta_data() as $note ) {
+			if ( ! str_starts_with( (string) $note->key, '_' ) && is_scalar( $note->value ) ) {
+				$notes[] = array( (string) $note->key, (string) $note->value );
+			}
+		}
+
+		sort( $notes );
+
+		return hash(
+			'sha256',
+			(string) wp_json_encode(
+				array(
+					// The item itself forgets the IDs of a deleted product.
+					(int) wc_get_order_item_meta( $item->get_id(), '_product_id' ),
+					(int) wc_get_order_item_meta( $item->get_id(), '_variation_id' ),
+					$recorded,
+					$item->get_name( 'edit' ),
+					$meta->revision ?? 0,
+					$notes,
+				),
+				JSON_INVALID_UTF8_SUBSTITUTE
+			)
 		);
 	}
 
@@ -184,7 +224,8 @@ final readonly class PickList {
 				$answer['codes'],
 				$answer['instructions'],
 				! $is_public,
-				$answer['erased'] ?? false
+				$answer['erased'] ?? false,
+				$answer['path']
 			);
 		}
 

@@ -54,6 +54,9 @@ use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Fulfillment\PickList;
 use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\ShippingPackages;
+use Casoware\CustomChoices\Fulfillment\WorkOrder;
+use Casoware\CustomChoices\Fulfillment\WorkOrderEvents;
+use Casoware\CustomChoices\Fulfillment\WorkOrders;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Order\Events;
@@ -81,6 +84,7 @@ use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Refund\Accounts;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\ScheduleRepository;
+use Casoware\CustomChoices\Rest\BuildsRoute;
 use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
 use Casoware\CustomChoices\Rest\ProductsRoutes;
@@ -218,14 +222,24 @@ final class Plugin {
 		( new StaffView( $snapshots ) )->register();
 		( new ShippingPackages( $snapshots ) )->register();
 
-		$waiting = new PickOrders( new PickList( $snapshots ) );
-
-		( new PickListPage( $waiting ) )->register();
-		( new PickListFile( $waiting ) )->register();
-		( new PickListLinks() )->register();
+		self::start_picking( $snapshots, $leases );
 
 		self::start_refunds( $snapshots, $leases );
 		self::start_reorders( $snapshots, $reorders, new ReorderPage( $reorders, $quotes, $limit, $reviews, $placement ) );
+	}
+
+	/** What the workshop gets: on paper, as data, and as an event when there is something new. */
+	private static function start_picking( SnapshotRepository $snapshots, Leases $leases ): void {
+		require_once __DIR__ . '/Fulfillment/WorkOrderFunction.php';
+
+		$work_orders = new WorkOrders( new PickList( $snapshots ), $leases );
+		$waiting     = new PickOrders( $work_orders );
+
+		( new WorkOrderEvents( $work_orders ) )->register();
+		( new PickListPage( $waiting ) )->register();
+		( new PickListFile( $waiting ) )->register();
+		( new PickListLinks() )->register();
+		( new BuildsRoute( new WorkOrder( $waiting ) ) )->register();
 	}
 
 	/** What happens with a recorded build after the checkout: others hear of it, and the customer can want it again. */

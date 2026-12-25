@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Order;
 
-use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\ErrorText;
 use Throwable;
 use WC_Order;
@@ -26,11 +25,6 @@ final readonly class Events {
 
 	/** Order metadata: the revision that was scheduled, by group. */
 	private const NOTED = '_cwchoice_recorded';
-
-	private const GROUP = 'casoware-custom-choices';
-
-	/** Seconds until the next attempt, after each one that failed. */
-	private const DELAYS = array( MINUTE_IN_SECONDS, 10 * MINUTE_IN_SECONDS, HOUR_IN_SECONDS, 6 * HOUR_IN_SECONDS, DAY_IN_SECONDS );
 
 	public function __construct( private SnapshotRepository $snapshots ) {}
 
@@ -59,7 +53,7 @@ final readonly class Events {
 				$snapshot = $this->snapshots->read( $order, (string) $group );
 
 				// Twice is better than never, so the note comes last.
-				if ( null !== $snapshot && $snapshot->group_revision() !== ( $noted[ $group ] ?? null ) && 0 !== as_enqueue_async_action( self::DELIVER, array( $order->get_id(), (string) $group, $snapshot->group_revision(), 1 ), self::GROUP ) ) {
+				if ( null !== $snapshot && $snapshot->group_revision() !== ( $noted[ $group ] ?? null ) && 0 !== as_enqueue_async_action( self::DELIVER, array( $order->get_id(), (string) $group, $snapshot->group_revision(), 1 ), Delivery::GROUP ) ) {
 					$now[ $group ] = $snapshot->group_revision();
 				}
 			}
@@ -69,15 +63,12 @@ final readonly class Events {
 				$order->save_meta_data();
 			}
 		} catch ( Throwable $error ) {
-			wc_get_logger()->error( 'The recorded products of an order could not be announced: ' . ErrorText::of( $error ), array( 'source' => self::GROUP ) );
+			wc_get_logger()->error( 'The recorded products of an order could not be announced: ' . ErrorText::of( $error ), array( 'source' => Delivery::GROUP ) );
 		}
 	}
 
 	/**
-	 * Action Scheduler does not repeat an action that failed. So the next attempt is scheduled before this one, and
-	 * taken back when it succeeds: that also covers a listener that ends the process.
-	 *
-	 * @throws Throwable When a listener does. Action Scheduler then shows the reason in its log.
+	 * @throws Throwable When a listener does.
 	 */
 	public function deliver( int $order_id, string $group_id, int $revision, int $attempt ): void {
 		$order    = wc_get_order( $order_id );
@@ -88,41 +79,21 @@ final readonly class Events {
 			return;
 		}
 
-		$delay = self::DELAYS[ $attempt - 1 ] ?? null;
-		$next  = array( $order_id, $group_id, $revision, $attempt + 1 );
-
-		if ( null !== $delay ) {
-			as_schedule_single_action( Clock::now()->getTimestamp() + $delay, self::DELIVER, $next, self::GROUP );
-		}
-
-		try {
-			do_action(
+		Delivery::attempt(
+			self::DELIVER,
+			array( $order_id, $group_id, $revision ),
+			$attempt,
+			fn() => do_action(
 				self::RECORDED, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It has the prefix.
 				array(
-					'event_id'       => self::event_id( $order_id, $group_id, $revision ),
+					'event_id'       => Delivery::id( self::RECORDED, $order_id, $group_id, $revision ),
 					'site_id'        => get_current_blog_id(),
 					'order_id'       => $order_id,
 					'group_id'       => $group_id,
 					'group_revision' => $revision,
 					'item_ids'       => array_values( array_map( static fn( $item ): int => $item->get_id(), $this->snapshots->items( $order )[ $group_id ] ?? array() ) ),
 				)
-			);
-		} catch ( Throwable $error ) {
-			if ( null === $delay ) {
-				wc_get_logger()->error( "A listener failed $attempt times for a product of order $order_id. It will not be told again: " . ErrorText::of( $error ), array( 'source' => self::GROUP ) );
-			}
-
-			throw $error;
-		}
-
-		as_unschedule_action( self::DELIVER, $next, self::GROUP );
-	}
-
-	/** A UUID that the event has in every attempt, made of what it is about. */
-	private static function event_id( int $order_id, string $group_id, int $revision ): string {
-		$hash = hash( 'sha256', implode( ' ', array( self::RECORDED, get_current_blog_id(), $order_id, $group_id, $revision ) ) );
-
-		// Version 8 is for IDs with a meaning of their own; the two characters after it say that it follows the standard.
-		return implode( '-', array( substr( $hash, 0, 8 ), substr( $hash, 8, 4 ), '8' . substr( $hash, 13, 3 ), dechex( 8 + hexdec( $hash[16] ) % 4 ) . substr( $hash, 17, 3 ), substr( $hash, 20, 12 ) ) );
+			)
+		);
 	}
 }

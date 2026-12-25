@@ -14,8 +14,10 @@ use Casoware\CustomChoices\Fulfillment\PickList;
 use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\Total;
 use Casoware\CustomChoices\Fulfillment\Unlisted;
+use Casoware\CustomChoices\Fulfillment\WorkOrders;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
+use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
@@ -485,9 +487,9 @@ final class PickListTest extends StoreTestCase {
 
 		$this->assertEquals(
 			array(
-				new BuildAnswer( '', 'Length', 'Long', true, array( 'L-200' ), array( 'Cut at 2.00 m' ), false ),
-				new BuildAnswer( '', 'Sleeve', 'No', true, array(), array(), false ),
-				new BuildAnswer( '', 'Label text', 'BENCH', true, array(), array(), true ),
+				new BuildAnswer( '', 'Length', 'Long', true, array( 'L-200' ), array( 'Cut at 2.00 m' ), false, path: 'length' ),
+				new BuildAnswer( '', 'Sleeve', 'No', true, array(), array(), false, path: 'sleeve' ),
+				new BuildAnswer( '', 'Label text', 'BENCH', true, array(), array(), true, path: 'label' ),
 			),
 			$build->answers
 		);
@@ -528,7 +530,7 @@ final class PickListTest extends StoreTestCase {
 			$ids[] = $order->get_id();
 		}
 
-		$orders = new PickOrders( new PickList( new SnapshotRepository() ) );
+		$orders = new PickOrders( new WorkOrders( new PickList( new SnapshotRepository() ), new Leases() ) );
 		$this->assertSame( array( $ids[0], $ids[2], $ids[4] ), $orders->waiting( array() ) );
 		$this->assertSame( array( $ids[0], $ids[4] ), $orders->waiting( array( 'processing' ) ) );
 		$this->assertSame( array( $ids[0], $ids[2], $ids[4] ), $orders->waiting( array( 'on-hold' ) ), 'The shop did not choose this status' );

@@ -90,24 +90,25 @@ final readonly class PickListFile {
 				__( 'Supplied', 'casoware-custom-choices' ),
 				__( 'Build ID', 'casoware-custom-choices' ),
 				__( 'Notes', 'casoware-custom-choices' ),
+				__( 'Order revision', 'casoware-custom-choices' ),
 			)
 		);
 
 		foreach ( $sheets as $sheet ) {
 			if ( $sheet instanceof Unlisted ) {
-				yield self::row( array( $sheet->number, '', 0, '', '', '', '', '', '', $sheet->text() ) );
+				yield self::row( array( $sheet->number, '', 0, '', '', '', '', '', '', $sheet->text(), '' ) );
 				continue;
 			}
 
 			$date  = $sheet->created?->date( 'Y-m-d' ) ?? '';
-			$notes = implode( "\n", $sheet->notes );
+			$notes = array( implode( "\n", array( ...PickListText::correction( $sheet ), ...$sheet->notes ) ), $sheet->revision ?? '' );
 
 			foreach ( $sheet->lines as $line ) {
-				yield self::row( array( $sheet->number, $date, ...self::cells( $sheet, $line ), $notes ) );
+				yield self::row( array( $sheet->number, $date, ...self::cells( $sheet, $line ), ...$notes ) );
 			}
 
 			if ( array() === $sheet->lines ) {
-				yield self::row( array( $sheet->number, $date, 0, '', '', '', '', '', '', $notes ) );
+				yield self::row( array( $sheet->number, $date, 0, '', '', '', '', '', '', ...$notes ) );
 			}
 		}
 	}

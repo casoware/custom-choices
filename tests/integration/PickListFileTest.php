@@ -66,8 +66,8 @@ final class PickListFileTest extends StoreTestCase {
 			)
 		);
 
-		$this->assertSame( array( '7', '2026-12-24', '0', '', '', '', '', '', '', "There is nothing to pick for this order.\n'=2" ), $rows[1] );
-		$this->assertSame( array( '9', '', '0', '', '', '', '', '', '', 'Order #9 is not on the list, because its status is "On hold". Listed are: Processing, Completed.' ), $rows[2] );
+		$this->assertSame( array( '7', '2026-12-24', '0', '', '', '', '', '', '', "There is nothing to pick for this order.\n'=2", '1' ), $rows[1] );
+		$this->assertSame( array( '9', '', '0', '', '', '', '', '', '', 'Order #9 is not on the list, because its status is "On hold". Listed are: Processing, Completed.', '' ), $rows[2] );
 		// Whoever sorts the rows does not lose the note.
 		$this->assertSame( array( 'Look here', 'Look here' ), array_column( array_slice( $rows, 3 ), 9 ) );
 	}
@@ -104,7 +104,7 @@ final class PickListFileTest extends StoreTestCase {
 	 * @param list<string>   $notes
 	 */
 	private static function sheet( array $lines, array $notes = array() ): OrderSheet {
-		return new OrderSheet( '7', new WC_DateTime( '2026-12-24 12:00:00' ), 'processing', $lines, array(), $notes );
+		return new OrderSheet( '7', new WC_DateTime( '2026-12-24 12:00:00' ), 'processing', $lines, array(), $notes, 1 );
 	}
 
 	/**
