@@ -36,7 +36,7 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
 
 Answers are text, `true` or `false`, or a list of option IDs. Numbers and amounts are text with a decimal point, such as `"1250.5"`, whatever the shop shows; see [Fields](fields.md#numbers).
 
-A choice can say `"independent": true` where the merchant leaves it to the shopper whether an accessory becomes [an item of its own](accessories.md): the control has `link` with the value `shopper`. `aloneAmount` of a product is its unit price in that case, and `null` when it cannot be bought alone. `unitAmount` is the price of the offer. Asking for a part as an item of its own that has to stay with the main product is refused with `linked_item` or `component_only_detach`. A product that has required choices of its own is refused with `required_choices`; it is bought on its own page.
+A choice can say `"independent": true` where the merchant leaves it to the shopper whether an accessory becomes [an item of its own](accessories.md): the control has `link` with the value `shopper`. `aloneAmount` of a product is its unit price in that case, and `null` when it cannot be bought alone. `unitAmount` is the price of the offer. Asking for a part as an item of its own that has to stay with the main product is refused with `linked_item` or `component_only_detach`. A product that has [required choices of its own](accessories.md#an-accessory-with-choices-of-its-own) is refused with `required_choices`, also as a part of the main product; it is bought on its own page.
 
 A selection that cannot be bought is answered with the status of its first issue, such as 422, and with the same parts. Add `groupId` when the selection replaces a product in the cart, so that its stock counts as free. Logged-in customers send the header `X-WP-Nonce`.
 
@@ -162,7 +162,7 @@ The routes behind the search, **Create a product…** and **Where used**. The ca
 | `parent` | The variations of this product |
 | `page`, `perPage` | From 1, and up to 100 rows (20) |
 
-Each of `items` has `id`, `parentId`, `type`, `name`, `sku`, `isOwnSku` (`false` when a variation has the SKU of its product), `status`, `isHidden`, `isVirtual`, `price`, `stock`, `mode`, `attributes`, `image`, `editUrl` and `problems`. A price has `minor`, the amount in the smallest unit of the currency, and `text`. `problems` says why the product cannot be a part yet, with the same codes as the check before publishing; without any, it can be chosen.
+Each of `items` has `id`, `parentId`, `type`, `name`, `sku`, `isOwnSku` (`false` when a variation has the SKU of its product), `status`, `isHidden`, `isVirtual`, `price`, `stock`, `mode`, `attributes`, `image`, `editUrl` and `problems`. A price has `minor`, the amount in the smallest unit of the currency, and `text`. `problems` says why the product cannot be a part yet, with the same codes as the check before publishing; without any, it can be chosen. `required_choices` is not "yet": the product has required choices of its own.
 
 ### Create
 

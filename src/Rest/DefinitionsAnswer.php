@@ -133,7 +133,7 @@ final class DefinitionsAnswer {
 
 				return array(
 					'productId' => $problem->product_id,
-					'name'      => null === $post ? TargetText::missing( $problem->product_id ) : html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
+					'name'      => self::name( $problem->product_id ),
 					'editUrl'   => null === $post ? '' : admin_url( 'post.php?post=' . ( 'product_variation' === $post->post_type ? $post->post_parent : $post->ID ) . '&action=edit' ),
 					'error'     => $problem->issue->error->value,
 					'path'      => $problem->issue->path,
@@ -146,10 +146,19 @@ final class DefinitionsAnswer {
 
 	private static function reason( ProductProblem $problem ): string {
 		return match ( true ) {
-			$problem->is_unclear  => __( 'Another published definition for this product is damaged or contradicts this one, so the product could not be bought.', 'casoware-custom-choices' ),
-			$problem->has_choices => __( 'A product with required choices of its own cannot become an item of its own in the cart. Tie it to the main product where it is offered, or make its choices optional.', 'casoware-custom-choices' ),
-			default               => DefinitionsText::issue( $problem->issue->error->value ),
+			$problem->is_unclear         => __( 'Another published definition for this product is damaged or contradicts this one, so the product could not be bought.', 'casoware-custom-choices' ),
+			/* translators: 1: name of a product, 2: title of a definition. */
+			null !== $problem->needed_by => sprintf( __( '"%1$s" belongs to the published definition "%2$s", where nobody is asked for the choices of a part. With required choices it could not be bought there. Take it out of that definition first, or make these choices optional.', 'casoware-custom-choices' ), self::name( $problem->product_id ), $problem->needed_by ),
+			/* translators: %s: name of a product. */
+			$problem->has_choices        => sprintf( __( '"%s" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional.', 'casoware-custom-choices' ), self::name( $problem->product_id ) ),
+			default                      => DefinitionsText::issue( $problem->issue->error->value ),
 		};
+	}
+
+	private static function name( int $product_id ): string {
+		$post = get_post( $product_id );
+
+		return null === $post ? TargetText::missing( $product_id ) : html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

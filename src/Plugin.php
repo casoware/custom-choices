@@ -312,7 +312,7 @@ final class Plugin {
 		$watch       = new ProductWatch( new BrokenDefinitions( $database, $definitions, $check ) );
 
 		( new DefinitionsRoutes( $definitions, $revisions, $search, $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
-		( new ProductsRoutes( new ProductSearch( $database ), $usage, $leases ) )->register();
+		( new ProductsRoutes( new ProductSearch( $database, $quotes ), $usage, $leases ) )->register();
 		( new LibraryPage() )->register();
 		( new ProductTab( new ProductUses( $usage ) ) )->register();
 		( new ProductModes() )->register();

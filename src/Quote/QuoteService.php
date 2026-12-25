@@ -685,14 +685,31 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		$alone      = array_map( static fn( array $build ): array => self::sold_alone( $build[1] ), $builds );
 		$all        = array_replace( ...array_values( $alone ) );
 		$unfinished = array() === $all ? array() : array_filter( $this->need_configuration( $all ), static fn( bool|Throwable $answer ): bool => false !== $answer );
+		$asking     = $this->asking( array_merge( ...array_column( array_values( $builds ), 1 ) ) );
 		$plans      = array();
 
 		foreach ( $builds as $key => list( $selection, $definitions ) ) {
-			$catalog       = $views[ $key ]->catalog->with_unfinished( array_keys( array_intersect_key( $alone[ $key ], $unfinished ) ) );
+			$catalog       = $views[ $key ]->catalog->with_unfinished( array_keys( array_intersect_key( $alone[ $key ], $unfinished ) ), $asking );
 			$plans[ $key ] = $this->evaluate( $definitions, $selection, new ShopView( $catalog, $views[ $key ]->prices ) );
 		}
 
 		return $plans;
+	}
+
+	/**
+	 * Products that the definitions offer or add, whatever the link, and that have required choices of their own. Inside
+	 * another product nobody would ask for those, and what they add would be missing.
+	 *
+	 * One for which another plugin charges, or of which nobody can say what applies, does not count: as a part it is
+	 * sold without any of that.
+	 *
+	 * @param list<Definition> $definitions
+	 * @return list<int> The IDs of what is sold.
+	 */
+	private function asking( array $definitions ): array {
+		$parts = ProductResolver::parts( $definitions );
+
+		return array() === $parts ? array() : array_keys( array_filter( $this->need_configuration( $parts, null, true ), static fn( bool|Throwable $answer ): bool => true === $answer ) );
 	}
 
 	/**

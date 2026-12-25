@@ -129,7 +129,7 @@ final class OffersTest extends StoreTestCase {
 	}
 
 	/** A guide with a required question cannot be sold by a tick beside another product. */
-	public function test_a_product_with_required_choices_is_not_sold_beside_a_host(): void {
+	public function test_a_product_with_required_choices_is_not_sold_with_a_host(): void {
 		self::publish();
 		DefinitionStore::publish(
 			'guided@3',
@@ -145,8 +145,11 @@ final class OffersTest extends StoreTestCase {
 		$refused = LiveCart::groups()->add( 'request-one', self::selection( true ), 'any' );
 		$this->assertSame( array( 'required_choices', 'offer', 422 ), array( $refused->rejection?->code(), $refused->rejection?->details()[0]['path'], $refused->rejection?->http_status() ) );
 		$this->assertStringContainsString( 'This product has choices of its own. Please buy it on its own page.', implode( ' ', $refused->rejection->messages() ) );
-		LiveCart::add( self::selection( false ) );
-		$this->assertCount( 5, WC()->cart->get_cart() );
+
+		// Tied to the host, its choices would be missing in the order.
+		$refused = LiveCart::groups()->add( 'request-two', self::selection( false ), 'any' );
+		$this->assertSame( array( 'required_choices', 'offer' ), array( $refused->rejection?->code(), $refused->rejection?->details()[0]['path'] ) );
+		$this->assertCount( 0, WC()->cart->get_cart() );
 	}
 
 	/** The host goes: what is tied to it goes too, and an ordinary item stays. The undo brings back the group alone. */

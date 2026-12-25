@@ -18,7 +18,18 @@ The setting **In the cart** of an offer decides it: **Belongs to the main produc
 
 With **The shopper decides**, the form has the box "Add as an item of its own", which starts empty. The text below it names the usual price and says that the item stays in the cart. An accessory that is only sold as a component never gets this box and always belongs to the main product.
 
-An accessory with required choices of its own cannot be added as an item of its own either. The shopper has to buy it on its own page. With **The shopper decides** it can still be added as part of the main product. With **An item of its own** nobody could add it, so a definition that offers it like that is not published, and neither is one that gives required choices to a product that another published definition offers like that. Let the accessory belong to the main product, or make its choices optional.
+### An accessory with choices of its own
+
+A product with **required** choices of its own cannot be offered or added with another product, whatever **In the cart** says: nobody would be asked for these choices, and the parts that they add would be missing in the order and in the stock. The shopper has to buy it on its own page. This goes for accessories, for parts of a [kit](kits.md) and for the products behind an option.
+
+- The list of products in the editor shows such a product with the reason, and it cannot be picked.
+- A definition that has one is not published. The message names the product.
+- A definition that would give required choices to a product is not published while another published definition offers or adds this product. The message names both. Take the product out of the other definition first.
+- A definition for many products, such as the whole shop, cannot ask for something required and offer one of these products. Exclude the product [where the definition applies](targets.md).
+
+A product whose choices are all optional can be offered. It is then sold without them.
+
+A definition that was published earlier can still have such a part. The part is not available there: an optional one cannot be chosen any more, and a product that needs it cannot be bought. A cart with it asks the shopper to change it. Open the definition with the part, and publish it again: the message names the part. Then take it out, or make its choices optional in the definition that asks for them.
 
 ## Price
 

@@ -22,6 +22,8 @@ The first part of the template is **Required**, **Included, no charge** and **In
 | A part that is only put into the package | **Supply**: "Supplied separately" |
 | A part that nobody can buy alone | [**Sales channels**](component-only.md) of that product: **Component only** |
 
+A kit cannot be a part of another kit. Nobody would be asked for its choices, and its own parts would be missing in the order. That goes for every product with [required choices of its own](accessories.md#an-accessory-with-choices-of-its-own).
+
 ## Create a box
 
 1. Create a simple product for the box. Its price is what the empty box costs. It can be 0.

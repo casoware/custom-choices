@@ -25,6 +25,8 @@ final readonly class CatalogSnapshot {
 	 * @param array<int, int>       $cart_units Units per product or variation in those rows, tracked or not.
 	 * @param list<int>             $unfinished Products and variations that nobody can buy alone as they are, because they
 	 *                                          have required choices of their own.
+	 * @param list<int>             $asking     Those of which it is sure that they have required choices of their own. Inside
+	 *                                          another product nobody asks for them, so they cannot be a part either.
 	 */
 	public function __construct(
 		public array $products,
@@ -32,20 +34,22 @@ final readonly class CatalogSnapshot {
 		public array $cart_demand = array(),
 		public array $cart_units = array(),
 		public array $unfinished = array(),
+		public array $asking = array(),
 	) {}
 
 	/**
 	 * The same catalog when more is known about some products.
 	 *
 	 * @param list<int> $unfinished See the constructor.
+	 * @param list<int> $asking     See the constructor.
 	 */
-	public function with_unfinished( array $unfinished ): self {
-		return new self( $this->products, $this->pools, $this->cart_demand, $this->cart_units, $unfinished );
+	public function with_unfinished( array $unfinished, array $asking ): self {
+		return new self( $this->products, $this->pools, $this->cart_demand, $this->cart_units, $unfinished, $asking );
 	}
 
 	/** The same catalog with enough of everything and an empty cart, to know a price whatever the stock is. */
 	public function without_stock(): self {
-		return new self( array_map( static fn( Product $product ): Product => $product->untracked(), $this->products ), unfinished: $this->unfinished );
+		return new self( array_map( static fn( Product $product ): Product => $product->untracked(), $this->products ), unfinished: $this->unfinished, asking: $this->asking );
 	}
 
 	public function product( int $id ): ?Product {
@@ -91,6 +95,11 @@ final readonly class CatalogSnapshot {
 		$parent = $this->parent_of( $product );
 
 		return SalesMode::sells_as_component( $product->sales_mode, $parent?->sales_mode, null !== $parent );
+	}
+
+	/** Whether the product has required choices of its own, so that it can only be bought on its own page. */
+	public function has_required_choices( Product $product ): bool {
+		return in_array( $product->id, $this->asking, true );
 	}
 
 	/**

@@ -53,7 +53,8 @@ final class Eligibility implements Phase {
 		return match ( true ) {
 			Occurrence::HOST !== $occurrence->path && ! $catalog->sells_as_component( $product ) => IssueCode::NotAComponent,
 			$occurrence->independent && ! $catalog->sells_standalone( $product )                => IssueCode::ComponentOnlyDetach,
-			$occurrence->independent && ! $catalog->sells_alone( $product )                     => IssueCode::RequiredChoices,
+			$occurrence->independent && ! $catalog->sells_alone( $product ),
+			Occurrence::HOST !== $occurrence->path && $catalog->has_required_choices( $product ) => IssueCode::RequiredChoices,
 			null === $product->active_price                                                    => IssueCode::MissingPrice,
 			null === $product->stock_owner_id && StockStatus::OutOfStock === $product->stock_status => IssueCode::OutOfStock,
 			default                                                                            => null,

@@ -864,7 +864,11 @@ $narrow: 782px;
 		> button:first-child {
 			cursor: pointer;
 
-			&:hover {
+			&:disabled {
+				cursor: default;
+			}
+
+			&:hover:not(:disabled) {
 				background: #f0f6fc;
 			}
 

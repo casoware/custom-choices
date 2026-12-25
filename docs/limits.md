@@ -21,6 +21,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 - Every product and variation that is sold through a choice needs a SKU that no other product uses. A variation without its own SKU uses the one of its parent product. Extensions that give several products the same SKU on purpose, for example one per language, are not supported.
 - A unit price with more decimals than the currency is rounded half up before it is multiplied. WooCommerce rounds the row total instead, so the two can differ by a few cents for such prices.
 - Only simple and variable products can be hosts or choices.
+- A product with [required choices of its own](accessories.md#an-accessory-with-choices-of-its-own), such as a kit, cannot be a part of another product.
 - Attributes that a single product has on its own must be stored in the format that WooCommerce has used since version 2.4. Saving an old product once converts it.
 
 ## Component-only products

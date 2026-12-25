@@ -18,7 +18,6 @@ use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Validation\Publication;
 use Casoware\CustomChoices\Storage\Database;
-use Casoware\CustomChoices\Storage\References;
 use Casoware\CustomChoices\Storage\Revisions;
 use Throwable;
 
@@ -97,7 +96,7 @@ final readonly class PublicationCheck {
 	public function of( Definition $definition ): array {
 		$missing = ( new TargetsHosts( $this->database ) )->missing( $definition->include );
 
-		return self::once( array( ...array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $missing ), ...$this->parts( $definition ), ...$this->own_items( $definition ) ) );
+		return self::once( array( ...array_map( static fn( int $id ): ProductProblem => self::problem( IssueCode::ProductUnavailable, self::HOST, $id ), $missing ), ...$this->parts( $definition ), ...$this->asking_parts( $definition ) ) );
 	}
 
 	/**
@@ -124,7 +123,7 @@ final readonly class PublicationCheck {
 			static fn( ProductProblem $problem ): bool => isset( $own[ $problem->product_id ] ) && ( isset( $named[ $problem->product_id ] ) || ! in_array( $problem->issue->error, self::NOT_SOLD_YET, true ) || $problem->is_unclear )
 		);
 
-		return self::once( array( ...array_values( $problems ), ...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ), ...$this->offered_elsewhere( $product_ids, $definition ) ) );
+		return self::once( array( ...array_values( $problems ), ...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ), ...$this->needed_elsewhere( $product_ids, $definition ) ) );
 	}
 
 	/**
@@ -251,19 +250,22 @@ final readonly class PublicationCheck {
 	}
 
 	/**
-	 * Products that the definition only offers as items of their own, although nobody can buy them without choosing
-	 * something. Where the shopper may decide about the link, the product is still sold with the host.
+	 * Products that have required choices of their own. The definition can neither offer nor add them: nobody is asked for
+	 * these choices, and what they add would be missing in the order.
 	 *
-	 * @return list<ProductProblem> With the node as path.
+	 * @return list<ProductProblem> With the role or the node as path.
 	 */
-	private function own_items( Definition $definition ): array {
-		$offered  = self::independent( $definition );
-		$answers  = array() === $offered ? array() : $this->choices->need_configuration( array_replace( ...array_values( $offered ) ), $definition );
+	private function asking_parts( Definition $definition ): array {
+		$offered  = self::places( $definition );
+		$answers  = array() === $offered ? array() : $this->choices->need_configuration( array_replace( ...array_column( array_values( $offered ), 1 ) ), $definition );
 		$problems = array();
 
-		foreach ( $offered as $node_id => $products ) {
-			foreach ( array_filter( array_intersect_key( $answers, $products ) ) as $id => $answer ) {
-				$problems[] = self::choices( (string) $node_id, $id, $answer instanceof Throwable );
+		foreach ( $offered as $path => list( $link, $products ) ) {
+			foreach ( array_intersect_key( $answers, $products ) as $id => $answer ) {
+				// What belongs to the host is sold as it is when nobody can say what applies to it.
+				if ( true === $answer || ( $answer instanceof Throwable && LinkMode::Independent === $link ) ) {
+					$problems[] = self::choices( (string) $path, $id, $link, true !== $answer );
+				}
 			}
 		}
 
@@ -271,31 +273,30 @@ final readonly class PublicationCheck {
 	}
 
 	/**
-	 * Hosts that get required choices from the definition while another one in force offers them as items of their own.
-	 * Those that already have some are not the fault of this definition.
+	 * Hosts that get required choices from the definition while another one in force offers or adds them. Those that already
+	 * have some are not the fault of this definition.
 	 *
 	 * @param list<int> $product_ids
-	 * @return list<ProductProblem> With the other definition and its node as path.
+	 * @return list<ProductProblem> With the other definition and its role or node as path.
 	 */
-	private function offered_elsewhere( array $product_ids, Definition $definition ): array {
-		$keys      = array() === $product_ids ? array() : array_merge( ...( new References( $this->database ) )->offering( $product_ids ) );
-		$documents = array_filter( ( new Revisions( $this->database ) )->documents( array_diff_key( $keys, array( $definition->id => true ) ) ) );
-		$offered   = array();
+	private function needed_elsewhere( array $product_ids, Definition $definition ): array {
+		$needing = array() === $product_ids ? array() : array_diff_key( array_replace( array(), ...( new PartsInForce( $this->database ) )->of( $product_ids ) ), array( $definition->id => true ) );
+		$offered = array();
 
-		foreach ( $documents as $key => $document ) {
-			foreach ( self::independent( $document ) as $node_id => $products ) {
-				$offered[ "$key/$node_id" ] = array_filter( $products, static fn( array $product ): bool => in_array( $product[0], $product_ids, true ) );
+		foreach ( array_filter( ( new Revisions( $this->database ) )->documents( array_map( static fn( array $one ): int => $one[0], $needing ) ) ) as $key => $document ) {
+			foreach ( self::places( $document ) as $path => list( $link, $products ) ) {
+				$offered[] = array( (string) $key, (string) $path, $link, array_filter( $products, static fn( array $product ): bool => in_array( $product[0], $product_ids, true ) ) );
 			}
 		}
 
-		$products = array() === $offered ? array() : array_replace( ...array_values( $offered ) );
+		$products = array() === $offered ? array() : array_replace( ...array_column( $offered, 3 ) );
 		$asking   = array() === $products ? array() : array_filter( $this->choices->need_configuration( $products, $definition ), static fn( bool|Throwable $answer ): bool => true === $answer );
 		$new      = array() === $asking ? array() : array_filter( $this->choices->need_configuration( array_intersect_key( $products, $asking ), null, true ), static fn( bool|Throwable $answer ): bool => false === $answer );
 		$problems = array();
 
-		foreach ( $offered as $path => $products ) {
+		foreach ( $offered as list( $key, $path, $link, $products ) ) {
 			foreach ( array_keys( array_intersect_key( $products, $new ) ) as $id ) {
-				$problems[] = self::choices( $path, $id, false );
+				$problems[] = self::choices( "$key/$path", $id, $link, false, '' === $needing[ $key ][1] ? $key : $needing[ $key ][1] );
 			}
 		}
 
@@ -303,20 +304,36 @@ final readonly class PublicationCheck {
 	}
 
 	/**
-	 * What the slots and boxes offer as items of their own, and in no other way.
+	 * Everything that a definition offers or adds, by where it does.
 	 *
-	 * @return array<string, array<int, array{int, int|null}>> Product and variation, by node and the ID that is sold.
+	 * @return array<string, array{LinkMode, array<int, array{int, int|null}>}> Link, and product and variation by the ID
+	 *                                                                           that is sold; by role or node.
 	 */
-	private static function independent( Definition $definition ): array {
+	private static function places( Definition $definition ): array {
 		$found = array();
 
 		foreach ( $definition->all_nodes() as $node ) {
-			foreach ( $node instanceof ProductNode && LinkMode::Independent === $node->link ? $node->products : array() as $product ) {
-				$found[ $node->id ][ $product->concrete_id() ] = array( $product->product_id, $product->variation_id );
+			if ( $node instanceof ProductNode ) {
+				$found[ $node->id ] = array( $node->link, self::sold( $node->products ) );
+			}
+
+			foreach ( $node->binding_sets() as $bindings ) {
+				// A role can return with another option.
+				foreach ( $bindings as $binding ) {
+					$found[ $binding->role ] = array( LinkMode::Linked, self::sold( array( $binding->product ) ) + ( $found[ $binding->role ][1] ?? array() ) );
+				}
 			}
 		}
 
 		return $found;
+	}
+
+	/**
+	 * @param list<ProductRef> $products
+	 * @return array<int, array{int, int|null}> Product and variation by the ID that is sold.
+	 */
+	private static function sold( array $products ): array {
+		return array_column( array_map( static fn( ProductRef $product ): array => array( $product->concrete_id(), array( $product->product_id, $product->variation_id ) ), $products ), 1, 0 );
 	}
 
 	/**
@@ -450,8 +467,11 @@ final readonly class PublicationCheck {
 		return array_values( array_map( static fn( Product $one ): ProductProblem => self::problem( IssueCode::MissingSku, self::HOST, $one->id ), $unnamed ) );
 	}
 
-	private static function choices( string $path, int $product_id, bool $is_unclear ): ProductProblem {
-		return new ProductProblem( new Issue( IssueCode::ComponentOnlyDetach, $path ), $product_id, $is_unclear, ! $is_unclear );
+	/**
+	 * @param string|null $needed_by Title of another definition that needs the product.
+	 */
+	private static function choices( string $path, int $product_id, LinkMode $link, bool $is_unclear, ?string $needed_by = null ): ProductProblem {
+		return new ProductProblem( new Issue( LinkMode::Independent === $link ? IssueCode::ComponentOnlyDetach : IssueCode::RequiredChoices, $path ), $product_id, $is_unclear, ! $is_unclear, $needed_by );
 	}
 
 	private static function problem( IssueCode $error, string $path, int $product_id ): ProductProblem {

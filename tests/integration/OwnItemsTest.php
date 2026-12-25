@@ -14,8 +14,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Product_Simple;
 
 /**
- * An accessory with required choices of its own cannot become an item of its own in the cart. The author learns it
- * before publishing, from either side, and only where a shopper would be refused.
+ * A product with required choices of its own can be neither offered nor added: nobody would be asked for them. The
+ * author learns it before publishing, from either side, and only where a shopper would be refused.
  */
 final class OwnItemsTest extends StoreTestCase {
 	private const BASE = '/casoware-custom-choices/v1/definitions';
@@ -27,35 +27,36 @@ final class OwnItemsTest extends StoreTestCase {
 
 	/**
 	 * @param array<string, mixed> $length  Changes of the only field of the accessory.
-	 * @param bool                 $is_sold Whether a shopper can add the accessory together with the host.
+	 * @param string|null          $error   Null when a shopper can add the accessory together with the host.
 	 */
 	#[DataProvider( 'links' )]
-	public function test_a_problem_is_reported_where_the_quote_refuses( string $link, array $length, bool $is_sold ): void {
+	public function test_a_problem_is_reported_where_the_quote_refuses( string $link, array $length, ?string $error ): void {
 		self::ask( array( array( 'productId' => 300 ) ), $length );
 		$document = self::cable( $link );
 		$cable    = DefinitionStore::open()->create( 'Cable', $document );
-		$expected = $is_sold ? array() : array( array( 'component_only_detach', 'offer', 300 ) );
+		$expected = null === $error ? array() : array( array( $error, 'offer', 300 ) );
 
 		$this->assertSame( $expected, $this->problems( 'cable', $document ) );
-		$this->assertSame( $is_sold ? 200 : 422, $this->publish( $cable )['status'] );
+		$this->assertSame( null === $error ? 200 : 422, $this->publish( $cable )['status'] );
 
-		if ( ! $is_sold ) {
+		if ( null !== $error ) {
 			DefinitionStore::open()->publish( 'cable', $cable->lock_version, null );
 		}
 
-		$this->assertSame( $is_sold, LiveCart::quotes()->quote( Selections::cable() )->is_valid() );
+		$this->assertSame( null === $error, LiveCart::quotes()->quote( Selections::cable() )->is_valid() );
 	}
 
 	/**
-	 * @return array<string, array{string, array<string, mixed>, bool}>
+	 * @return array<string, array{string, array<string, mixed>, string|null}>
 	 */
 	public static function links(): array {
 		return array(
-			'independent, required' => array( 'independent', array(), false ),
-			'independent, optional' => array( 'independent', array( 'required' => false ), true ),
-			// The form does not offer the other way then, and the accessory is sold with the host.
-			'shopper, required'     => array( 'shopper', array(), true ),
-			'linked, required'      => array( 'linked', array(), true ),
+			'independent, required' => array( 'independent', array(), 'component_only_detach' ),
+			'independent, optional' => array( 'independent', array( 'required' => false ), null ),
+			'shopper, required'     => array( 'shopper', array(), 'required_choices' ),
+			'shopper, optional'     => array( 'shopper', array( 'required' => false ), null ),
+			'linked, required'      => array( 'linked', array(), 'required_choices' ),
+			'linked, optional'      => array( 'linked', array( 'required' => false ), null ),
 		);
 	}
 
@@ -73,7 +74,7 @@ final class OwnItemsTest extends StoreTestCase {
 			$this->assertSame( array( 'Adapter', 'offer', 300 ), array( $refused['problems'][0]['name'], $refused['problems'][0]['path'], $refused['problems'][0]['productId'] ) );
 
 			foreach ( array( $refused['message'], $refused['issues'][0]['message'], $refused['problems'][0]['message'] ) as $text ) {
-				$this->assertSame( 'A product with required choices of its own cannot become an item of its own in the cart. Tie it to the main product where it is offered, or make its choices optional.', $text );
+				$this->assertSame( '"Adapter" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional.', $text );
 			}
 		}
 
@@ -156,10 +157,16 @@ final class OwnItemsTest extends StoreTestCase {
 		$this->assertSame( array(), $this->problems( 'guide', $guide ) );
 		$this->move( 'cable', 'published' );
 
-		// The shopper can still have it with the host.
+		// Tied to the host, it is no better: its choices would be missing in the order.
 		$stored = DefinitionStore::open()->find( 'cable' );
-		$stored = DefinitionStore::open()->save_draft( 'cable', $stored->lock_version, 'Cable', self::cable( 'shopper' ) );
-		DefinitionStore::open()->publish( 'cable', $stored->lock_version, $offer->published_revision );
+		$stored = DefinitionStore::open()->save_draft( 'cable', $stored->lock_version, 'Workbench cable', self::cable( 'linked' ) );
+		$tied   = DefinitionStore::open()->publish( 'cable', $stored->lock_version, $offer->published_revision );
+		$this->assertSame( array( array( 'required_choices', 'cable/offer', 300 ) ), $this->problems( 'guide', $guide ) );
+		$this->assertStringStartsWith( '"Adapter" belongs to the published definition "Workbench cable"', $this->validate( 'guide', $guide )['problems'][0]['message'] );
+
+		// Out of the other definition, it can ask for something.
+		$stored = DefinitionStore::open()->save_draft( 'cable', $tied->lock_version, 'Workbench cable', DefinitionStore::fixture( 'cable@7', array( 'nodes' => self::nodes( 'linked', array( array( 'productId' => 850 ) ) ) ) ) );
+		DefinitionStore::open()->publish( 'cable', $stored->lock_version, $tied->published_revision );
 		$this->assertSame( array(), $this->problems( 'guide', $guide ) );
 		$this->assertSame( 200, $this->publish( $draft )['status'] );
 	}

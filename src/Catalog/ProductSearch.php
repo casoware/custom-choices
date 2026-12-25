@@ -8,7 +8,9 @@ use Casoware\CustomChoices\Engine\Catalog\Product;
 use Casoware\CustomChoices\Engine\Catalog\ProductType;
 use Casoware\CustomChoices\Engine\Catalog\SalesMode;
 use Casoware\CustomChoices\Engine\CatalogSnapshot;
+use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Storage\Database;
+use Throwable;
 
 /**
  * Finds products and variations for staff, hidden ones and drafts included, and says whether they fit as parts.
@@ -28,7 +30,10 @@ final readonly class ProductSearch {
 
 	private SnapshotBuilder $catalog;
 
-	public function __construct( private Database $database ) {
+	/**
+	 * @param RequiredChoices|null $choices Tells which products have required choices of their own. Without it, nobody looks.
+	 */
+	public function __construct( private Database $database, private ?RequiredChoices $choices = null ) {
 		$this->catalog = new SnapshotBuilder( $database );
 	}
 
@@ -110,14 +115,31 @@ final readonly class ProductSearch {
 		$catalog = $this->catalog->build( $ids )->catalog;
 		$found   = array_values( array_filter( array_map( $catalog->product( ... ), $ids ) ) );
 		$names   = $this->term_names( $catalog, $found );
+		$asking  = $this->asking( $found );
 
-		return array_map( static fn( Product $product ): FoundProduct => self::found( $catalog, $product, $names ), $found );
+		return array_map( static fn( Product $product ): FoundProduct => self::found( $catalog, $product, $names, isset( $asking[ $product->id ] ) ), $found );
+	}
+
+	/**
+	 * Those that nobody can offer or add, because they have required choices of their own.
+	 *
+	 * @param list<Product> $products
+	 * @return array<int, true> By ID.
+	 */
+	private function asking( array $products ): array {
+		$hosts = array();
+
+		foreach ( $products as $product ) {
+			$hosts[ $product->id ] = null === $product->parent_id ? array( $product->id, null ) : array( $product->parent_id, $product->id );
+		}
+
+		return null === $this->choices || array() === $hosts ? array() : array_filter( $this->choices->need_configuration( $hosts, null, true ), static fn( bool|Throwable $answer ): bool => true === $answer );
 	}
 
 	/**
 	 * @param array<string, array<string, string>> $names See term_names().
 	 */
-	private static function found( CatalogSnapshot $catalog, Product $product, array $names ): FoundProduct {
+	private static function found( CatalogSnapshot $catalog, Product $product, array $names, bool $is_asking ): FoundProduct {
 		$family     = $catalog->parent_of( $product ) ?? $product;
 		$attributes = self::attributes( $product, $family, $names );
 		$settled    = $product === $family ? array() : array_map( static fn( FoundAttribute $attribute ): string => implode( $attribute->values ), array_filter( $attributes, static fn( FoundAttribute $attribute ): bool => ! $attribute->is_open ) );
@@ -134,7 +156,7 @@ final readonly class ProductSearch {
 			null === $product->stock_owner_id ? null : $catalog->pools[ $product->stock_owner_id ] ?? null,
 			$product->image_id ?? $family->image_id ?? 0,
 			$attributes,
-			PublicationCheck::unfit_as_part( $catalog, $product )
+			array( ...PublicationCheck::unfit_as_part( $catalog, $product ), ...( $is_asking ? array( IssueCode::RequiredChoices ) : array() ) )
 		);
 	}
 

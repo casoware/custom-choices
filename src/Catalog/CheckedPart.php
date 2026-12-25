@@ -10,7 +10,7 @@ use Casoware\CustomChoices\Engine\IssueCode;
 /**
  * What was found for the hosts from one product to another.
  *
- * @phpstan-type PartData array{after: int, until: int|null, facts: string, issues: list<array{string, string}>, problems: list<array{string, string, int, bool, bool}>, current: bool}
+ * @phpstan-type PartData array{after: int, until: int|null, facts: string, issues: list<array{string, string}>, problems: list<array{string, string, int, bool, bool, string|null}>, current: bool}
  */
 final readonly class CheckedPart {
 	/**
@@ -43,7 +43,7 @@ final readonly class CheckedPart {
 			'until'    => $this->until,
 			'facts'    => $this->facts,
 			'issues'   => array_map( static fn( Issue $issue ): array => array( $issue->error->value, $issue->path ), $this->issues ),
-			'problems' => array_map( static fn( ProductProblem $problem ): array => array( $problem->issue->error->value, $problem->issue->path, $problem->product_id, $problem->is_unclear, $problem->has_choices ), $this->problems ),
+			'problems' => array_map( static fn( ProductProblem $problem ): array => array( $problem->issue->error->value, $problem->issue->path, $problem->product_id, $problem->is_unclear, $problem->has_choices, $problem->needed_by ), $this->problems ),
 			'current'  => $this->is_current,
 		);
 	}
@@ -57,7 +57,7 @@ final readonly class CheckedPart {
 			$data['until'],
 			$data['facts'],
 			array_map( static fn( array $issue ): Issue => new Issue( IssueCode::from( $issue[0] ), $issue[1] ), $data['issues'] ),
-			array_map( static fn( array $problem ): ProductProblem => new ProductProblem( new Issue( IssueCode::from( $problem[0] ), $problem[1] ), $problem[2], $problem[3], $problem[4] ), $data['problems'] ),
+			array_map( static fn( array $problem ): ProductProblem => new ProductProblem( new Issue( IssueCode::from( $problem[0] ), $problem[1] ), $problem[2], $problem[3], $problem[4], $problem[5] ), $data['problems'] ),
 			$data['current']
 		);
 	}

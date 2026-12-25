@@ -74,6 +74,7 @@ final readonly class Showcase {
 		return ! in_array( $product->type, array( ProductType::Variable, ProductType::Other ), true )
 			&& $this->catalog->is_enabled( $product )
 			&& $this->catalog->sells_as_component( $product )
+			&& ! $this->catalog->has_required_choices( $product )
 			&& null !== $product->active_price
 			&& $this->catalog->has_stock( $product );
 	}

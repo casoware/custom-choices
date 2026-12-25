@@ -41,6 +41,24 @@ final class ProductResolver {
 	}
 
 	/**
+	 * The same as offered(), without the product that a variation belongs to.
+	 *
+	 * @param list<Definition> $definitions
+	 * @return array<int, array{int, int|null}> Product and variation, by the ID of what is sold.
+	 */
+	public static function parts( array $definitions ): array {
+		$found = array();
+
+		foreach ( $definitions as $definition ) {
+			foreach ( self::references( $definition ) as $product ) {
+				$found[ $product->concrete_id() ] = array( $product->product_id, $product->variation_id );
+			}
+		}
+
+		return $found;
+	}
+
+	/**
 	 * The variation that WooCommerce finds for these attributes: the first enabled one, by menu order and then by
 	 * ID, that has each value or accepts any.
 	 *
@@ -68,20 +86,29 @@ final class ProductResolver {
 		$ids = array();
 
 		foreach ( $definitions as $definition ) {
-			foreach ( $definition->all_nodes() as $node ) {
-				$products = $node->candidates();
-
-				foreach ( $node->binding_sets() as $bindings ) {
-					foreach ( $bindings as $binding ) {
-						$products[] = $binding->product;
-					}
-				}
-
-				array_push( $ids, ...array_merge( ...array_map( static fn( ProductRef $product ): array => array( $product->product_id, $product->variation_id ), $products ) ) );
+			foreach ( self::references( $definition ) as $product ) {
+				array_push( $ids, $product->product_id, $product->variation_id );
 			}
 		}
 
 		return $ids;
+	}
+
+	/**
+	 * @return list<ProductRef>
+	 */
+	private static function references( Definition $definition ): array {
+		$found = array();
+
+		foreach ( $definition->all_nodes() as $node ) {
+			array_push( $found, ...$node->candidates() );
+
+			foreach ( $node->binding_sets() as $bindings ) {
+				array_push( $found, ...array_column( array_values( $bindings ), 'product' ) );
+			}
+		}
+
+		return $found;
 	}
 
 	/**

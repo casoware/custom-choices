@@ -129,6 +129,10 @@ function Result( {
 }: ResultProps & { product: Product } ) {
 	const [ isOpen, setOpen ] = useState( false );
 	const isParent = product.type === 'variable';
+	// Nothing in the place where it is offered can change that, unlike a missing price or SKU.
+	const isRefused =
+		isPart &&
+		product.problems.some( ( { error } ) => error === 'required_choices' );
 	const name = (
 		<>
 			<span className="cwchoice-picker__name">{ product.name }</span>
@@ -148,7 +152,11 @@ function Result( {
 				{ isParent && ! allowsParents ? (
 					<div className="cwchoice-picker__parent">{ name }</div>
 				) : (
-					<button type="button" onClick={ () => onPick( product ) }>
+					<button
+						type="button"
+						disabled={ isRefused }
+						onClick={ () => onPick( product ) }
+					>
 						{ name }
 					</button>
 				) }

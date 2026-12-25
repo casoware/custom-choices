@@ -8,7 +8,6 @@ use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Engine\ResolvedSet;
 use Casoware\CustomChoices\Storage\Database;
-use Casoware\CustomChoices\Storage\References;
 
 /**
  * Everything about a host that PublicationCheck and HostConflicts judge, as one short text. When it is the same as before,
@@ -23,11 +22,11 @@ final readonly class HostFacts {
 
 	private ShopFacts $shop;
 
-	private References $references;
+	private PartsInForce $parts;
 
 	public function __construct( private Database $database, private OtherOwners $owners ) {
-		$this->shop       = new ShopFacts( $database );
-		$this->references = new References( $database );
+		$this->shop  = new ShopFacts( $database );
+		$this->parts = new PartsInForce( $database );
 	}
 
 	/**
@@ -46,17 +45,17 @@ final readonly class HostFacts {
 			return array();
 		}
 
-		$ids     = array_keys( $hosts );
-		$stored  = $this->stored( $ids );
-		$owned   = array_fill_keys( $this->owners->charging_for( $ids ), true );
-		$offered = $this->references->offering( $ids );
-		$shared  = $this->shop->with_shared_sku( array_values( array_unique( $sold ) ) );
-		$found   = array();
+		$ids    = array_keys( $hosts );
+		$stored = $this->stored( $ids );
+		$owned  = array_fill_keys( $this->owners->charging_for( $ids ), true );
+		$needed = $this->parts->of( $ids );
+		$shared = $this->shop->with_shared_sku( array_values( array_unique( $sold ) ) );
+		$found  = array();
 
 		foreach ( $hosts as $id => $of_product ) {
 			$members      = array( $id, ...array_filter( array_column( $of_product, 0 ) ), ...array_merge( ...array_column( $of_product, 1 ) ) );
 			$is_shared    = array_values( array_filter( $members, static fn( int $member ): bool => isset( $shared[ $member ] ) ) );
-			$found[ $id ] = md5( Json::canonical( array( $of_product, $stored[ $id ] ?? array(), isset( $owned[ $id ] ), $offered[ $id ] ?? array(), $is_shared ) ) );
+			$found[ $id ] = md5( Json::canonical( array( $of_product, $stored[ $id ] ?? array(), isset( $owned[ $id ] ), array_map( static fn( array $definition ): int => $definition[0], $needed[ $id ] ?? array() ), $is_shared ) ) );
 		}
 
 		return $found;
