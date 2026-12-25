@@ -13,7 +13,7 @@ use WC_Order;
  * What counts is every item to pick and every part of a build, services included, with its units after refunds. The
  * status, prices and addresses are not part of it, and neither is what the catalog says about a product today.
  *
- * @phpstan-type WorkOrderLine array{build: string, path: string, host: string, mark: string, name: string, sku: string, units: int|float}
+ * @phpstan-type WorkOrderLine array{build: string, path: string, label?: string, host: string, mark: string, name: string, sku: string, units: int|float}
  */
 final readonly class WorkOrderRevision {
 	/** Order metadata. It has no answers of the customer. */
@@ -60,7 +60,7 @@ final readonly class WorkOrderRevision {
 		foreach ( (array) ( $data['changes'] ?? array() ) as $number => $entries ) {
 			foreach ( (array) $entries as $entry ) {
 				if ( self::has( $entry, array( 'build', 'path', 'host', 'name', 'sku' ), array( 'from', 'to' ) ) ) {
-					$changes[ (int) $number ][] = new WorkOrderChange( $entry['build'], $entry['path'], $entry['host'], $entry['name'], $entry['sku'], $entry['from'], $entry['to'] );
+					$changes[ (int) $number ][] = new WorkOrderChange( $entry['build'], $entry['path'], (string) ( $entry['label'] ?? '' ), $entry['host'], $entry['name'], $entry['sku'], $entry['from'], $entry['to'] );
 				}
 			}
 		}
@@ -122,6 +122,7 @@ final readonly class WorkOrderRevision {
 			$entry = array(
 				'build' => $line->build,
 				'path'  => $line->path,
+				'label' => $line->label,
 				'host'  => $line->host,
 				'mark'  => $line->mark,
 				'name'  => $line->name,
@@ -153,7 +154,7 @@ final readonly class WorkOrderRevision {
 
 			if ( $from !== $to ) {
 				$known          = $changes[ $id ] ?? null;
-				$changes[ $id ] = new WorkOrderChange( $line['build'], $line['path'], $line['host'], $line['name'], $line['sku'], Units::of( $from + ( $known->from ?? 0 ) ), Units::of( $to + ( $known->to ?? 0 ) ) );
+				$changes[ $id ] = new WorkOrderChange( $line['build'], $line['path'], $line['label'] ?? '', $line['host'], $line['name'], $line['sku'], Units::of( $from + ( $known->from ?? 0 ) ), Units::of( $to + ( $known->to ?? 0 ) ) );
 			}
 		}
 

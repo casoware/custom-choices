@@ -144,10 +144,18 @@ final class PickListText {
 		return $texts;
 	}
 
+	/** Whether the build has the same product in another place, so that its name does not say which one is meant. */
+	private static function has_twin( OrderSheet $sheet, WorkOrderChange $change ): bool {
+		$parts = array_merge( array(), ...array_column( $sheet->builds, 'parts' ), ...$sheet->changes );
+
+		return array() !== array_filter( $parts, static fn( PickLine|WorkOrderChange $part ): bool => $part->build === $change->build && $part->path !== $change->path && $part->name === $change->name );
+	}
+
 	private static function change( OrderSheet $sheet, WorkOrderChange $change, bool $names_build ): string {
-		$name = '' === $change->sku ? $change->name : "$change->name ($change->sku)";
-		$for  = $names_build ? implode( ', ', array_filter( array( self::build( $sheet, $change->build ), $change->host ) ) ) : '';
-		$text = match ( true ) {
+		$facts = implode( ', ', array_filter( array( self::has_twin( $sheet, $change ) ? $change->label : '', $change->sku ) ) );
+		$name  = '' === $facts ? $change->name : "$change->name ($facts)";
+		$for   = $names_build ? implode( ', ', array_filter( array( self::build( $sheet, $change->build ), $change->host ) ) ) : '';
+		$text  = match ( true ) {
 			/* translators: 1: name of a product, 2: number of units. */
 			0 === $change->from           => sprintf( __( 'Added: %1$s × %2$s', 'casoware-custom-choices' ), $name, Units::text( $change->to ) ),
 			/* translators: 1: name of a product, 2: number of units. */
