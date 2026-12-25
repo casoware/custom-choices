@@ -12,6 +12,8 @@ Before the shop asks a shipping method for its price, the parts of a configured 
 
 So one box is not paid for twice, and the value of the package is what the customer pays for the goods in it, after coupons. The minimum amount for free shipping works as before.
 
+WooCommerce notes at the shipping of an order which items are in the package. An installed part is not named there, because it is inside the main product. The order itself lists it as before.
+
 The **weight and the dimensions are those of the main product**. The weight of an installed part is not added: enter for the main product what it weighs when it is finished.
 
 ## Pick lists and build sheets
