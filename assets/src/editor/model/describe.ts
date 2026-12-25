@@ -1,4 +1,4 @@
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import {
 	effectLabels,
 	hostLabels,
@@ -232,13 +232,20 @@ export class Glossary {
 				);
 			case 'isSet':
 			case 'isUnset':
-				return `${ this.operand( condition.operand ) } ${
-					operatorLabels()[ condition.operator ]
-				}`;
+				return sprintf(
+					/* translators: 1: a choice or a property of the purchase, 2: "is answered" or "is not answered". */
+					_x( '%1$s %2$s', 'condition', 'casoware-custom-choices' ),
+					this.operand( condition.operand ),
+					operatorLabels()[ condition.operator ] ?? ''
+				);
 			default:
-				return `${ this.operand( condition.operand ) } ${
-					operatorLabels()[ condition.operator ]
-				} “${ this.value( condition.operand, condition.literal ) }”`;
+				return sprintf(
+					/* translators: 1: a choice or a property of the purchase, 2: a comparison, such as "is at least", 3: what it is compared with. */
+					__( '%1$s %2$s “%3$s”', 'casoware-custom-choices' ),
+					this.operand( condition.operand ),
+					operatorLabels()[ condition.operator ] ?? '',
+					this.value( condition.operand, condition.literal )
+				);
 		}
 	}
 }

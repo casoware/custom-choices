@@ -110,7 +110,7 @@ final readonly class ProductNotices {
 		$more = count( $definition->problems ) - self::MOST_PROBLEMS;
 
 		if ( $more > 0 ) {
-			/* translators: %d: number of products. */
+			/* translators: %d: number of further products in a list. */
 			echo '<li>', esc_html( sprintf( _n( 'and %d more', 'and %d more', $more, 'casoware-custom-choices' ), $more ) ), '</li>';
 		}
 
@@ -120,6 +120,7 @@ final readonly class ProductNotices {
 	/** Why a product does not fit, in the words that come after its name. */
 	public static function reason( IssueCode $problem ): string {
 		return match ( $problem ) {
+			/* translators: Comes after the name of a product and a colon, like the texts below it. */
 			IssueCode::NotAComponent       => __( 'it is not approved as a part. Change its sales channels.', 'casoware-custom-choices' ),
 			IssueCode::ComponentOnlyDetach => __( 'it is offered as an item of its own, and is not sold on its own.', 'casoware-custom-choices' ),
 			IssueCode::MissingPrice        => __( 'it has no price.', 'casoware-custom-choices' ),

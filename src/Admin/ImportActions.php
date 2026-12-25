@@ -147,8 +147,15 @@ final readonly class ImportActions {
 
 		$stored = count( $this->importer->apply( array_keys( $seen ) ) );
 
-		/* translators: %d: number of drafts. */
-		return array( 'success', array( 0 === $stored ? __( 'The drafts were stored before. Nothing has changed.', 'casoware-custom-choices' ) : sprintf( _n( '%d draft is stored. The shop has not changed.', '%d drafts are stored. The shop has not changed.', $stored, 'casoware-custom-choices' ), $stored ) ) );
+		$text = 0 === $stored
+			? __( 'The drafts were stored before. Nothing has changed.', 'casoware-custom-choices' )
+			: sprintf(
+				/* translators: %d: number of drafts. */
+				_n( '%d draft is stored. The shop has not changed.', '%d drafts are stored. The shop has not changed.', $stored, 'casoware-custom-choices' ),
+				$stored
+			);
+
+		return array( 'success', array( $text ) );
 	}
 
 	private function download(): never {

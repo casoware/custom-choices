@@ -178,8 +178,12 @@ final readonly class RefundPanel {
 
 	public static function receipt( Receipt $receipt, Schedule $schedule ): string {
 		$text = $receipt->is_done
-			/* translators: 1: number of the refund, 2: amount. */
-			? sprintf( __( 'Refund #%1$d of %2$s is done.', 'casoware-custom-choices' ), $receipt->refund_id, RefundText::money( $receipt->gross, $schedule ) )
+			? sprintf(
+				/* translators: 1: number of the refund, 2: amount. */
+				__( 'Refund #%1$d of %2$s is done.', 'casoware-custom-choices' ),
+				$receipt->refund_id,
+				RefundText::money( $receipt->gross, $schedule )
+			)
 			: self::unfinished( $receipt->refund_id );
 
 		return sprintf(

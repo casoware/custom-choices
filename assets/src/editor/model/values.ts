@@ -1,4 +1,4 @@
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import {
 	basisLabels,
 	charsetLabels,
@@ -83,7 +83,12 @@ export function unitsText( units: JsonObject ): string {
 				)
 			: printed( units.count );
 
-	return `${ count } ${ per }`;
+	return sprintf(
+		/* translators: 1: number of units, 2: what it counts for, such as "for each main product". */
+		_x( '%1$s %2$s', 'number of units', 'casoware-custom-choices' ),
+		count,
+		per
+	);
 }
 
 export function rangeText( range: JsonObject ): string {

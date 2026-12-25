@@ -98,11 +98,14 @@ final readonly class ImportList {
 		}
 
 		echo '</fieldset>';
-		printf(
-			'<p>%s</p>',
-			/* translators: %d: number of groups. */
-			esc_html( 0 === $plan->global_count ? __( 'This store has none stored.', 'casoware-custom-choices' ) : sprintf( _n( 'This store has %d.', 'This store has %d.', $plan->global_count, 'casoware-custom-choices' ), $plan->global_count ) )
-		);
+		$count = 0 === $plan->global_count
+			? __( 'This store has none stored.', 'casoware-custom-choices' )
+			: sprintf(
+				/* translators: %d: number of groups that apply to all products or to categories. */
+				_n( 'This store has %d such group.', 'This store has %d such groups.', $plan->global_count, 'casoware-custom-choices' ),
+				$plan->global_count
+			);
+		printf( '<p>%s</p>', esc_html( $count ) );
 		ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
 		printf( '<p><button class="button">%s</button></p>', esc_html__( 'Save the answer', 'casoware-custom-choices' ) );
 		ImportForm::close();
@@ -151,7 +154,7 @@ final readonly class ImportList {
 				(int) $id,
 				esc_attr( $host->digest ),
 				/* translators: %s: name of a product. */
-				esc_attr( sprintf( __( 'Choose %s', 'casoware-custom-choices' ), $name ) )
+				esc_attr( sprintf( __( 'Select %s', 'casoware-custom-choices' ), $name ) )
 			);
 		}
 

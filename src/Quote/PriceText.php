@@ -58,7 +58,12 @@ final readonly class PriceText {
 	 * @param int $amount As it is displayed.
 	 */
 	public function extra( int $amount ): string {
-		/* translators: %s: price of a choice, added to the price of the product. */
-		return 0 === $amount ? __( 'included', 'casoware-custom-choices' ) : sprintf( __( '+ %s', 'casoware-custom-choices' ), $this->write( $amount ) );
+		return 0 === $amount
+			? __( 'included', 'casoware-custom-choices' )
+			: sprintf(
+				/* translators: %s: price of a choice, added to the price of the product. */
+				__( '+ %s', 'casoware-custom-choices' ),
+				$this->write( $amount )
+			);
 	}
 }

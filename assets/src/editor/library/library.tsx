@@ -434,8 +434,13 @@ function Row( { item, actions }: { item: ListItem; actions: ReactNode } ) {
 				{ targets.length > MOST_TARGETS && (
 					<div>
 						{ sprintf(
-							/* translators: %d: number of targets. */
-							__( 'and %d more', 'casoware-custom-choices' ),
+							/* translators: %d: number of further products in a list. */
+							_n(
+								'and %d more',
+								'and %d more',
+								targets.length - MOST_TARGETS,
+								'casoware-custom-choices'
+							),
 							targets.length - MOST_TARGETS
 						) }
 					</div>

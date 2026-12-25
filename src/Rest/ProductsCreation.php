@@ -64,7 +64,7 @@ final readonly class ProductsCreation {
 			$found['price'] = array( 'required', __( 'Enter a price. Without one nobody can buy the product; 0 is a price.', 'casoware-custom-choices' ) );
 		} elseif ( '' !== $price && 1 !== preg_match( self::price_pattern(), $price ) ) {
 			/* translators: %d: number of digits. */
-			$found['price'] = array( 'invalid_format', sprintf( __( 'Enter the price as a number with at most %d decimals.', 'casoware-custom-choices' ), wc_get_price_decimals() ) );
+			$found['price'] = array( 'invalid_format', sprintf( _n( 'Enter the price as a number with at most %d decimal.', 'Enter the price as a number with at most %d decimals.', wc_get_price_decimals(), 'casoware-custom-choices' ), wc_get_price_decimals() ) );
 		}
 
 		if ( ! in_array( self::tax_class( $request ), array( '', ...WC_Tax::get_tax_class_slugs() ), true ) ) {

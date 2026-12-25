@@ -548,20 +548,32 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 		added > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
-				__( '%d get these choices', 'casoware-custom-choices' ),
+				_n(
+					'%d gets these choices',
+					'%d get these choices',
+					added,
+					'casoware-custom-choices'
+				),
 				added
 			),
 		removed > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
-				__( '%d lose them', 'casoware-custom-choices' ),
+				_n(
+					'%d loses them',
+					'%d lose them',
+					removed,
+					'casoware-custom-choices'
+				),
 				removed
 			),
 		repriced > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
-				__(
+				_n(
 					'%d with new or changed prices',
+					'%d with new or changed prices',
+					repriced,
 					'casoware-custom-choices'
 				),
 				repriced
@@ -569,7 +581,12 @@ function Counts( { counts }: { counts: ImpactPage[ 'counts' ] } ) {
 		blocked > 0 &&
 			sprintf(
 				/* translators: %d: number of products. */
-				__( '%d cannot be bought then', 'casoware-custom-choices' ),
+				_n(
+					'%d cannot be bought then',
+					'%d cannot be bought then',
+					blocked,
+					'casoware-custom-choices'
+				),
 				blocked
 			),
 		added + removed + repriced + blocked === 0 &&

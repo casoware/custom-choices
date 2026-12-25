@@ -380,8 +380,11 @@ final readonly class DefinitionsRoutes {
 			(int) $request['lockVersion'] !== $stored->lock_version   => self::changed( $stored ),
 			$request->has_param( 'expectedRevision' ) && self::expected( $request ) !== $stored->published_revision => null === $stored->published_revision
 				? __( 'Nothing of this definition is published yet. Load it again before you go on.', 'casoware-custom-choices' )
-				/* translators: %d: number of a revision. */
-				: sprintf( __( 'Revision %d is published now, which is not the one that you have seen. Load the definition again before you go on.', 'casoware-custom-choices' ), $stored->published_revision ),
+				: sprintf(
+					/* translators: %d: number of a revision. */
+					__( 'Revision %d is published now, which is not the one that you have seen. Load the definition again before you go on.', 'casoware-custom-choices' ),
+					$stored->published_revision
+				),
 			default                                                   => DefinitionsText::status( $stored->status->value ) . ' ' . __( 'This is not possible now.', 'casoware-custom-choices' ),
 		};
 
@@ -400,10 +403,17 @@ final readonly class DefinitionsRoutes {
 		$when = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $stored->updated_at->getTimestamp() );
 
 		return '' === $name
-			/* translators: %s: date and time. */
-			? sprintf( __( 'The definition was changed on %s, after you loaded it. Load it again before you go on.', 'casoware-custom-choices' ), $when )
-			/* translators: 1: name of a user, 2: date and time. */
-			: sprintf( __( '%1$s changed the definition on %2$s, after you loaded it. Load it again before you go on.', 'casoware-custom-choices' ), $name, $when );
+			? sprintf(
+				/* translators: %s: date and time. */
+				__( 'The definition was changed on %s, after you loaded it. Load it again before you go on.', 'casoware-custom-choices' ),
+				$when
+			)
+			: sprintf(
+				/* translators: 1: name of a user, 2: date and time. */
+				__( '%1$s changed the definition on %2$s, after you loaded it. Load it again before you go on.', 'casoware-custom-choices' ),
+				$name,
+				$when
+			);
 	}
 
 	/** A damaged revision looks like a failure of the database, but its owner can do something about it. */

@@ -115,7 +115,12 @@ const countText = ( count: number, hasMore: boolean ) =>
 	hasMore
 		? sprintf(
 				/* translators: %d: number of results. */
-				__( 'The first %d results', 'casoware-custom-choices' ),
+				_n(
+					'The first %d result',
+					'The first %d results',
+					count,
+					'casoware-custom-choices'
+				),
 				count
 			)
 		: sprintf(

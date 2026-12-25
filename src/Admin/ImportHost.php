@@ -82,8 +82,13 @@ final readonly class ImportHost {
 	private function render_group( PlannedHost $host, SourceGroup $group ): void {
 		$facts = array(
 			$group->is_required ? __( 'required', 'casoware-custom-choices' ) : __( 'optional', 'casoware-custom-choices' ),
-			/* translators: %s: label of an option. */
-			null === $group->default_index ? __( 'nothing preselected', 'casoware-custom-choices' ) : sprintf( __( 'preselected: %s', 'casoware-custom-choices' ), $group->options[ $group->default_index ]->label ),
+			null === $group->default_index
+				? __( 'nothing preselected', 'casoware-custom-choices' )
+				: sprintf(
+					/* translators: %s: label of an option. */
+					__( 'preselected: %s', 'casoware-custom-choices' ),
+					$group->options[ $group->default_index ]->label
+				),
 		);
 
 		printf( '<section class="cwchoice-group"><h3>%s <span class="cwchoice-quiet">%s</span></h3>', esc_html( $group->name ), esc_html( implode( ' · ', $facts ) ) );
@@ -171,8 +176,11 @@ final readonly class ImportHost {
 		$notes   = array(
 			null === $part->pool
 				? __( 'Its stock is not counted.', 'casoware-custom-choices' )
-				/* translators: %d: units in stock. */
-				: sprintf( _n( 'Every sale takes one from its stock, which is %d now. The old option took nothing.', 'Every sale takes one from its stock, which is %d now. The old option took nothing.', (int) $part->pool->quantity, 'casoware-custom-choices' ), (int) $part->pool->quantity ),
+				: sprintf(
+					/* translators: %d: units in stock. */
+					_n( 'Every sale takes one from its stock, which is %d now. The old option took nothing.', 'Every sale takes one from its stock, which is %d now. The old option took nothing.', (int) $part->pool->quantity, 'casoware-custom-choices' ),
+					(int) $part->pool->quantity
+				),
 		);
 
 		if ( null !== $host->facts && $product->tax_class !== $host->facts->product->tax_class ) {
@@ -238,9 +246,9 @@ final readonly class ImportHost {
 					/* translators: %d: number of selections. */
 					$different > 0           => sprintf( _n( '%d selection would have another price.', '%d selections would have another price.', $different, 'casoware-custom-choices' ), $different ),
 					/* translators: 1: number of compared prices. 2: how many there are. */
-					$prices->is_incomplete() => sprintf( __( '%1$d of %2$d prices were compared, and each is the same. Every option is among them.', 'casoware-custom-choices' ), $prices->cases, $prices->possible ),
+					$prices->is_incomplete() => sprintf( _n( '%1$d of %2$d prices were compared, and each is the same. Every option is among them.', '%1$d of %2$d prices were compared, and each is the same. Every option is among them.', $prices->possible, 'casoware-custom-choices' ), $prices->cases, $prices->possible ),
 					/* translators: %d: number of compared prices. */
-					default                  => sprintf( __( 'All %d prices are the same before and after.', 'casoware-custom-choices' ), $prices->cases ),
+					default                  => sprintf( _n( '%d price is the same before and after.', 'All %d prices are the same before and after.', $prices->cases, 'casoware-custom-choices' ), $prices->cases ),
 				}
 			)
 		);
