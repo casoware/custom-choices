@@ -8,6 +8,7 @@ use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Admin\OwnerNotices;
+use Casoware\CustomChoices\Admin\PickListFile;
 use Casoware\CustomChoices\Admin\PickListLinks;
 use Casoware\CustomChoices\Admin\PickListPage;
 use Casoware\CustomChoices\Admin\ProductModes;
@@ -178,7 +179,11 @@ final class Plugin {
 		( new OrderView( $snapshots ) )->register();
 		( new StaffView( $snapshots ) )->register();
 		( new ShippingPackages( $snapshots ) )->register();
-		( new PickListPage( new PickOrders( new PickList( $snapshots ) ) ) )->register();
+
+		$waiting = new PickOrders( new PickList( $snapshots ) );
+
+		( new PickListPage( $waiting ) )->register();
+		( new PickListFile( $waiting ) )->register();
 		( new PickListLinks() )->register();
 
 		self::start_refunds( $snapshots, $leases );

@@ -131,6 +131,7 @@ final class PickListPage {
 
 		if ( $has_sheets ) {
 			printf( '<button type="button" class="button button-primary" data-cwchoice-print>%s</button>', esc_html__( 'Print', 'casoware-custom-choices' ) );
+			printf( '<a class="button" href="%s">%s</a>', esc_url( PickListFile::url( $request ) ), esc_html__( 'Download CSV', 'casoware-custom-choices' ) );
 		}
 
 		echo '</span></form>';

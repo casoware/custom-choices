@@ -85,6 +85,34 @@ final class PickListTest extends HttpTestCase {
 		get_role( 'shop_manager' )->add_cap( 'cwchoice_fulfill' );
 	}
 
+	public function test_the_file_needs_the_permission_and_a_link_from_the_page(): void {
+		$packer = $this->shopper();
+		$packer->log_in( 'packer' );
+		$link   = self::file( $packer->get( self::PAGE . '&orders=' . self::$order_id )->body );
+		$answer = $packer->get( $link );
+
+		$this->assertSame( array( 200, 'text/csv; charset=utf-8', 'nosniff' ), array( $answer->status, strtolower( $answer->headers['content-type'] ), $answer->headers['x-content-type-options'] ) );
+		$this->assertStringContainsString( 'no-store', $answer->headers['cache-control'] );
+		$this->assertMatchesRegularExpression( '/^attachment; filename="pick-list-[\d-]+\.csv"$/', $answer->headers['content-disposition'] );
+		$this->assertSame( array( array( '2', 'CAB-BLK' ), array( '2', 'SLEEVE-BLK' ), array( '1', 'ADAPTER' ) ), array_map( static fn( array $row ): array => array_slice( $row, 2, 2 ), self::rows( $answer ) ) );
+		$this->assertStringNotContainsString( self::SECRET, $answer->body, 'Answers are on the build sheet only' );
+
+		$customer = $this->shopper();
+		$customer->log_in( 'customer' );
+		$strangers = array(
+			'without a nonce'     => array( $packer, (string) remove_query_arg( '_wpnonce', $link ) ),
+			'with a wrong nonce'  => array( $packer, add_query_arg( '_wpnonce', 'wrong', $link ) ),
+			'a customer'          => array( $customer, $link ),
+			'somebody without it' => array( $this->shopper(), $link ),
+		);
+
+		foreach ( $strangers as $who => list( $browser, $address ) ) {
+			$answer = $browser->get( $address );
+			$this->assertStringNotContainsString( 'CAB-BLK', $answer->body, $who );
+			$this->assertNotSame( 'text/csv; charset=utf-8', strtolower( $answer->headers['content-type'] ?? '' ), $who );
+		}
+	}
+
 	public function test_no_order_is_left_out_of_many(): void {
 		$ids = array( self::$order_id );
 
@@ -106,6 +134,11 @@ final class PickListTest extends HttpTestCase {
 			$this->assertSame( array( array_slice( $ids, 0, 100 ), array_slice( $ids, 100 ) ), array( self::listed( $first ), self::listed( $second ) ) );
 			$this->assertStringContainsString( 'Total of 100 orders', $first );
 			$this->assertStringContainsString( 'Total of 5 orders', $second );
+
+			// The file has all pages.
+			$rows = self::rows( $packer->get( self::file( $second ) ) );
+			$this->assertSame( $ids, array_values( array_unique( array_map( intval( ... ), array_column( $rows, 0 ) ) ) ) );
+			$this->assertSame( 2 + 2 + 1 + array_sum( range( 1, 104 ) ), array_sum( array_column( $rows, 2 ) ) );
 		}
 	}
 
@@ -116,6 +149,26 @@ final class PickListTest extends HttpTestCase {
 		preg_match_all( '/<h2>Order #(\d+)<\/h2>/', $page, $found );
 
 		return array_map( intval( ... ), $found[1] );
+	}
+
+	/** Address of the CSV file on the page. */
+	private static function file( string $page ): string {
+		self::assertSame( 1, preg_match( '/href="([^"]*admin-post\.php\?[^"]*)"/', $page, $found ) );
+		$parts = wp_parse_url( html_entity_decode( $found[1] ) );
+
+		return "$parts[path]?$parts[query]";
+	}
+
+	/**
+	 * Of the file, without its head.
+	 *
+	 * @return list<list<string>>
+	 */
+	private static function rows( Response $answer ): array {
+		self::assertSame( 200, $answer->status );
+
+		// No cell of these orders has a line break.
+		return array_map( static fn( string $row ): array => str_getcsv( $row, ',', '"', '' ), array_slice( explode( "\r\n", trim( $answer->body ) ), 1 ) );
 	}
 
 	/** Two cables, with something in their label that a browser would run. */

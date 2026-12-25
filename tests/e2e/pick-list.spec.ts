@@ -77,6 +77,12 @@ test(
 			.analyze();
 		expect( violations ).toEqual( [] );
 
+		const download = staff.waitForEvent( 'download' );
+		await staff.getByRole( 'link', { name: 'Download CSV' } ).click();
+		expect( ( await download ).suggestedFilename() ).toMatch(
+			/^pick-list-[\d-]+\.csv$/
+		);
+
 		// Nothing else of the screen is on paper, and each sheet starts a page of its own.
 		await staff
 			.getByLabel( 'Print each order and build on its own page' )
