@@ -45,7 +45,7 @@ A kit or box with required parts that cost extra cannot be bought at the price o
 | Cost extra, and the shopper chooses between them | The lowest and the highest price that is possible |
 | Have [rules](first-configuration.md), or questions of their own | "Configure for price" |
 
-An optional extra never changes this price, and neither does what is in stock. The price of a variable product with such parts is "Configure for price" until the shopper has chosen a variation.
+The same goes for every product with a required choice that can cost something, such as a dropdown with a longer cable. An optional extra never changes this price, and neither does what is in stock. The price of a variable product with such parts is "Configure for price" until the shopper has chosen a variation.
 
 ## Stock
 
