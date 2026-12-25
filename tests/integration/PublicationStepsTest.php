@@ -28,6 +28,7 @@ use Casoware\CustomChoices\Tests\Support\Vectors;
 use Casoware\CustomChoices\Tests\Support\WaitingOwner;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * A definition for so many products that checking them takes several requests. Here each request is one step long: three
@@ -179,6 +180,78 @@ final class PublicationStepsTest extends StoreTestCase {
 		$told = self::told( $publish );
 		$this->assertContains( $expected, $told, implode( ', ', $told ) );
 		$this->assertSame( DefinitionStatus::Draft, self::stored()->status );
+	}
+
+	/** The later revisions would have no room. That is known before any product is looked at, however many there are. */
+	public function test_a_first_revision_with_a_too_large_number_is_refused_at_once(): void {
+		$document = self::document( array( 'revision' => 1000001 ) );
+		$stored   = DefinitionStore::open()->create( 'Note', $document );
+		self::set( self::FIRST, '_sku', '' );
+
+		try {
+			self::step( Operation::publish( 'note', 1, null ) );
+			$this->fail( 'It was not refused.' );
+		} catch ( InvalidInput $refused ) {
+			$this->assertEquals( array( new Issue( IssueCode::LimitExceeded, 'revision' ) ), $refused->issues );
+		}
+
+		$found = self::publisher()->findings( $stored, $document );
+		$this->assertEquals( array( array( new Issue( IssueCode::LimitExceeded, 'revision' ) ), array(), null ), array( $found->issues, $found->problems, $found->next ) );
+		$this->assertSame( array(), self::records() );
+	}
+
+	/**
+	 * Nobody can read what is in force, so the draft is about to replace it when somebody else gives the definition up.
+	 */
+	public function test_a_damaged_definition_can_go_to_the_trash_during_the_check(): void {
+		self::draft();
+		self::finish( Operation::publish( 'note', 1, null ) );
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE %i SET document = REPLACE( document, 'Note', 'Other' )", Database::table( 'revisions' ) ) );
+		$lock = DefinitionStore::open()->pause( 'note', 2 )->lock_version;
+
+		foreach ( array( 1, count( self::UNDISTURBED ) ) as $steps ) {
+			$publish = Operation::publish( 'note', $lock, 1 );
+			$this->assertSame( array_slice( self::UNDISTURBED, 0, $steps ), array_map( static fn(): int => self::step( $publish )->checked, range( 1, $steps ) ) );
+
+			DefinitionStore::open()->trash( 'note', $lock );
+			$this->assert_refused( IssueCode::StaleRevision, $publish );
+			$this->assert_refused( IssueCode::StaleRevision, Operation::resume( 'note', $lock ) );
+			$this->assert_refused( IssueCode::StaleRevision, Operation::rollback( 'note', $lock, 1, 1 ) );
+			$this->assertSame( array( DefinitionStatus::Trashed, 1 ), array( self::stored()->status, self::stored()->published_revision ) );
+
+			$lock = DefinitionStore::open()->restore( 'note', $lock + 1 )->lock_version;
+		}
+
+		// What was checked before does not count for the definition that is back.
+		$this->assertSame( self::UNDISTURBED, self::steps( Operation::publish( 'note', $lock, 1 ) ) );
+		$this->assertSame( array( DefinitionStatus::Published, 2 ), array( self::stored()->status, self::stored()->published_revision ) );
+	}
+
+	/**
+	 * The hosts are the same as before, so nothing but the look at the definition's own products at the end can tell.
+	 *
+	 * @param list<string> $expected
+	 */
+	#[TestWith( array( 'shopper', array() ) )]
+	#[TestWith( array( 'independent', array( 'component_only_detach 300' ) ) )]
+	public function test_an_offered_product_that_is_only_a_part_since_the_check( string $link, array $expected ): void {
+		$offer       = Vectors::copy( Vectors::read( 'definitions.json' )->definitions->{'cable@7'}->nodes[3] );
+		$offer->link = $link;
+		DefinitionStore::open()->create( 'Note', self::document( array( 'nodes' => array( $offer ) ) ) );
+		$publish = Operation::publish( 'note', 1, null );
+
+		foreach ( array( 100, 200, 250 ) as $checked ) {
+			$this->assertSame( $checked, self::step( $publish )->checked );
+		}
+
+		self::set( 300, '_cwchoice_sales_mode', 'component_only' );
+
+		if ( array() === $expected ) {
+			$this->assertSame( DefinitionStatus::Published, self::finish( $publish )->status );
+		} else {
+			$this->assertSame( $expected, self::told( $publish ) );
+			$this->assertSame( DefinitionStatus::Draft, self::stored()->status );
+		}
 	}
 
 	/** Another definition is published at the very last moment, after everything was compared. */
