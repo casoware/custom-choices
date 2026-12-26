@@ -79,6 +79,8 @@ const LEFT_OUT_META: Record< string, string > = {
 		'note of a background job, when it has told other plugins of the order',
 	_cwchoice_recorded_items:
 		'order item IDs, and only the Store API records them',
+	_cwchoice_recorded_total:
+		'checkout channel: only the Store API records it, and the total is compared',
 	_cwchoice_work_order:
 		'order ID, and hashes of the items and the snapshot, which are compared',
 };
