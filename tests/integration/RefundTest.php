@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Admin\RefundActions;
 use Casoware\CustomChoices\Admin\RefundPanel;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Order\SnapshotRepository;
@@ -635,6 +636,58 @@ final class RefundTest extends StoreTestCase {
 			'after the first line is back in stock' => array( 'woocommerce_restock_refunded_item', false ),
 			'afterwards'                            => array( '', false ),
 		);
+	}
+
+	/**
+	 * Another process deletes the product from the order while its refund runs. WooCommerce puts the units back then, and
+	 * the panel says that the money was refunded.
+	 */
+	public function test_a_refund_whose_lines_are_deleted_meanwhile_is_told_and_returns_no_unit_twice(): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$version               = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice )->version;
+		$delete                = static function () use ( $order, $group ): void {
+			$cache = clone $GLOBALS['wp_object_cache'];
+			wp_cache_flush();
+
+			foreach ( ( new SnapshotRepository() )->items( wc_get_order( $order->get_id() ) )[ $group ] as $item ) {
+				wc_maybe_adjust_line_item_product_stock( $item, 0 );
+				$item->delete();
+			}
+
+			$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- As in another process.
+		};
+		// WooCommerce asks this after the payment, right before units go back.
+		$first = static function ( bool $is_allowed ) use ( $delete, &$first ): bool {
+			remove_filter( 'woocommerce_can_restock_refunded_items', $first, PHP_INT_MIN );
+			$delete();
+
+			return $is_allowed;
+		};
+		add_filter( 'woocommerce_can_restock_refunded_items', $first, PHP_INT_MIN );
+		require_once WC()->plugin_path() . '/includes/admin/wc-admin-functions.php';
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		$_POST    = array(
+			'do'      => 'confirm',
+			'order'   => (string) $order->get_id(),
+			'group'   => $group,
+			'way'     => Way::Units->value,
+			'units'   => (string) wp_json_encode( self::ONE_CABLE ),
+			'restock' => '1',
+			'version' => $version,
+			'request' => wp_generate_uuid4(),
+			'gateway' => '1',
+		);
+		$_REQUEST = array( '_ajax_nonce' => wp_create_nonce( RefundActions::nonce( $order->get_id() ) ) );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$answer = json_decode( $this->capture( fn() => ( new RefundActions( $this->planner() ) )->answer() )['output'], true );
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+
+		$this->assertArrayNotHasKey( 'error', $answer );
+		$this->assertMatchesRegularExpression( '/Refund #\d+ of \D*55\.00 is done\./', $answer['html'] );
+		$this->assertSame( array( array( '55.00', '' ) ), $this->paid_back() );
+		$this->assertSame( array( 10, 8, 5 ), array_values( $this->stock() ) );
+		$this->assertSame( array(), wc_get_order( $order->get_id() )->get_items() );
 	}
 
 	/**

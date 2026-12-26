@@ -16,6 +16,7 @@ use Casoware\CustomChoices\Refund\Schedule;
 use Casoware\CustomChoices\Refund\Sold;
 use Casoware\CustomChoices\Refund\Verdict;
 use WC_Order;
+use WC_Order_Refund;
 
 /** What the refund panel says about amounts, and why something is not possible. Plain text. */
 final class RefundText {
@@ -32,7 +33,14 @@ final class RefundText {
 			)
 		);
 
-		return html_entity_decode( wp_strip_all_tags( $price ), ENT_QUOTES, 'UTF-8' );
+		return self::plain( $price );
+	}
+
+	/** The amount of a refund that was made before, when the lines that it was for are gone. */
+	public static function refunded( int $refund_id ): string {
+		$refund = wc_get_order( $refund_id );
+
+		return $refund instanceof WC_Order_Refund ? self::plain( wc_price( (float) $refund->get_amount( 'edit' ), array( 'currency' => $refund->get_currency() ) ) ) : '';
 	}
 
 	public static function doubt( Doubt $doubt ): string {
@@ -139,5 +147,10 @@ final class RefundText {
 	public static function moment( Attempt $attempt ): string {
 		/* translators: 1: date, 2: time. */
 		return sprintf( __( '%1$s at %2$s', 'casoware-custom-choices' ), wp_date( wc_date_format(), $attempt->at ), wp_date( wc_time_format(), $attempt->at ) );
+	}
+
+	/** Without HTML. */
+	private static function plain( string $price ): string {
+		return html_entity_decode( wp_strip_all_tags( $price ), ENT_QUOTES, 'UTF-8' );
 	}
 }

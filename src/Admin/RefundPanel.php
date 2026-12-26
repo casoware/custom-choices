@@ -203,14 +203,11 @@ final readonly class RefundPanel {
 		return (string) ob_get_clean();
 	}
 
-	public static function receipt( Receipt $receipt, Schedule $schedule ): string {
+	/** @param string $amount That was refunded. */
+	public static function receipt( Receipt $receipt, string $amount ): string {
 		$text = $receipt->is_done
-			? sprintf(
-				/* translators: 1: number of the refund, 2: amount. */
-				__( 'Refund #%1$d of %2$s is done.', 'casoware-custom-choices' ),
-				$receipt->refund_id,
-				RefundText::money( $receipt->gross, $schedule )
-			)
+			/* translators: 1: number of the refund, 2: amount. */
+			? sprintf( __( 'Refund #%1$d of %2$s is done.', 'casoware-custom-choices' ), $receipt->refund_id, $amount )
 			: self::unfinished( $receipt->refund_id );
 
 		return self::settled( $text, $receipt->is_stocked );
