@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\ErrorText;
 use Casoware\CustomChoices\Order\Delivery;
 use Casoware\CustomChoices\Storage\Maintenance;
+use Generator;
 use RuntimeException;
 use Throwable;
 use WC_Order;
@@ -86,26 +87,40 @@ final class WorkOrderEvents {
 
 	/** What a request that was interrupted has left untold. Whatever was told already stays as it is. */
 	public function catch_up(): void {
-		$query   = array(
-			'date_modified' => '>' . ( Clock::now()->getTimestamp() - self::LATELY ),
-			'limit'         => -1,
-		);
-		$orders  = (array) wc_get_orders(
-			$query + array(
-				'type'   => PickOrders::TYPE,
-				'return' => 'ids',
-			)
-		);
-		$refunds = (array) wc_get_orders( $query + array( 'type' => 'shop_order_refund' ) );
-
 		wc_set_time_limit();
-		$this->announce( array_values( array_unique( array( ...array_map( intval( ... ), $orders ), ...array_map( static fn( WC_Order_Refund $refund ): int => $refund->get_parent_id(), $refunds ) ) ) ) );
+		$this->announce( self::changed_lately() );
 	}
 
 	/**
-	 * @param list<int> $ids Of orders.
+	 * Orders that were changed lately, or that have such a refund. Each refund is read on its own, because all of them
+	 * together can need a lot of memory.
+	 *
+	 * @return Generator<int, int> IDs. An order can come twice.
 	 */
-	private function announce( array $ids ): void {
+	private static function changed_lately(): Generator {
+		$query = array(
+			'date_modified' => '>' . ( Clock::now()->getTimestamp() - self::LATELY ),
+			'limit'         => -1,
+			'return'        => 'ids',
+		);
+
+		foreach ( (array) wc_get_orders( $query + array( 'type' => PickOrders::TYPE ) ) as $id ) {
+			yield (int) $id;
+		}
+
+		foreach ( (array) wc_get_orders( $query + array( 'type' => 'shop_order_refund' ) ) as $id ) {
+			$refund = wc_get_order( $id );
+
+			if ( $refund instanceof WC_Order_Refund ) {
+				yield $refund->get_parent_id();
+			}
+		}
+	}
+
+	/**
+	 * @param iterable<int, int> $ids Of orders, counted from 0.
+	 */
+	private function announce( iterable $ids ): void {
 		foreach ( $ids as $position => $id ) {
 			if ( 0 === ( $position + 1 ) % self::CHUNK && wp_cache_supports( 'flush_runtime' ) ) {
 				wp_cache_flush_runtime();
