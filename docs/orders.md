@@ -47,6 +47,7 @@ When a payment failed, or the customer came back without paying, you can change 
 
 - The whole order counts: ordinary products, fees and shipping, too. An order without a configured product is left to WooCommerce, which charges a changed order in the Checkout block without a word.
 - Nothing is charged by a stopped attempt, and every further one in the block is stopped as well, until the customer has paid on the payment page or changed the cart.
+- A stopped attempt no longer holds the stock, and the payment page of WooCommerce does not check the stock of a pending order again. So units that somebody else bought meanwhile can be sold twice.
 - A change that leaves the total as it is, such as another product at the same price, does not stop the payment. Tell the customer about it.
 - When you lower the total to zero, the order is completed without a stop.
 - A theme can have a payment page of its own. When its form lacks the hook `woocommerce_pay_order_before_submit`, the page charges what the order says without a stop.
