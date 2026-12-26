@@ -28,6 +28,12 @@ final class SnapshotRepository {
 	private const ITEMS = '_cwchoice_recorded_items';
 
 	/**
+	 * Order metadata: the total of the last attempt to pay from the Checkout block, and that of the cart then, in minor
+	 * units. None from the classic checkout, like ITEMS: it takes the total from the cart.
+	 */
+	private const TOTAL = '_cwchoice_recorded_total';
+
+	/**
 	 * @return Snapshot|null Null when there is none, or none that this version can read.
 	 */
 	public function read( WC_Abstract_Order $order, string $group_id ): ?Snapshot {
@@ -145,6 +151,31 @@ final class SnapshotRepository {
 	}
 
 	/**
+	 * What the order cost at the last attempt to pay it.
+	 *
+	 * @param int $cart Total of the cart now, in minor units.
+	 * @return int|null Minor units. Null without an attempt, and when the cart had another total or currency then.
+	 */
+	public function last_total( WC_Order $order, int $cart ): ?int {
+		$last = $order->get_meta( self::TOTAL );
+
+		return is_array( $last ) && is_int( $last['total'] ?? null ) && array( $order->get_currency(), $cart ) === array( $last['currency'] ?? null, $last['cart'] ?? null ) ? $last['total'] : null;
+	}
+
+	/** This is stored at once, because the payment can end the request. */
+	public function record_total( WC_Order $order, int $total, int $cart ): void {
+		$order->update_meta_data(
+			self::TOTAL,
+			array(
+				'currency' => $order->get_currency(),
+				'total'    => $total,
+				'cart'     => $cart,
+			)
+		);
+		$order->save_meta_data();
+	}
+
+	/**
 	 * Give the order exactly these snapshots, made from the items that it has now. They are stored together with the order.
 	 *
 	 * @param list<Snapshot> $snapshots
@@ -173,6 +204,7 @@ final class SnapshotRepository {
 			$order->update_meta_data( self::ITEMS, $ids );
 		} else {
 			$order->delete_meta_data( self::ITEMS );
+			$order->delete_meta_data( self::TOTAL );
 		}
 
 		if ( array() !== array_filter( $snapshots, static fn( Snapshot $snapshot ): bool => $snapshot->has_private() ) ) {

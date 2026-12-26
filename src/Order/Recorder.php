@@ -13,6 +13,7 @@ use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Engine\MoneyShares;
 use Casoware\CustomChoices\Engine\Plan;
 use WC_Order;
+use WC_Order_Item;
 use WC_Order_Item_Fee;
 use WC_Order_Item_Product;
 use WC_Order_Item_Shipping;
@@ -26,7 +27,9 @@ use WeakMap;
  * longer in the order go.
  *
  * With an unchanged cart, the Store API keeps the items of an unpaid order. When staff changed them since, the customer
- * pays what staff left, as for ordinary products, and the record stays what was bought. See earlier().
+ * pays what staff left, as for ordinary products, and the record stays what was bought. See earlier(). The checkout shows
+ * the cart all the while, so another total than that stops it, and the customer agrees on the payment page. See
+ * check_total().
  *
  * The plan is the one that the checkout just confirmed and that the rows of the cart were charged with. When items
  * and plan do not say the same, there is no order: a receipt that names other goods or amounts than were paid is
@@ -52,11 +55,15 @@ final readonly class Recorder {
 	/** @var WeakMap<WC_Order_Item_Product, true> Items that this request made or changed. */
 	private WeakMap $changed;
 
+	/** @var WeakMap<WC_Order, bool> Orders that the Store API makes from the cart in this request, and whether they are new. */
+	private WeakMap $orders;
+
 	public function __construct(
 		private GroupCart $cart,
 		private SnapshotRepository $snapshots,
 	) {
 		$this->changed = new WeakMap();
+		$this->orders  = new WeakMap();
 	}
 
 	public function register(): void {
@@ -65,7 +72,11 @@ final readonly class Recorder {
 
 		// After other extensions have changed the order.
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'record_classic' ), PHP_INT_MAX );
+		add_action( 'woocommerce_store_api_checkout_order_created', array( $this, 'note_new' ) );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( $this, 'record_store_api' ), PHP_INT_MAX );
+
+		// Nothing comes between this and the payment that could change the total.
+		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'check_total' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -98,6 +109,10 @@ final readonly class Recorder {
 		}
 	}
 
+	public function note_new( WC_Order $order ): void {
+		$this->orders[ $order ] = true;
+	}
+
 	/**
 	 * @throws RouteException See record().
 	 */
@@ -112,7 +127,41 @@ final readonly class Recorder {
 	 * @throws RouteException See record().
 	 */
 	public function record_store_api( WC_Order $order ): void {
+		$this->orders[ $order ] ??= false;
 		$this->record( $order, self::AMOUNTS );
+	}
+
+	/**
+	 * Stops the payment of an earlier order when its total is not the one that the customer was last shown. The checkout
+	 * shows the cart. So the total has to be the one of the last attempt with a cart of this total; the two can differ by a
+	 * rounding step, because WooCommerce calculates the taxes of the order anew. Without such an attempt, or when the cart
+	 * costs something else now, the order has to be what the cart makes.
+	 *
+	 * Nothing is stored about a stop, so the next attempt is stopped as well. The customer agrees on the payment page. That
+	 * one does not take an order that costs nothing, and nobody has to agree to pay nothing.
+	 *
+	 * @throws RouteException With the address of the payment page.
+	 */
+	public function check_total( WC_Order $order ): void {
+		// Not set when the request pays for an order that it names. Such a client has not shown the cart.
+		if ( ! isset( $this->orders[ $order ] ) || ( array() === $this->snapshots->items( $order ) && array() === $this->cart->groups() ) ) {
+			return;
+		}
+
+		$total = self::minor( $order->get_total( 'edit' ) );
+		$cart  = self::minor( WC()->cart->get_total( 'edit' ) );
+		$shown = $this->snapshots->last_total( $order, $cart ) ?? $cart;
+
+		if ( ! $this->orders[ $order ] && 0 !== $total && $total !== $shown ) {
+			$changes  = self::changes( $order );
+			$rounding = count( $order->get_items( array( 'line_item', 'fee', 'shipping' ) ) ) * max( 1, count( $order->get_taxes() ) );
+
+			if ( array( array(), array(), array() ) !== $changes || abs( $total - $cart ) > $rounding ) {
+				self::stop( $order, $shown, $total, $changes );
+			}
+		}
+
+		$this->snapshots->record_total( $order, $total, $cart );
 	}
 
 	/**
@@ -216,6 +265,95 @@ final readonly class Recorder {
 		wc_get_logger()->error( "The items of the group $group_id in a new order are not those of its plan. Another extension changes the cart or the order.", array( 'source' => 'casoware-custom-choices' ) );
 
 		throw new RouteException( 'cwchoice_cart_conflict', esc_html__( 'Your cart changed while the order was created. Please check your cart and try again.', 'casoware-custom-choices' ), 409 );
+	}
+
+	/**
+	 * What is different in an order from what the cart makes.
+	 *
+	 * @return array{list<string>, list<string>, list<string>} Names of what has another amount, of what is missing, and of
+	 *                                                         what came.
+	 */
+	private static function changes( WC_Order $order ): array {
+		$types = array( 'line_item', 'fee', 'shipping' );
+		$fresh = new WC_Order();
+
+		// It is never stored.
+		WC()->checkout()->create_order_line_items( $fresh, WC()->cart );
+		WC()->checkout()->create_order_fee_lines( $fresh, WC()->cart );
+		WC()->checkout()->create_order_shipping_lines( $fresh, WC()->session->get( 'chosen_shipping_methods' ), WC()->shipping()->get_packages() );
+
+		$missing = $fresh->get_items( $types );
+		$added   = $order->get_items( $types );
+		$changed = array();
+
+		// First what is as it should be, so that of two equal products only the changed one is named.
+		foreach ( array( true, false ) as $is_same ) {
+			foreach ( $added as $id => $item ) {
+				foreach ( $missing as $key => $other ) {
+					if ( self::is_like( $item, $other, $is_same ) ) {
+						$changed = $is_same ? $changed : array( ...$changed, $item );
+						unset( $missing[ $key ], $added[ $id ] );
+						break;
+					}
+				}
+			}
+		}
+
+		return array_map( static fn( array $items ): array => array_values( array_unique( array_map( static fn( WC_Order_Item $item ): string => $item->get_name(), $items ) ) ), array( $changed, $missing, $added ) );
+	}
+
+	/** Whether two items are the same thing and, if asked, cost the same. */
+	private static function is_like( WC_Order_Item $a, WC_Order_Item $b, bool $with_amounts ): bool {
+		$what = static fn( WC_Order_Item $item ): array => $item instanceof WC_Order_Item_Product
+			? array( $item->get_product_id( 'edit' ), $item->get_variation_id( 'edit' ) )
+			: array( $item->get_type(), $item->get_name( 'edit' ) );
+		$cost = static fn( WC_Order_Item $item ): array => $item instanceof WC_Order_Item_Product || $item instanceof WC_Order_Item_Fee || $item instanceof WC_Order_Item_Shipping
+			? array( (float) $item->get_quantity(), NumberUtil::round( (float) $item->get_total( 'edit' ), wc_get_rounding_precision() ), $item->get_tax_class( 'edit' ), $item->get_tax_status() )
+			: array();
+
+		return $what( $a ) === $what( $b ) && ( ! $with_amounts || $cost( $a ) === $cost( $b ) );
+	}
+
+	/**
+	 * @param array{list<string>, list<string>, list<string>} $changes See changes().
+	 *
+	 * @throws RouteException Always. The link is the only HTML in the message.
+	 */
+	private static function stop( WC_Order $order, int $shown, int $total, array $changes ): never {
+		$url   = $order->get_checkout_payment_url();
+		$price = static fn( int $amount ): string => html_entity_decode( wp_strip_all_tags( wc_price( $amount / 10 ** wc_get_price_decimals(), array( 'currency' => $order->get_currency() ) ) ), ENT_QUOTES, 'UTF-8' );
+		$texts = array(
+			/* translators: 1: total that was shown, 2: total now. */
+			sprintf( __( 'The shop has changed your order: it costs %2$s now, not %1$s. You have not been charged.', 'casoware-custom-choices' ), $price( $shown ), $price( $total ) ),
+		);
+
+		foreach ( array(
+			/* translators: %s: names of products, fees or shipping methods. */
+			__( 'Changed: %s.', 'casoware-custom-choices' ),
+			/* translators: %s: names of products, fees or shipping methods. */
+			__( 'Removed: %s.', 'casoware-custom-choices' ),
+			/* translators: %s: names of products, fees or shipping methods. */
+			__( 'Added: %s.', 'casoware-custom-choices' ),
+		) as $index => $text ) {
+			if ( array() !== $changes[ $index ] ) {
+				$texts[] = sprintf( $text, wp_strip_all_tags( implode( ', ', $changes[ $index ] ) ) );
+			}
+		}
+
+		$link = ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'See the changed order and pay for it', 'casoware-custom-choices' ) . '</a>';
+		$data = array(
+			'id'         => $order->get_id(),
+			'paymentUrl' => $url,
+			'currency'   => $order->get_currency(),
+			'shownTotal' => $shown,
+			'total'      => $total,
+		);
+
+		throw new RouteException( 'cwchoice_total_changed', esc_html( implode( ' ', $texts ) ) . $link, 409, array( 'order' => $data ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The link is escaped, and the rest is data.
+	}
+
+	private static function minor( mixed $amount ): int {
+		return (int) round( (float) $amount * 10 ** wc_get_price_decimals() );
 	}
 
 	/**

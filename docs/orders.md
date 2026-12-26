@@ -38,12 +38,19 @@ The same state is noted once, however often the order is saved, and also when th
 
 When a payment failed, or the customer came back without paying, you can change the order before the next attempt. What the customer pays then is decided by WooCommerce, for configured products as for any other:
 
-| The customer pays | Amount |
+| The customer pays | What happens |
 |---|---|
-| On the payment page of the order | What the order says now |
-| In the Checkout block, with the same cart | What the order says now. The block still shows the amount of the cart, so tell the customer about a change, above all when the order costs more. |
+| On the payment page of the order | The amount that the order says now. When you change the total while the page is open, the first attempt is stopped: the page comes back with the new total and a message, and the customer pays it with the next one. |
+| In the Checkout block, with the same cart | The block shows the cart. When the order has another total, higher or lower, the payment is stopped. The message names both totals and what was changed, removed or added, and links to the payment page of the order, where the customer sees everything and agrees by paying. |
 | In the Checkout block, after the cart, a coupon or the address changed | What the cart says, in a new order. The changed order stays unpaid. |
 | In the classic checkout | What the cart says. The items of the order are made again from it. |
+
+- The whole order counts: ordinary products, fees and shipping, too. An order without a configured product is left to WooCommerce, which charges a changed order in the Checkout block without a word.
+- Nothing is charged by a stopped attempt, and every further one in the block is stopped as well, until the customer has paid on the payment page or changed the cart.
+- A change that leaves the total as it is, such as another product at the same price, does not stop the payment. Tell the customer about it.
+- When you lower the total to zero, the order is completed without a stop.
+- A theme can have a payment page of its own. When its form lacks the hook `woocommerce_pay_order_before_submit`, the page charges what the order says without a stop.
+- Other clients of the Store API get the error `cwchoice_total_changed` (409) for a stopped `POST /checkout`, with `id`, `paymentUrl`, `currency`, `shownTotal` and `total` in `data.order`. The totals are in the smallest unit of the currency. `POST /checkout/{id}`, which pays an order by its number, has no field for the total that a client has shown. It charges what the order says, so read the order right before.
 
 The record stays what the customer had bought before your change. The pick list and the build sheet name the units, parts and products that differ, and after a change of an amount, or a deleted part, [the refund](refunds.md#refunds-that-were-made-elsewhere) is that of WooCommerce. Stock is taken for the items as they are when the order is paid.
 

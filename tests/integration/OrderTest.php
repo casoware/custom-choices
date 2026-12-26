@@ -16,6 +16,7 @@ use Casoware\CustomChoices\Tests\Support\Vector;
 use Casoware\CustomChoices\Tests\Support\Vectors;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WC_Coupon;
+use WC_Form_Handler;
 use WC_Meta_Box_Order_Items;
 use WC_Order;
 use WC_Order_Item;
@@ -336,8 +337,11 @@ final class OrderTest extends StoreTestCase {
 		$this->assertCount( 5, ( new SnapshotRepository() )->items( $order )[ $group->id ] );
 	}
 
-	/** With the same cart, WooCommerce goes on with the lines of the unpaid order. Only staff can have changed them. */
-	public function test_what_staff_left_of_an_unpaid_order_can_be_paid(): void {
+	/**
+	 * With the same cart, WooCommerce goes on with the lines of the unpaid order. Only staff can have changed them, and
+	 * nobody pays a total that no page has shown.
+	 */
+	public function test_what_staff_left_of_an_unpaid_order_can_be_paid_where_it_is_shown(): void {
 		DefinitionStore::publish( 'cable@7' );
 		$this->use_double( 'gateway', 'declined_once' );
 		$snapshots = new SnapshotRepository();
@@ -359,9 +363,34 @@ final class OrderTest extends StoreTestCase {
 		$items['host']->save();
 		$order->remove_item( $items['sleeve']->get_id() );
 		$order->save();
-		$paid = $this->place( 'Store API', 'cwchoice_test' );
 
-		$this->assertSame( $order->get_id(), $paid->get_id() );
+		// Neither a second attempt nor an order from an earlier version of the plugin slips through.
+		foreach ( array( 'stopped', 'stopped again', 'without a record' ) as $attempt ) {
+			$message = $this->submit( 'Store API', 'cwchoice_test' );
+			$this->assertStringContainsString( 'it costs $121.12 now, not $145.32. You have not been charged. Changed: Cab - Black. Removed: Sleeve Blk. <a href="http', $message, $attempt );
+			$this->next_request();
+			$order = wc_get_order( $order->get_id() );
+
+			if ( 'stopped again' === $attempt ) {
+				$order->delete_meta_data( '_cwchoice_recorded_total' );
+				$order->save();
+			}
+		}
+
+		$open = $this->payment_page( $order );
+		$this->assertSame( 'USD 12112', $open['cwchoice_total'] );
+		$snapshots->items( $order )[ $group ]['length']->set_total( '100' );
+		$order->calculate_totals();
+		$this->next_request();
+		$this->assertStringContainsString( 'The shop has changed this order since you opened the page', $this->pay( $order, $open ) );
+		$this->next_request();
+		$this->assertSame( array( 'decline' ), array_column( Log::read( 'gateway' ), 'event' ) );
+		$this->assertSame( '', $this->pay( $order, $this->payment_page( $order ) ) );
+		$this->next_request();
+		$paid = wc_get_order( $order->get_id() );
+
+		$this->assertSame( array( $order->get_id(), 'processing' ), array( $this->placed_orders()[0]->get_id(), $paid->get_status() ) );
+		$this->assertSame( array( '145.32', '211.32' ), array_column( Log::read( 'gateway' ), 'total' ) );
 		$this->assertSame( array( 'host', 'length', 'setup', 'offer' ), array_keys( $snapshots->items( $paid )[ $group ] ) );
 		$this->assertSame( '60', $snapshots->items( $paid )[ $group ]['host']->get_total() );
 		$this->assertSame( $before, $this->snapshot( $paid, $group )->to_json(), 'The record is what was bought' );
@@ -387,6 +416,42 @@ final class OrderTest extends StoreTestCase {
 		$this->assertNotSame( $order->get_id(), $last->get_id() );
 		$this->assertSame( WC()->cart->get_total( 'edit' ), $last->get_total( 'edit' ) );
 		$this->assertSame( array( 'decline', 'charge', 'decline', 'decline' ), array_column( Log::read( 'gateway' ), 'event' ) );
+	}
+
+	/**
+	 * The payment page of an order, as the customer opens it.
+	 *
+	 * @return array<string, string> The hidden fields of the form.
+	 */
+	private function payment_page( WC_Order $order ): array {
+		$GLOBALS['wp']->query_vars['order-pay'] = $order->get_id();
+
+		$_GET = array(
+			'pay_for_order' => 'true',
+			'key'           => $order->get_order_key(),
+		);
+		preg_match_all( '/<input type="hidden"[^>]* name="([^"]+)" value="([^"]*)"/', do_shortcode( '[woocommerce_checkout]' ), $fields );
+
+		return array_combine( $fields[1], $fields[2] );
+	}
+
+	/**
+	 * @param array<string, string> $fields See payment_page().
+	 * @return string What the customer is told instead of the payment. Empty when the order was paid.
+	 */
+	private function pay( WC_Order $order, array $fields ): string {
+		$_GET     = array( 'key' => $order->get_order_key() );
+		$_POST    = $fields + array( 'payment_method' => 'cwchoice_test' );
+		$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification
+		$answer   = $this->capture( static fn() => WC_Form_Handler::pay_action() );
+		$notices  = implode( ' ', array_column( wc_get_notices( 'error' ), 'notice' ) );
+		wc_clear_notices();
+
+		unset( $GLOBALS['wp']->query_vars['order-pay'] );
+		$_GET  = array();
+		$_POST = array();
+
+		return null === $answer['redirect'] ? "Not paid. $notices" : $notices;
 	}
 
 	#[DataProvider( 'channels' )]

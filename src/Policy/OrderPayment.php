@@ -15,12 +15,21 @@ use WP_REST_Request;
  * from a checkout when a line of it certainly lacks a choice for its number of units.
  *
  * An order that staff or other code wrote is never refused: see Order\Completeness.
+ *
+ * Staff can change an order while its payment page is open. The form says which total it shows, and with another one it
+ * comes back once, so that the next submit agrees to what it shows then. The Store API has nothing for a client to say so.
  */
 final class OrderPayment {
+	/** Field of the form: currency and minor units, such as "USD 14532". */
+	private const FIELD = 'cwchoice_total';
+
 	private const ROUTE = '#^/wc/store(?:/v1)?/checkout/([0-9]+)$#i';
 
 	/** The order that a request to the Store API pays for; 0 without one. */
 	private int $paid = 0;
+
+	/** The order on the payment page. */
+	private ?WC_Order $shown = null;
 
 	/**
 	 * @param Closure(WC_Order_Item): bool $is_plain Whether an item belongs to no group and staff do not know it as one without its parts.
@@ -29,6 +38,8 @@ final class OrderPayment {
 
 	public function register(): void {
 		add_action( 'woocommerce_before_pay_action', array( $this, 'check_classic' ) );
+		add_action( 'before_woocommerce_pay_form', array( $this, 'note_shown' ) );
+		add_action( 'woocommerce_pay_order_before_submit', array( $this, 'print_total' ) );
 
 		// The Store API has one hook right before any payment, and a checkout has looked at its cart by then.
 		add_filter( 'rest_request_before_callbacks', array( $this, 'note' ), 10, 3 );
@@ -37,10 +48,23 @@ final class OrderPayment {
 
 	/** WooCommerce does not go on with an error among the notices. */
 	public function check_classic( mixed $order ): void {
-		$refusal = $order instanceof WC_Order ? $this->refuse( $order ) : null;
+		$message = $order instanceof WC_Order ? ( $this->refuse( $order )?->getMessage() ?? self::other_total( $order ) ) : null;
 
-		if ( null !== $refusal ) {
-			wc_add_notice( esc_html( $refusal->getMessage() ), 'error' );
+		if ( null !== $message ) {
+			wc_add_notice( esc_html( $message ), 'error' );
+		}
+	}
+
+	public function note_shown( mixed $order ): void {
+		$this->shown = $order instanceof WC_Order ? $order : null;
+	}
+
+	/** Not for an order of ordinary products alone. */
+	public function print_total(): void {
+		$items = array_filter( $this->shown?->get_items() ?? array(), fn( WC_Order_Item $item ): bool => ! ( $this->is_plain )( $item ) );
+
+		if ( null !== $this->shown && array() !== $items ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD ), esc_attr( self::total( $this->shown ) ) );
 		}
 	}
 
@@ -59,6 +83,25 @@ final class OrderPayment {
 		if ( null !== $refusal ) {
 			throw $refusal;
 		}
+	}
+
+	/**
+	 * What to say when the form showed another total than the order has. The field comes from the shopper: it can stop the
+	 * payment and changes nothing else. A theme can have a form without it.
+	 */
+	private static function other_total( WC_Order $order ): ?string {
+		if ( ! isset( $_POST[ self::FIELD ] ) || self::total( $order ) === $_POST[ self::FIELD ] ) { // phpcs:ignore WordPress.Security -- WooCommerce has checked the nonce, and this is a comparison.
+			return null;
+		}
+
+		$total = html_entity_decode( wp_strip_all_tags( wc_price( (float) $order->get_total( 'edit' ), array( 'currency' => $order->get_currency() ) ) ), ENT_QUOTES, 'UTF-8' );
+
+		/* translators: %s: total of the order. */
+		return sprintf( __( 'The shop has changed this order since you opened the page: it costs %s now. You have not been charged. Please check the order below and pay again if you agree.', 'casoware-custom-choices' ), $total );
+	}
+
+	private static function total( WC_Order $order ): string {
+		return $order->get_currency() . ' ' . (int) round( (float) $order->get_total( 'edit' ) * 10 ** wc_get_price_decimals() );
 	}
 
 	private function refuse( WC_Order $order ): ?Denial {
