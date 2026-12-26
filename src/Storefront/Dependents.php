@@ -14,6 +14,9 @@ use Casoware\CustomChoices\Quote\QuoteService;
  * It never puts another choice in the place of one, and it leaves alone whatever is only wrong or out of stock. A
  * purchase with such an answer is refused all the same; this is only about what the form shows next.
  *
+ * The one exception is a number of units that only the merchant decides. The form has no field for it, so an older
+ * number takes the value of today, and the shopper reads it.
+ *
  * @phpstan-type Refusal array{path: string, option: string|null, choices: string|null, text: string}
  * @phpstan-type Removed array{path: string, text: string}
  */
@@ -31,16 +34,33 @@ final readonly class Dependents {
 
 	/**
 	 * @param string|null $group The group in the cart that is edited.
-	 * @return array{Submission, Offer, list<Removed>} What is left, what it costs, and what went.
+	 * @return array{Submission, Offer, list<Removed>, list<Removed>} What is left, what it costs, what went, and the units
+	 *                                                                that took the only number there is.
 	 */
 	public function clear( Submission $submission, Offer $offer, ?string $group ): array {
-		$removed = array();
+		$removed  = array();
+		$adjusted = array();
 
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
 			$refusals = self::refusals( $submission, $offer );
 
 			if ( array() === $refusals ) {
-				break;
+				$units = self::outdated_units( $submission, $offer );
+
+				if ( array() === $units ) {
+					break;
+				}
+
+				foreach ( $units as $path => list( $number, $text ) ) {
+					$submission = $submission->with_units( $path, $number );
+					$adjusted[] = array(
+						'path' => (string) strtok( $path, '/' ),
+						'text' => $text,
+					);
+				}
+
+				$offer = $this->quotes->quote( $submission->json(), $group );
+				continue;
 			}
 
 			foreach ( $round < self::MAX_COMPARING ? $this->certain( $refusals, $submission, $group ) : $refusals as $refusal ) {
@@ -54,7 +74,51 @@ final readonly class Dependents {
 			$offer = $this->quotes->quote( $submission->json(), $group );
 		}
 
-		return $this->clear_attributes( $submission, $offer, $group, $removed );
+		return array( ...$this->clear_attributes( $submission, $offer, $group, $removed ), $adjusted );
+	}
+
+	/**
+	 * Chosen products with another number of units than the only one that is possible.
+	 *
+	 * @return array<string, array{int, string}> That number and what to say, by path.
+	 */
+	private static function outdated_units( Submission $submission, Offer $offer ): array {
+		$found = array();
+
+		foreach ( $offer->plan?->form() ?? array() as $control ) {
+			$units = $control['units'] ?? null;
+
+			if ( null === $units || $units['min'] !== $units['max'] || ! $control['visible'] || ! $control['enabled'] ) {
+				continue;
+			}
+
+			foreach ( $submission->choices( $control['path'] ) as $path => $choice ) {
+				$old = $choice->units ?? null;
+
+				if ( $old === $units['min'] || ! is_int( $old ) ) {
+					continue;
+				}
+
+				$name   = self::part( $control['label'], $control['multiple'] ? self::product_of( $choice, $control['products'] )['name'] ?? '' : '' );
+				$found += array(
+					$path => array(
+						$units['min'],
+						sprintf(
+							'host' === $units['per']
+								/* translators: 1: name of a choice, 2: number of units now, 3: number of units before. */
+								? __( '%1$s: %2$s for each main product instead of %3$s', 'casoware-custom-choices' )
+								/* translators: 1: name of a choice, 2: number of units now, 3: number of units before. */
+								: __( '%1$s: %2$s in total instead of %3$s', 'casoware-custom-choices' ),
+							$name,
+							number_format_i18n( $units['min'] ),
+							number_format_i18n( $old )
+						),
+					),
+				);
+			}
+		}
+
+		return $found;
 	}
 
 	/**

@@ -238,6 +238,7 @@ final class FormRenderer {
 				'changes' => null === $state->changes ? null : array( 'id' => FormView::id( $id, 'changes' ) ) + $state->changes,
 				'fields'  => $form->fields(),
 				'removed' => $state->removed,
+				'numbers' => $state->adjusted,
 				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),
 			)
 		);
@@ -291,8 +292,9 @@ final class FormRenderer {
 			$review = $this->reviews->find( $token );
 
 			if ( $review && $product_id === $review['product'] ) {
-				$submission = Submission::from_json( $review['selection'] );
-				$state      = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'], $review['again'] );
+				list( $submission, $adjusted ) = self::with_possible_quantity( Submission::from_json( $review['selection'] ) );
+
+				$state = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'], $review['again'], $adjusted );
 
 				return $review['is_first'] ? $this->compared( $state ) : $state;
 			}
@@ -309,9 +311,17 @@ final class FormRenderer {
 				return $this->fresh( $product_id );
 			}
 
-			return null === $group || $product_id !== $submission->host_id()
-				? $this->fresh( $product_id, Rejection::because( 'group_gone' )->messages() )
-				: $this->submitted( $submission, $this->quotes->again( $group->selection, $group->id ), $group->id, $group->version );
+			if ( null === $group || $product_id !== $submission->host_id() ) {
+				return $this->fresh( $product_id, Rejection::because( 'group_gone' )->messages() );
+			}
+
+			list( $submission, $adjusted ) = self::with_possible_quantity( $submission );
+
+			$offer = $this->quotes->again( $submission->json(), $group->id );
+			// Under the revisions that are in force, for what is asked about it later.
+			$submission = null === $offer->plan ? $submission : Submission::from_json( $offer->plan->selection->canonical_json() );
+
+			return $this->submitted( $submission, $offer, $group->id, $group->version, adjusted: $adjusted );
 		}
 
 		return $this->fresh( $product_id );
@@ -320,12 +330,42 @@ final class FormRenderer {
 	/**
 	 * The form with these choices, without those that the others made impossible.
 	 *
-	 * @param list<string> $messages
+	 * @param list<string>                            $messages
+	 * @param list<array{path: string, text: string}> $adjusted See FormState.
 	 */
-	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array(), string $again = '' ): FormState {
-		list( $left, $current, $removed ) = $this->dependents->clear( $submission, $offer, $group );
+	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array(), string $again = '', array $adjusted = array() ): FormState {
+		list( $left, $current, $removed, $units ) = $this->dependents->clear( $submission, $offer, $group );
 
-		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed, again: $again );
+		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed, adjusted: array( ...$adjusted, ...$units ), again: $again );
+	}
+
+	/**
+	 * WooCommerce hides its field for the quantity when there is only one that can be bought, such as of a product that is
+	 * sold individually. An older quantity then takes that one.
+	 *
+	 * @return array{Submission, list<array{path: string, text: string}>}
+	 */
+	private static function with_possible_quantity( Submission $submission ): array {
+		$product  = wc_get_product( $submission->host_id() );
+		$quantity = $submission->quantity();
+		$only     = $product instanceof WC_Product && $product->get_min_purchase_quantity() === $product->get_max_purchase_quantity() ? (int) $product->get_min_purchase_quantity() : 0;
+
+		if ( $only < 1 || ! is_int( $quantity ) || $only === $quantity ) {
+			return array( $submission, array() );
+		}
+
+		/* translators: 1: number of units now, 2: number of units before. */
+		$text = sprintf( __( 'Quantity: %1$s instead of %2$s', 'casoware-custom-choices' ), number_format_i18n( $only ), number_format_i18n( $quantity ) );
+
+		return array(
+			$submission->with_quantity( $only ),
+			array(
+				array(
+					'path' => '',
+					'text' => $text,
+				),
+			),
+		);
 	}
 
 	/**
@@ -335,7 +375,7 @@ final class FormRenderer {
 	private function compared( FormState $state ): FormState {
 		$build = $this->reorders->build( $state->again );
 
-		return null === $build ? $state : new FormState( $state->submission, $state->offer, token: $state->token, messages: $state->messages, again: $state->again, changes: ReorderChanges::of( $build, $state->offer, $state->removed ) );
+		return null === $build ? $state : new FormState( $state->submission, $state->offer, token: $state->token, messages: $state->messages, again: $state->again, changes: ReorderChanges::of( $build, $state->offer, $state->removed, $state->adjusted ) );
 	}
 
 	/**

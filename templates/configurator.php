@@ -10,6 +10,7 @@
  *     message: array{id: string, errors: list<array{message: string, target: string}>, notice: string},
  *     changes: array{id: string, order: string, texts: list<string>}|null,
  *     fields: list<array<string, mixed>>, removed: list<array{path: string, text: string}>,
+ *     numbers: list<array{path: string, text: string}>,
  *     summary: array{lines: list<array<string, mixed>>, total: string, suffix: string}|null
  * } $view
  */
@@ -34,7 +35,7 @@ defined( 'ABSPATH' ) || exit;
 			<input type="hidden" name="<?php echo esc_attr( $cwchoice_name ); ?>" value="<?php echo esc_attr( $cwchoice_value ); ?>">
 		<?php endforeach; ?>
 	</div>
-	<?php Template::render( 'parts/removed', array( 'removed' => $view['removed'] ) ); ?>
+	<?php Template::render( 'parts/removed', array_intersect_key( $view, array_flip( array( 'removed', 'numbers' ) ) ) ); ?>
 	<div class="cwchoice-fields" data-cwchoice-fields>
 		<?php
 		foreach ( $view['fields'] as $cwchoice_field ) {

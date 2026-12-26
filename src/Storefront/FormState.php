@@ -18,6 +18,7 @@ final readonly class FormState {
 	 * @param bool         $is_fresh Whether the shopper chose nothing yet. The submission then has the defaults of the merchant.
 	 * @param Offer|null   $refused  The offer for what was submitted, when the form has to leave something out.
 	 * @param list<array{path: string, text: string}> $removed That, with the reasons.
+	 * @param list<array{path: string, text: string}> $adjusted Numbers that took the only value there is now, in words.
 	 * @param string       $again    ID in Reorders of the earlier build that this repeats.
 	 * @param array{order: string, texts: list<string>}|null $changes How it differs from that one. See ReorderChanges.
 	 */
@@ -31,6 +32,7 @@ final readonly class FormState {
 		public bool $is_fresh = false,
 		public ?Offer $refused = null,
 		public array $removed = array(),
+		public array $adjusted = array(),
 		public string $again = '',
 		public ?array $changes = null,
 	) {}

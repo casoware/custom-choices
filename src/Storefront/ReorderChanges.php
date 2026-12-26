@@ -20,16 +20,17 @@ final class ReorderChanges {
 	/**
 	 * @param Offer                                   $offer   For the choices that are left.
 	 * @param list<array{path: string, text: string}> $removed Choices that the form had to leave out, see Dependents.
+	 * @param list<array{path: string, text: string}> $adjusted Numbers that took the only value there is now.
 	 * @return array{order: string, texts: list<string>}
 	 */
-	public static function of( EarlierBuild $build, Offer $offer, array $removed ): array {
+	public static function of( EarlierBuild $build, Offer $offer, array $removed, array $adjusted = array() ): array {
 		$gone  = array_column( $removed, 'path' );
 		$texts = array_column( $removed, 'text' );
 
 		array_push( $texts, ...self::host( $build, $offer ), ...self::answers( $build, $offer, $gone ) );
 
-		// Without a price there are no lines to compare. The form says why at each choice.
-		$rest = $offer->is_valid() ? self::lines( $build, $offer, $gone ) : array( __( 'It cannot be ordered like this at the moment. Please check the choices below.', 'casoware-custom-choices' ) );
+		// Without a price there are no lines to compare. The form says why at each choice, except where it has no field.
+		$rest = $offer->is_valid() ? self::lines( $build, $offer, $gone ) : array( ...array_column( $adjusted, 'text' ), __( 'It cannot be ordered like this at the moment. Please check the choices below.', 'casoware-custom-choices' ) );
 		array_push( $texts, ...$rest );
 
 		return array(

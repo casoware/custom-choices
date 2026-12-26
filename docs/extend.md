@@ -145,7 +145,7 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `parts/asks.php` | Attributes of a product that comes with a choice, such as its color |
 | `parts/details.php` | Quantity and questions of a chosen product |
 | `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
-| `parts/removed.php` | Answers that the form had to remove, with the reasons |
+| `parts/removed.php` | Answers that the form had to remove, with the reasons, and numbers that are others now |
 | `parts/changes.php` | What is different since the order that is [repeated](orders.md#order-again) |
 | `reorder.php` | Above the cart: configured products of an earlier order that wait for a review |
 | `elsewhere.php` | What a product page shows when [the form is on another page](placement.md) |

@@ -47,6 +47,7 @@ A configured product that waits in a cart is checked again with every page.
 | It became cheaper | The new price and a message. Nothing to do. |
 | It became more expensive | "Please check", the new total, and "Accept new price" or "Reconfigure". The old price stays in the cart, and the checkout is closed. |
 | A choice is gone or sold out | "Please check" with the reason and "Reconfigure". The checkout is closed. |
+| A part comes in another fixed number now, such as 3 instead of 2 for each main product | The same. "Reconfigure" has the new number filled in and names it: there is nothing to choose. |
 | The definition that brings its parts [is paused](operate.md#pause-or-remove-one-definition) | The same sentence as in the next row. The checkout is closed until the definition is back. |
 | Another plugin now charges for options of the product, too | "This product is not available at the moment. Please remove it from your cart, or try again later." The checkout is closed. The choices stay in the cart and work again as soon as [one of the two is gone](product-screen.md#options-of-two-plugins). |
 

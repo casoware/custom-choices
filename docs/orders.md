@@ -42,6 +42,7 @@ The button **Order again** of WooCommerce puts the ordinary items of the order i
 
 1. **Review and add** opens the form with the choices of that order and the price of today.
 2. The form lists what is different: another price or quantity, products that are new or no longer included, answers that could not be taken over. A choice that is sold out is marked.
+   A number that only you decide, such as exactly 3 of a part for each main product, is taken over as it is today, and so is the quantity of a product that can only be bought once. A number that the customer chose and that is not possible any more stays in its field, for the customer to correct.
 3. The customer changes what is needed and adds the product. The price and the stock of that moment count, never those of the old order.
 
 - When the product no longer has choices, or when it is not for sale now, the list says so.

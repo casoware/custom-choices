@@ -129,6 +129,13 @@ final readonly class Submission {
 		return new self( $selection );
 	}
 
+	public function with_quantity( int $quantity ): self {
+		$selection           = clone $this->selection;
+		$selection->quantity = $quantity;
+
+		return new self( $selection );
+	}
+
 	/** For another choice of the variation. */
 	public function without_variation(): self {
 		$selection = clone $this->selection;
@@ -167,6 +174,22 @@ final readonly class Submission {
 		$gone = array_keys( $copy->choices( $path ) );
 
 		$copy->selection->choices = array_values( array_filter( (array) ( $copy->selection->choices ?? array() ), static fn( mixed $choice ): bool => ! in_array( $choice->path ?? null, $gone, true ) ) );
+
+		return $copy;
+	}
+
+	/**
+	 * With another number of units of a chosen product.
+	 *
+	 * @param string $path Of that product.
+	 */
+	public function with_units( string $path, int $units ): self {
+		$copy   = self::from_json( $this->json() );
+		$choice = $copy->choice_at( $path );
+
+		if ( null !== $choice ) {
+			$choice->units = $units;
+		}
 
 		return $copy;
 	}
