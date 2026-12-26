@@ -367,7 +367,7 @@ final class OrderTest extends StoreTestCase {
 		// Neither a second attempt nor an order from an earlier version of the plugin slips through.
 		foreach ( array( 'stopped', 'stopped again', 'without a record' ) as $attempt ) {
 			$message = $this->submit( 'Store API', 'cwchoice_test' );
-			$this->assertStringContainsString( 'it costs $121.12 now, not $145.32. You have not been charged. Changed: Cab - Black. Removed: Sleeve Blk. <a href="http', $message, $attempt );
+			$this->assertStringContainsString( 'Your order was changed: it costs $121.12 now, not $145.32. You have not been charged. Changed: Cab - Black. Removed: Sleeve Blk. <a href="http', $message, $attempt );
 			$this->next_request();
 			$order = wc_get_order( $order->get_id() );
 
@@ -382,7 +382,7 @@ final class OrderTest extends StoreTestCase {
 		$snapshots->items( $order )[ $group ]['length']->set_total( '100' );
 		$order->calculate_totals();
 		$this->next_request();
-		$this->assertStringContainsString( 'The shop has changed this order since you opened the page', $this->pay( $order, $open ) );
+		$this->assertStringContainsString( 'This order was changed after you opened the page', $this->pay( $order, $open ) );
 		$this->next_request();
 		$this->assertSame( array( 'decline' ), array_column( Log::read( 'gateway' ), 'event' ) );
 		$this->assertSame( '', $this->pay( $order, $this->payment_page( $order ) ) );

@@ -324,7 +324,7 @@ final readonly class Recorder {
 		$price = static fn( int $amount ): string => html_entity_decode( wp_strip_all_tags( wc_price( $amount / 10 ** wc_get_price_decimals(), array( 'currency' => $order->get_currency() ) ) ), ENT_QUOTES, 'UTF-8' );
 		$texts = array(
 			/* translators: 1: total that was shown, 2: total now. */
-			sprintf( __( 'The shop has changed your order: it costs %2$s now, not %1$s. You have not been charged.', 'casoware-custom-choices' ), $price( $shown ), $price( $total ) ),
+			sprintf( __( 'Your order was changed: it costs %2$s now, not %1$s. You have not been charged.', 'casoware-custom-choices' ), $price( $shown ), $price( $total ) ),
 		);
 
 		foreach ( array(

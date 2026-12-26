@@ -97,7 +97,7 @@ final class OrderPayment {
 		$total = html_entity_decode( wp_strip_all_tags( wc_price( (float) $order->get_total( 'edit' ), array( 'currency' => $order->get_currency() ) ) ), ENT_QUOTES, 'UTF-8' );
 
 		/* translators: %s: total of the order. */
-		return sprintf( __( 'The shop has changed this order since you opened the page: it costs %s now. You have not been charged. Please check the order below and pay again if you agree.', 'casoware-custom-choices' ), $total );
+		return sprintf( __( 'This order was changed after you opened the page: it costs %s now. You have not been charged. Please check the order below and pay again if you agree.', 'casoware-custom-choices' ), $total );
 	}
 
 	private static function total( WC_Order $order ): string {
