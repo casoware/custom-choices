@@ -85,7 +85,7 @@ final readonly class Planner {
 					$checked  = self::definition( $document, $id );
 
 					if ( $checked instanceof Definition ) {
-						$prices = $this->prices->compare( $checked, $host, $views->catalog, self::old_prices( $facts ), $views->prices );
+						$prices = $this->prices->compare( $checked, $host, $views->catalog, self::old_prices( $facts ), $mapping, $views->prices );
 
 						if ( array() !== $prices->differences ) {
 							$problems[] = new Problem( IssueCode::UnsupportedPriceType, (string) $id, 'price_differs' );

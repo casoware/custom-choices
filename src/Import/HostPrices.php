@@ -16,12 +16,16 @@ final readonly class HostPrices {
 
 	public int $new_sum;
 
-	/** @var list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, new: list<int|null>}> Selections whose price would change, or cannot be computed. */
+	/** @var list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> Selections whose new price is not the expected one, or cannot be computed. */
 	public array $differences;
 
+	/** Selections whose price changes exactly as the reviewer has decided. */
+	public int $changed;
+
 	/**
-	 * @param list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, new: list<int|null>}> $selections
-	 *                      What was compared, with an amount for each of QUANTITIES.
+	 * @param list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> $selections
+	 *                      What was compared, with an amount for each of QUANTITIES. The expected one is the old one with the prices
+	 *                      that the reviewer has changed.
 	 * @param int $possible Cases that exist. More than were compared when there are too many.
 	 */
 	public function __construct(
@@ -31,7 +35,17 @@ final readonly class HostPrices {
 		$this->cases       = count( $selections ) * count( self::QUANTITIES );
 		$this->old_sum     = array_sum( array_merge( ...array_column( $selections, 'old' ) ) );
 		$this->new_sum     = array_sum( array_merge( ...array_column( $selections, 'new' ) ) );
-		$this->differences = array_values( array_filter( $selections, static fn( array $selection ): bool => $selection['old'] !== $selection['new'] || in_array( null, $selection['old'], true ) ) );
+		$this->differences = array_values( array_filter( $selections, static fn( array $selection ): bool => $selection['expected'] !== $selection['new'] || in_array( null, array( ...$selection['old'], ...$selection['expected'] ), true ) ) );
+		$this->changed     = count( array_filter( $selections, self::is_changed( ... ) ) );
+	}
+
+	/**
+	 * Whether the price of a selection differs because of a decision, and only because of that.
+	 *
+	 * @param array{old: list<int|null>, expected: list<int|null>, new: list<int|null>, ...} $selection
+	 */
+	public static function is_changed( array $selection ): bool {
+		return $selection['expected'] === $selection['new'] && $selection['old'] !== $selection['new'];
 	}
 
 	public function is_incomplete(): bool {
@@ -50,7 +64,18 @@ final readonly class HostPrices {
 			'oldSum'      => $this->old_sum,
 			'newSum'      => $this->new_sum,
 			'differences' => count( $this->differences ),
-			'selections'  => array_map( static fn( array $selection ): array => array( 'attributes' => (object) $selection['attributes'] ) + $selection, $this->selections ),
+			'changed'     => $this->changed,
+			'selections'  => array_map( self::selection( ... ), $this->selections ),
 		);
+	}
+
+	/**
+	 * With the expected amounts only where a changed price makes them other than the old ones.
+	 *
+	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
+	 * @return array<string, mixed>
+	 */
+	private static function selection( array $selection ): array {
+		return array( 'attributes' => (object) $selection['attributes'] ) + array_diff_key( $selection, $selection['expected'] === $selection['old'] ? array( 'expected' => true ) : array() );
 	}
 }

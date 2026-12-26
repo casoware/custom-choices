@@ -18,7 +18,8 @@ use Casoware\CustomChoices\Engine\Selection;
 
 /**
  * Compares what shoppers pay today with what the new definition will charge: for every variation, every visible
- * answer, no answer where that is allowed, and one and two units.
+ * answer, no answer where that is allowed, and one and two units. A price that the reviewer has changed is expected to
+ * differ by exactly that change.
  *
  * Only prices are compared. Stock, publication and sales channels are left out here, because they say whether something
  * can be bought and not what it costs; the publication checks them. It never runs for a shopper.
@@ -33,8 +34,9 @@ final readonly class PriceComparison {
 	 * @param Definition         $definition For the host.
 	 * @param CatalogSnapshot    $catalog    With the host, its variations and all parts.
 	 * @param array<int, string> $old_prices Of one unit of the host or of each variation, as the shop has them.
+	 * @param array<array-key, array<int, Decision>> $mapping By field ID and option index.
 	 */
-	public function compare( Definition $definition, SourceHost $source, CatalogSnapshot $catalog, array $old_prices, PriceContext $prices ): HostPrices {
+	public function compare( Definition $definition, SourceHost $source, CatalogSnapshot $catalog, array $old_prices, array $mapping, PriceContext $prices ): HostPrices {
 		$host = $catalog->product( $source->id );
 
 		if ( null === $host || array() === $source->groups ) {
@@ -47,6 +49,7 @@ final readonly class PriceComparison {
 
 		$possible   = array_product( array( $offered, ...array_map( count( ... ), $answers ), count( HostPrices::QUANTITIES ) ) );
 		$old        = new LegacyPrices( $source->groups, $prices->decimals );
+		$expected   = new LegacyPrices( $source->groups, $prices->decimals, array_map( static fn( SourceGroup $group ): array => array_filter( array_map( static fn( Decision $decision ): ?string => $decision->price, $mapping[ $group->field_id ] ?? array() ), is_string( ... ) ), $source->groups ) );
 		$prices     = new PriceContext( $prices->currency, $prices->decimals, $prices->tax_included );
 		$catalog    = self::prices_only( $catalog );
 		$selections = array();
@@ -61,11 +64,13 @@ final readonly class PriceComparison {
 				}
 			}
 
+			$price        = $old_prices[ $base['variationId'] ?? $host->id ] ?? '';
 			$selections[] = array(
 				'variationId' => $base['variationId'],
 				'attributes'  => $base['attributes'],
 				'answers'     => $combination,
-				'old'         => array_map( static fn( int $quantity ): ?int => $old->line( $old_prices[ $base['variationId'] ?? $host->id ] ?? '', $combination, $quantity ), HostPrices::QUANTITIES ),
+				'old'         => array_map( static fn( int $quantity ): ?int => $old->line( $price, $combination, $quantity ), HostPrices::QUANTITIES ),
+				'expected'    => array_map( static fn( int $quantity ): ?int => $expected->line( $price, $combination, $quantity ), HostPrices::QUANTITIES ),
 				'new'         => array_map(
 					fn( int $quantity ): ?int => $this->evaluator->evaluate( array( $definition ), Selection::of( $host->id, $base['variationId'], $base['attributes'], $quantity, $definition->key(), $chosen, array(), array() ), $catalog, $prices, Clock::now()->setTimezone( wp_timezone() ) )->subtotal,
 					HostPrices::QUANTITIES

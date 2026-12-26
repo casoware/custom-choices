@@ -203,6 +203,25 @@ $quiet: #50575e;
 	}
 }
 
+.cwchoice-import .cwchoice-own {
+	align-self: end;
+	min-height: 30px;
+	color: $quiet;
+	line-height: 30px;
+}
+
+.cwchoice-import .cwchoice-fields .cwchoice-problems,
+.cwchoice-import .cwchoice-fields .cwchoice-changed {
+	flex: 1 0 100%;
+	margin: 0;
+}
+
+.cwchoice-import .cwchoice-changes {
+	margin: 6px 0;
+	padding-inline-start: 18px;
+	list-style: disc;
+}
+
 .cwchoice-import .cwchoice-candidates {
 	margin: 0 0 6px;
 }

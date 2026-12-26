@@ -5,8 +5,10 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Import;
 
 use Casoware\CustomChoices\Catalog\FoundProduct;
+use Casoware\CustomChoices\Catalog\ShopNumber;
 use Casoware\CustomChoices\Engine\Catalog\StockStatus;
 use Casoware\CustomChoices\Engine\Json;
+use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Storage\StoredDefinition;
 use stdClass;
 
@@ -100,6 +102,56 @@ final readonly class PlannedHost {
 		return $this->mapping[ $group->field_id ][ $option->index ] ?? null;
 	}
 
+	/** What the option costs now, in minor units. */
+	public function old_amount( SourceOption $option ): int {
+		return ShopNumber::amount( $option->price, $this->shop['decimals'] ) ?? 0;
+	}
+
+	/** What the part costs as this option in the definition, in minor units. Null when the option is not a part. */
+	public function new_amount( SourceGroup $group, SourceOption $option ): ?int {
+		$decision = $this->decision( $group, $option );
+
+		return match ( true ) {
+			Decision::PART !== $decision?->use => null,
+			null === $decision->price          => $this->old_amount( $option ),
+			default                            => ShopNumber::amount( $decision->price, $this->shop['decimals'] ),
+		};
+	}
+
+	/** The new amount as decimal text, empty when the option is not a part. */
+	public function new_price( SourceGroup $group, SourceOption $option ): string {
+		$amount = $this->new_amount( $group, $option );
+
+		return null === $amount ? '' : Money::format( $amount, $this->shop['decimals'] );
+	}
+
+	/**
+	 * Options whose price the reviewer has changed. A price that is the one of the old option again is no change.
+	 *
+	 * @return list<array{group: SourceGroup, option: SourceOption, old: int, new: int}>
+	 */
+	public function price_changes(): array {
+		$changes = array();
+
+		foreach ( $this->source->groups as $group ) {
+			foreach ( $group->options as $option ) {
+				$old = $this->old_amount( $option );
+				$new = $this->new_amount( $group, $option );
+
+				if ( null !== $new && $old !== $new ) {
+					$changes[] = array(
+						'group'  => $group,
+						'option' => $option,
+						'old'    => $old,
+						'new'    => $new,
+					);
+				}
+			}
+		}
+
+		return $changes;
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */
@@ -177,6 +229,7 @@ final readonly class PlannedHost {
 			'visible'    => $option->is_visible,
 			'price'      => $option->price,
 			'priceType'  => $option->price_type,
+			'newPrice'   => Decision::PART === $decision?->use ? $this->new_price( $group, $option ) : null,
 			'approved'   => $decision?->to_array(),
 			'candidates' => null === $decision ? array_map( self::product( ... ), $this->candidates[ $option->label ] ?? array() ) : array(),
 			'part'       => null === $part || null === $this->facts ? null : self::product( $part ) + array(
@@ -198,6 +251,8 @@ final readonly class PlannedHost {
 			'status'   => $found->status,
 			'mode'     => $found->mode->value,
 			'stock'    => $found->pool?->quantity,
+			// What a shopper pays for it alone, in minor units.
+			'ownPrice' => $found->product->alone()->active_price,
 			'problems' => array_map( static fn( \BackedEnum $code ): string => (string) $code->value, $found->problems ),
 		);
 	}

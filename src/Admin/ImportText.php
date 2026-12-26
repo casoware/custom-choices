@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\ImportPlan;
@@ -75,7 +76,7 @@ final class ImportText {
 			'global_group'           => __( 'A group for many products applies to this one as well. It would go on charging.', 'casoware-custom-choices' ),
 			'scope_unknown'          => __( 'Nobody has said whether there are groups for many products. Such a group could go on charging.', 'casoware-custom-choices' ),
 			'scope_contradicted'     => __( 'You said that there are no groups for many products, but this store has some.', 'casoware-custom-choices' ),
-			'price_differs'          => __( 'Some prices would change. See the comparison below.', 'casoware-custom-choices' ),
+			'price_differs'          => __( 'Some prices would change although nobody has decided it. See the comparison below.', 'casoware-custom-choices' ),
 			'nothing_to_compare'     => __( 'No price could be compared, because the product cannot be bought in any form.', 'casoware-custom-choices' ),
 			'incomplete'             => __( 'There are too many selections to compare every price.', 'casoware-custom-choices' ),
 			'not_published'          => __( 'The product is not published. It is only listed.', 'casoware-custom-choices' ),
@@ -97,6 +98,28 @@ final class ImportText {
 			'not_stored'             => __( 'The database did not keep the change.', 'casoware-custom-choices' ),
 			default                  => null,
 		};
+	}
+
+	/** Why the text in the field of a price cannot be used. */
+	public static function bad_price(): string {
+		return sprintf(
+			/* translators: %s: amount as the shop writes it, such as 4.50. */
+			__( 'Enter the price as an amount such as %s, not below zero and without a separator for thousands.', 'casoware-custom-choices' ),
+			self::amount( 450 )
+		);
+	}
+
+	/** An amount in minor units as somebody types it in this shop. */
+	public static function amount( int $minor ): string {
+		return wc_format_localized_price( Money::format( $minor, wc_get_price_decimals() ) );
+	}
+
+	/** What a product costs when it is bought alone. */
+	public static function own_price( ?int $minor ): string {
+		return null === $minor
+			? __( 'No price of its own', 'casoware-custom-choices' )
+			/* translators: %s: price. */
+			: sprintf( __( '%s on its own', 'casoware-custom-choices' ), ImportForm::money( $minor ) );
 	}
 
 	/** Reasons that are about the form of the data. */

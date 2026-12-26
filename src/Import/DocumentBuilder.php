@@ -141,6 +141,7 @@ final class DocumentBuilder {
 		}
 
 		if ( Decision::PART === $decision?->use ) {
+			$amount           = ShopNumber::amount( $decision->price ?? $option->price, $decimals ) ?? 0;
 			$data['bindings'] = array(
 				(object) (
 					array(
@@ -150,9 +151,9 @@ final class DocumentBuilder {
 							'per'   => 'host',
 							'count' => 1,
 						),
-						'price'       => (object) ( $option->is_paid() ? array(
+						'price'       => (object) ( $amount > 0 ? array(
 							'mode'   => 'fixed',
-							'amount' => ShopNumber::amount( $option->price, $decimals ) ?? 0,
+							'amount' => $amount,
 						) : array( 'mode' => 'included' ) ),
 						'fulfillment' => $decision->fulfillment,
 					) + ( null === $decision->variation_id ? array() : array(

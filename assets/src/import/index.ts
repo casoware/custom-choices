@@ -10,6 +10,7 @@ interface Found {
 	id: number;
 	name: string;
 	sku: string;
+	price: { text: string } | null;
 }
 
 declare global {
@@ -68,12 +69,13 @@ async function suggest( list: HTMLElement, text: string ): Promise< void > {
 		} );
 		const { items = [] }: { items?: Found[] } = await answer.json();
 		list.replaceChildren(
-			...items.map( ( { id, name, sku } ) => {
+			...items.map( ( { id, name, sku, price } ) => {
 				const entry = document.createElement( 'option' );
 				entry.value = `#${ id }`;
 				entry.label = [ name, sku, entry.value ]
 					.filter( Boolean )
 					.join( ' · ' );
+				entry.dataset.price = price?.text;
 				return entry;
 			} )
 		);
@@ -82,8 +84,36 @@ async function suggest( list: HTMLElement, text: string ): Promise< void > {
 	}
 }
 
+/**
+ * Beside the price of the option, what the product costs alone. Of one that nobody has suggested it is not known
+ * before the decision is saved.
+ *
+ * @param option
+ */
+function followProduct( option: Element ): void {
+	const field = option.querySelector< HTMLInputElement >( 'input[list]' );
+	const own = option.querySelector< HTMLElement >( '[data-cwchoice-own]' );
+
+	if ( ! field || ! own ) {
+		return;
+	}
+
+	const saved = { product: field.value, text: own.textContent };
+	field.addEventListener( 'input', () => {
+		const price = Array.from(
+			found?.querySelectorAll( 'option' ) ?? []
+		).find( ( { value } ) => value === field.value )?.dataset.price;
+		const suggested = price
+			? own.dataset.cwchoiceOwn?.replace( '%s', () => price )
+			: '';
+		own.textContent =
+			field.value === saved.product ? saved.text : ( suggested ?? '' );
+	} );
+}
+
 root?.querySelectorAll( '[data-cwchoice-option]' ).forEach( ( option ) => {
 	showFields( option );
+	followProduct( option );
 	option.addEventListener( 'change', () => showFields( option ) );
 
 	// A suggestion is text without the script, and a button with it.
@@ -101,6 +131,7 @@ root?.querySelectorAll( '[data-cwchoice-option]' ).forEach( ( option ) => {
 
 				if ( field ) {
 					field.value = candidate.dataset.cwchoiceCandidate ?? '';
+					field.dispatchEvent( new Event( 'input' ) );
 					field.focus();
 				}
 			} );

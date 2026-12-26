@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Catalog\ShopNumber;
+use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Import\ImportRefused;
@@ -26,6 +28,9 @@ final readonly class ImportActions {
 	private const MAX_FILE = 16777216;
 
 	private const MAX_TEXT = 200;
+
+	/** Entries that were refused, for the next page. */
+	private const REFUSED = 'cwchoice_import_refused_';
 
 	public function __construct( private Importer $importer ) {}
 
@@ -71,6 +76,20 @@ final readonly class ImportActions {
 	/** Names an option as it was shown, so that a decision never lands on another one. */
 	public static function seen( SourceOption $option ): string {
 		return substr( hash( 'sha256', "$option->index\0$option->label\0$option->price\0$option->price_type" ), 0, 16 );
+	}
+
+	/**
+	 * What was typed for the options that were refused, once.
+	 *
+	 * @return array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}> By ID of
+	 *         the dropdown and index of the option, such as `27:1`.
+	 */
+	public static function refused( int $host_id ): array {
+		$name = self::REFUSED . get_current_user_id();
+		$kept = get_transient( $name );
+		delete_transient( $name );
+
+		return is_array( $kept ) && $host_id === $kept[0] ? $kept[1] : array();
 	}
 
 	/**
@@ -182,7 +201,7 @@ final readonly class ImportActions {
 			return array( 'error', array( __( 'The product is not in the source any more.', 'casoware-custom-choices' ) ) );
 		}
 
-		list( $uses, $parts, $supplied, $seen, $alike ) = array_map( self::map( ... ), array( 'use', 'part', 'supplied', 'seen', 'alike' ) );
+		$seen = self::map( 'seen' );
 
 		// Before anything else, so that no part is created for a form that is out of date.
 		foreach ( $host->source->groups as $group ) {
@@ -194,38 +213,41 @@ final readonly class ImportActions {
 		}
 
 		$creates  = self::text( 'create' );
-		$created  = '' === $creates ? new WP_REST_Response() : self::create_part( $creates );
 		$mapping  = array();
 		$everyone = array();
+		$refused  = array();
 		$problems = array();
 
 		foreach ( $host->source->groups as $group ) {
 			foreach ( $group->options as $option ) {
-				$at = fn( array $values ): string => is_array( $values[ $group->field_id ] ?? null ) && is_string( $values[ $group->field_id ][ $option->index ] ?? null ) ? trim( mb_substr( $values[ $group->field_id ][ $option->index ], 0, self::MAX_TEXT ) ) : '';
+				$decision = $host->decision( $group, $option );
+				$at       = "$group->field_id:$option->index";
 
-				if ( ! $option->is_visible ) {
-					$decision = $host->decision( $group, $option );
-				} elseif ( "$group->field_id:$option->index" === $creates && 201 !== $created->get_status() ) {
-					$decision   = null;
-					$problems[] = "$option->label: " . ( $created->get_data()['message'] ?? '' );
-				} else {
-					try {
-						$part     = "$group->field_id:$option->index" === $creates ? "#{$created->get_data()['id']}" : $at( $parts );
-						$decision = $this->decision( $option, $at( $uses ), $part, $at( $supplied ) );
-					} catch ( ImportRefused $refused ) {
-						$decision   = null;
-						$problems[] = "$option->label: " . ImportText::problem( $refused->problems[0] );
+				if ( $option->is_visible ) {
+					$typed = self::typed( $group->field_id, $option->index );
+					$found = $this->decision( $option, $typed, $at === $creates );
+
+					if ( is_string( $found ) ) {
+						// What was decided before stays.
+						$problems[]     = "$option->label: $found";
+						$refused[ $at ] = array( 'message' => $found ) + $typed;
+					} else {
+						$decision = $found;
+
+						if ( null !== $decision && '1' === $typed['alike'] ) {
+							$everyone[] = array( $option, $decision );
+						}
 					}
 				}
 
 				if ( null !== $decision ) {
 					$mapping[ $group->field_id ][ $option->index ] = $decision;
-
-					if ( '1' === $at( $alike ) ) {
-						$everyone[] = array( $option, $decision );
-					}
 				}
 			}
+		}
+
+		if ( array() !== $refused ) {
+			set_transient( self::REFUSED . get_current_user_id(), array( $host_id, $refused ), HOUR_IN_SECONDS );
 		}
 
 		$this->importer->decide( $host_id, $mapping );
@@ -242,19 +264,41 @@ final readonly class ImportActions {
 	}
 
 	/**
+	 * What the form says about one option.
+	 *
+	 * @return array{use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>} The price is null when the form had no field for it.
+	 */
+	private static function typed( string $field_id, int $index ): array {
+		$text = static function ( string $name ) use ( $field_id, $index ): ?string {
+			$options = self::map( $name )[ $field_id ] ?? null;
+			$value   = is_array( $options ) ? $options[ $index ] ?? null : null;
+
+			return is_string( $value ) ? trim( mb_substr( $value, 0, self::MAX_TEXT ) ) : null;
+		};
+		$new  = self::map( 'new' )[ $field_id ] ?? null;
+		$new  = is_array( $new ) ? $new[ $index ] ?? null : null;
+
+		return array(
+			'use'      => $text( 'use' ) ?? '',
+			'part'     => $text( 'part' ) ?? '',
+			'supplied' => $text( 'supplied' ) ?? '',
+			'price'    => $text( 'price' ),
+			'alike'    => $text( 'alike' ) ?? '',
+			'new'      => is_array( $new ) ? array_filter( $new, is_string( ... ) ) : array(),
+		);
+	}
+
+	/**
 	 * Create a draft for an option for which there is no product yet.
 	 *
-	 * @param string $option ID of its dropdown and its index, such as `27:1`.
+	 * @param array{supplied: string, new: array<string, string>, ...} $typed See typed().
 	 */
-	private static function create_part( string $option ): WP_REST_Response {
-		list( $field_id, $index ) = explode( ':', "$option:" );
-
-		$new     = self::map( 'new' )[ $field_id ][ $index ] ?? null;
-		$new     = is_array( $new ) ? array_filter( $new, is_string( ... ) ) : array();
+	private static function create_part( array $typed ): WP_REST_Response {
+		$new     = $typed['new'];
 		$request = new WP_REST_Request( 'POST', '/casoware-custom-choices/v1/products' );
 		$request->set_body_params(
 			array(
-				'kind'  => 'virtual' === ( self::map( 'supplied' )[ $field_id ][ $index ] ?? '' ) ? 'service' : 'part',
+				'kind'  => 'virtual' === $typed['supplied'] ? 'service' : 'part',
 				'name'  => $new['name'] ?? '',
 				'sku'   => $new['sku'] ?? '',
 				'price' => $new['price'] ?? '',
@@ -265,20 +309,67 @@ final readonly class ImportActions {
 	}
 
 	/**
-	 * @throws ImportRefused When there is no such product.
+	 * What somebody has decided about an option.
+	 *
+	 * @param array{use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>} $typed See typed().
+	 * @param bool $is_new Whether its product has to be created first.
+	 * @return Decision|string|null Null when it is still open. A text says why it cannot be used.
 	 */
-	private function decision( SourceOption $option, string $purpose, string $part, string $supplied ): ?Decision {
-		if ( Decision::PART === $purpose && '' !== $part ) {
-			$found = $this->importer->part( $part )->product;
-
-			return Decision::part( $option->label, $found->parent_id ?? $found->id, null === $found->parent_id ? null : $found->id, $supplied );
+	private function decision( SourceOption $option, array $typed, bool $is_new ): Decision|string|null {
+		if ( Decision::PART !== $typed['use'] ) {
+			return match ( $typed['use'] ) {
+				Decision::ANSWER => Decision::answer( $option->label ),
+				Decision::BASE   => Decision::base( $option->label ),
+				default          => null,
+			};
 		}
 
-		return match ( $purpose ) {
-			Decision::ANSWER => Decision::answer( $option->label ),
-			Decision::BASE   => Decision::base( $option->label ),
-			default          => null,
-		};
+		$decimals = wc_get_price_decimals();
+		$old      = ShopNumber::amount( $option->price, $decimals ) ?? 0;
+		$amount   = null === $typed['price'] ? $old : self::amount( $typed['price'], $decimals );
+
+		// Before the product is created, which cannot be tried a second time with the same SKU.
+		if ( null === $amount ) {
+			return ImportText::bad_price();
+		}
+
+		// An unchanged price stays the one of the old option, whatever that is later.
+		$price = $amount === $old ? null : Money::format( $amount, $decimals );
+		$part  = $typed['part'];
+
+		if ( $is_new ) {
+			$created = self::create_part( $typed );
+
+			if ( 201 !== $created->get_status() ) {
+				return (string) ( $created->get_data()['message'] ?? '' );
+			}
+
+			$part = "#{$created->get_data()['id']}";
+		}
+
+		if ( '' === $part ) {
+			return null === $price ? null : __( 'Enter the product as well. The price is saved together with it.', 'casoware-custom-choices' );
+		}
+
+		try {
+			$found = $this->importer->part( $part )->product;
+		} catch ( ImportRefused $refused ) {
+			return ImportText::problem( $refused->problems[0] );
+		}
+
+		return Decision::part( $option->label, $found->parent_id ?? $found->id, null === $found->parent_id ? null : $found->id, $typed['supplied'], $price );
+	}
+
+	/**
+	 * An amount as the shop writes it, in minor units. Like the price fields of WooCommerce it takes no separator for
+	 * thousands, because "4.500" means different things in different shops.
+	 *
+	 * @return int|null Null when it is not an amount, is below zero or has more decimals than the currency.
+	 */
+	private static function amount( string $text, int $decimals ): ?int {
+		$point = preg_quote( wc_get_price_decimal_separator(), '/' );
+
+		return 1 === preg_match( "/^([0-9]*)(?:$point([0-9]{0,$decimals}))?$/D", $text, $digits ) ? ShopNumber::amount( $digits[1] . '.' . ( $digits[2] ?? '' ), $decimals ) : null;
 	}
 
 	/** @return array{string, list<string>} */

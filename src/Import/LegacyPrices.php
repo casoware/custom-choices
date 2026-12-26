@@ -8,7 +8,8 @@ namespace Casoware\CustomChoices\Import;
  * What a shopper pays today for a product with dropdowns, computed from the source alone: the price of the product plus
  * the amount of every chosen option, times the quantity, rounded once for the line.
  *
- * It is the second opinion about the new prices, so it shares no code with what computes those, and must not.
+ * It is the second opinion about the new prices, so it shares no code with what computes those, and must not. With the
+ * prices that a reviewer has changed, it says what the new definition is expected to charge.
  */
 final readonly class LegacyPrices {
 	/** Millionths, as whole numbers. */
@@ -17,8 +18,9 @@ final readonly class LegacyPrices {
 	/**
 	 * @param list<SourceGroup> $groups
 	 * @param int               $decimals Of the currency.
+	 * @param array<int, array<int, string>> $changed Prices instead of those in the source, by position of the group and index of the option.
 	 */
-	public function __construct( private array $groups, private int $decimals ) {}
+	public function __construct( private array $groups, private int $decimals, private array $changed = array() ) {}
 
 	/**
 	 * @param string         $price   Of one unit of the product, as the shop has it.
@@ -33,7 +35,7 @@ final readonly class LegacyPrices {
 		$total = self::scaled( $price );
 
 		foreach ( $answers as $at => $index ) {
-			$added = null === $index ? 0 : self::scaled( $this->groups[ $at ]->options[ $index ]->price );
+			$added = null === $index ? 0 : self::scaled( $this->changed[ $at ][ $index ] ?? $this->groups[ $at ]->options[ $index ]->price );
 			$total = null === $total || null === $added ? null : $total + $added;
 		}
 

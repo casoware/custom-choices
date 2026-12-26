@@ -44,9 +44,15 @@ An option **without an amount** can be:
 An option **with an amount** always needs a product. Enter its SKU, or its ID as `#123`. While you type, products are suggested. A similar name does not prove that it is the same thing, so nothing is chosen for you.
 
 - If the product does not exist yet, **create it** below the field. It is a draft, sold only as a part of others. Publish it before you switch.
-- The price stays the amount of the old option, whatever the product costs on its own.
+- **Price as this option** is what the customer pays when the option is chosen here. It starts with the amount of the old option, 0 for a free one, and you can change it. Beside it stands what the product costs on its own now, a sale included. Selling it on its own at that price goes on as before.
 - The old option was only a text. From now on every sale takes one from the stock of the product, if its stock is counted.
 - **The same for every undecided option with this name and amount** saves work when many products have the same option. You still approve each product.
+
+Enter a price with the decimal separator of your shop and without one for thousands. When a price or a product cannot be used, the message stands at the option, what you typed stays in the form, and the decision from before is still there. The other options are saved.
+
+A price that you have not touched follows the old dropdown: when somebody changes the amount there, the import takes the new one. A price that you have set stays as you set it. In both cases the approval ends, and the screen shows the old and the new price again.
+
+The import does not ask for a percentage or an amount off the price of the product. Change the definition after the switch for that.
 
 Hidden options stay hidden. The text, the order, the preselected option and whether an answer is required are taken over.
 
@@ -63,19 +69,21 @@ These stop the product, and the screen says why:
 
 When every option has a decision, the import calculates the price of every selection, for one and for two units: once from the old dropdowns and once from the new definition. The two calculations share no code. If a single price differs, the product cannot be approved.
 
+A price that you have changed on purpose is expected to differ, by exactly that change. The table shows the price of today beside the new one and says *Changed by you*. Any other difference still stops the product.
+
 Of a product with very many combinations, up to 1,000 selections are compared, and every option is in at least one of them. The screen says so and asks whether you agree.
 
 Taxes, coupons and shipping are not part of the comparison. If a part has another tax class than the main product, the screen warns you.
 
-You can download the plan of all products, as a table for a spreadsheet or as JSON with every detail.
+You can download the plan of all products, as a table for a spreadsheet or as JSON with every detail. *Price* is the amount of the old option, and *New price*, the last column, the one of the definition.
 
 ## 5. Approve and store the draft
 
-**Approve** records that you have seen the options, the products behind them and the prices. The approval ends by itself when any of this changes, for example the old dropdowns, the SKU of a part or your answer about the groups.
+**Approve** records that you have seen the options, the products behind them and the prices. Above the button is a list of every option whose price you have changed, with the old and the new amount. The approval ends by itself when any of this changes, for example the old dropdowns, a price as an option, the SKU of a part or your answer about the groups.
 
 **Store the draft** creates the definition. It is for no product yet, so the shop does not change. You can open it in the editor and look at the preview. If you change it there, approve the import and store the draft again; this replaces your changes.
 
-In the list you can approve and store several products together.
+In the list you can approve and store several products together. The column *Prices* says where you have changed some.
 
 ## 6. Switch
 

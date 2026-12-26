@@ -182,6 +182,8 @@ final readonly class ImportList {
 		return match ( true ) {
 			/* translators: %d: number of selections. */
 			$different > 0                 => sprintf( _n( '%d differs', '%d differ', $different, 'casoware-custom-choices' ), $different ),
+			/* translators: %d: number of selections. */
+			$host->prices->changed > 0     => sprintf( _n( '%d changed by you', '%d changed by you', $host->prices->changed, 'casoware-custom-choices' ), $host->prices->changed ),
 			$host->prices->is_incomplete() => __( 'The same, as far as compared', 'casoware-custom-choices' ),
 			default                        => __( 'All the same', 'casoware-custom-choices' ),
 		};

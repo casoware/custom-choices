@@ -22,6 +22,8 @@ final readonly class Decision {
 
 	/**
 	 * @param string|null $fulfillment One of FULFILLMENTS for a part.
+	 * @param string|null $price       What a part costs as this option when the reviewer has changed it, as decimal text such as "4.50".
+	 *                                 Null for the amount of the old option.
 	 */
 	private function __construct(
 		public string $label,
@@ -29,6 +31,7 @@ final readonly class Decision {
 		public ?int $product_id = null,
 		public ?int $variation_id = null,
 		public ?string $fulfillment = null,
+		public ?string $price = null,
 	) {}
 
 	public static function answer( string $label ): self {
@@ -39,8 +42,8 @@ final readonly class Decision {
 		return new self( $label, self::BASE );
 	}
 
-	public static function part( string $label, int $product_id, ?int $variation_id, string $fulfillment ): self {
-		return new self( $label, self::PART, $product_id, $variation_id, in_array( $fulfillment, self::FULFILLMENTS, true ) ? $fulfillment : self::FULFILLMENTS[0] );
+	public static function part( string $label, int $product_id, ?int $variation_id, string $fulfillment, ?string $price = null ): self {
+		return new self( $label, self::PART, $product_id, $variation_id, in_array( $fulfillment, self::FULFILLMENTS, true ) ? $fulfillment : self::FULFILLMENTS[0], $price );
 	}
 
 	/** The product or variation that is sold. */
@@ -59,6 +62,7 @@ final readonly class Decision {
 				'productId'   => $this->product_id,
 				'variationId' => $this->variation_id,
 				'fulfillment' => $this->fulfillment,
+				'price'       => $this->price,
 			),
 			static fn( int|string|null $value ): bool => null !== $value
 		);
@@ -75,8 +79,13 @@ final readonly class Decision {
 		return match ( $data['use'] ?? null ) {
 			self::ANSWER => self::answer( $label ),
 			self::BASE   => self::base( $label ),
-			self::PART   => is_int( $data['productId'] ?? null ) && is_int( $data['variationId'] ?? 0 ) ? self::part( $label, $data['productId'], $data['variationId'] ?? null, (string) ( $data['fulfillment'] ?? '' ) ) : null,
+			self::PART   => is_int( $data['productId'] ?? null ) && is_int( $data['variationId'] ?? 0 ) && self::is_price( $data['price'] ?? null ) ? self::part( $label, $data['productId'], $data['variationId'] ?? null, (string) ( $data['fulfillment'] ?? '' ), $data['price'] ?? null ) : null,
 			default      => null,
 		};
+	}
+
+	/** Whether a stored price can be used. Decisions without one are as good. */
+	private static function is_price( mixed $price ): bool {
+		return null === $price || ( is_string( $price ) && 1 === preg_match( '/^[0-9]+(?:\.[0-9]+)?$/D', $price ) );
 	}
 }

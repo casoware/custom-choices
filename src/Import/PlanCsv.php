@@ -6,7 +6,7 @@ namespace Casoware\CustomChoices\Import;
 
 /** A plan as a table for a spreadsheet: one row for each option. Names of columns and states stay the same in every language. */
 final class PlanCsv {
-	private const COLUMNS = array( 'Product ID', 'SKU', 'Name', 'Visibility', 'State', 'Dropdown ID', 'Dropdown', 'Required', 'Option', 'Label', 'Visible', 'Price type', 'Price', 'Decision', 'Part ID', 'Part SKU', 'Supplied', 'Compared prices', 'Different prices', 'Problems' );
+	private const COLUMNS = array( 'Product ID', 'SKU', 'Name', 'Visibility', 'State', 'Dropdown ID', 'Dropdown', 'Required', 'Option', 'Label', 'Visible', 'Price type', 'Price', 'Decision', 'Part ID', 'Part SKU', 'Supplied', 'Compared prices', 'Different prices', 'Problems', 'New price' );
 
 	/** Characters with which a spreadsheet starts a formula. */
 	private const FORMULA = '/^[\s\x00-\x1F]*[=+\-@|%]/u';
@@ -20,7 +20,7 @@ final class PlanCsv {
 
 			// Metadata that cannot be read has no options, and has to be seen all the same.
 			if ( array() === $host->source->groups ) {
-				$lines[] = array( ...$product, ...array_fill( 0, 12, '' ), ...$prices, self::problems( $host, null, null ) );
+				$lines[] = array( ...$product, ...array_fill( 0, 12, '' ), ...$prices, self::problems( $host, null, null ), '' );
 			}
 
 			foreach ( $host->source->groups as $group ) {
@@ -43,6 +43,7 @@ final class PlanCsv {
 						$decision->fulfillment ?? '',
 						...$prices,
 						self::problems( $host, $group, $option ),
+						$host->new_price( $group, $option ),
 					);
 				}
 			}

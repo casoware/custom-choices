@@ -111,7 +111,7 @@ final class ImportScreenTest extends StoreTestCase {
 			$rows[] = $row;
 		}
 
-		$this->assertSame( array( 20 ), array_values( array_unique( array_map( count( ... ), $rows ) ) ) );
+		$this->assertSame( array( 21 ), array_values( array_unique( array_map( count( ... ), $rows ) ) ) );
 		$this->assertSame( array( "'=1+1", "'+2", "'-3", "'@SUM(A1)", "'\t=4", "' =5", 'Five, "six"' ), array_column( array_slice( $rows, 1, 7 ), 9 ) );
 		$this->assertSame( "'=cmd", $rows[1][6] );
 		$this->assertSame( array( 'id:' . self::FIELD, 'unmapped_component/undecided' ), array( $rows[1][5], $rows[1][19] ) );

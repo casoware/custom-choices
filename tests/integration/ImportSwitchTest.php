@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Tests\Integration;
 
+use Casoware\CustomChoices\Admin\ImportActions;
+use Casoware\CustomChoices\Admin\ImportForm;
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Import\Decision;
@@ -195,6 +197,59 @@ final class ImportSwitchTest extends StoreTestCase {
 		$variation->set_attributes( array( 'ends' => $value ) );
 		$variation->save();
 		wp_cache_flush();
+	}
+
+	public function test_a_changed_price_reaches_the_shopper_and_explains_no_other_difference(): void {
+		$field = '90000000000000027';
+		$send  = function ( string $price ) use ( $field ): void {
+			$options  = $this->importer->plan( array( 800 ) )->host( 800 )->source->groups[0]->options;
+			$_POST    = array(
+				'do'            => 'decide',
+				'host'          => '800',
+				'_wpnonce'      => wp_create_nonce( ImportForm::nonce( 'decide', 800 ) ),
+				'seen'          => array( $field => array_map( ImportActions::seen( ... ), $options ) ),
+				'use'           => array( $field => array( 'base', 'part' ) ),
+				'part'          => array( $field => array( '', '#810' ) ),
+				'supplied'      => array( $field => array( '', 'loose' ) ),
+				'price'         => array( $field => array( '', $price ) ),
+				ImportForm::END => '1',
+			);
+			$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- The test is the form.
+			$this->assertNotNull( $this->capture( static fn() => do_action( 'admin_post_' . ImportForm::ACTION ) )['redirect'] ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- As admin-post.php does.
+		};
+
+		foreach ( array( '', '-1', '4.505', '1,234', '4.5x' ) as $bad ) {
+			$send( $bad );
+			$this->assertSame( array( '27:1' ), str_replace( $field, '27', array_keys( ImportActions::refused( 800 ) ) ), $bad );
+		}
+
+		$send( '4.00' );
+		$this->assertSame( HostState::APPLIED, $this->status_of( 800 ), 'Nothing has changed, so the approval is still good.' );
+		$send( '4.50' );
+		$this->refused( fn() => $this->importer->activate( 800 ), 'stale_revision', 'not_applied' );
+		$this->refused( fn() => $this->importer->apply( array( 800 ) ), 'stale_revision', 'not_approved' );
+
+		$host = $this->importer->plan( array( 800 ) )->host( 800 );
+		$this->assertSame( array( array( 400, 450 ) ), array_map( static fn( array $change ): array => array( $change['old'], $change['new'] ), $host->price_changes() ) );
+		$this->assertSame( array(), $host->prices->differences );
+		$this->assertGreaterThan( 0, $host->prices->changed );
+		$this->importer->approve( array( 800 => $host->digest ) );
+		$this->importer->apply( array( 800 ) );
+		$this->importer->activate( 800 );
+		$this->be_customer();
+		LiveCart::add( ImportStore::selection( 800, 1, 1, 2, 801, self::DESK ) );
+		$this->next_request();
+		$this->assertSame( array( 6000, 900 ), array_column( array_values( LiveCart::rows() )[0], 3 ) );
+
+		// A definition rounds each unit, and the shop rounds the line. The change of another price does not hide that.
+		$this->be_manager();
+		$this->importer->decide( 850, array( $field => array( Decision::base( 'Base' ), Decision::part( 'Loose', 810, null, 'loose', '4.50' ) ) ) );
+		$this->assertSame( array(), $this->importer->plan( array( 850 ) )->host( 850 )->blocking() );
+		update_post_meta( 850, '_price', '9.005' );
+		update_post_meta( 850, '_regular_price', '9.005' );
+		wp_cache_flush();
+		$digest = $this->importer->plan( array( 850 ) )->host( 850 )->digest;
+		$this->refused( fn() => $this->importer->approve( array( 850 => $digest ) ), 'unsupported_price_type', 'price_differs' );
 	}
 
 	public function test_carts_and_orders_from_before_and_after(): void {
