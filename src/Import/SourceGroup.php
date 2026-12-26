@@ -16,6 +16,7 @@ final readonly class SourceGroup {
 	 * @param int|null           $default_index The option that is preselected. Null when there is none, or not a possible one.
 	 * @param list<SourceOption> $options       Hidden ones included.
 	 * @param list<string>       $unknown       Names of properties that are not imported.
+	 * @param array<string, string> $dropped    Those of them that a shopper would notice, with their value.
 	 */
 	public function __construct(
 		public int $host_id,
@@ -30,6 +31,7 @@ final readonly class SourceGroup {
 		public ?int $default_index,
 		public array $options,
 		public array $unknown,
+		public array $dropped = array(),
 	) {
 		$this->key = "$host_id/local/$field_id";
 	}

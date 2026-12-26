@@ -43,7 +43,8 @@ An option **without an amount** can be:
 
 An option **with an amount** always needs a product. Enter its SKU, or its ID as `#123`. While you type, products are suggested. A similar name does not prove that it is the same thing, so nothing is chosen for you.
 
-- If the product does not exist yet, **create it** below the field. It is a draft, sold only as a part of others. Publish it before you switch.
+- If the product does not exist yet, **create it** below the field. It is a draft, [sold only as a part of others](component-only.md), and opens in a new tab, where you finish it. The option waits for it: publish the product and reload the import screen. You need not save the decisions again. Its own price does not change what the customer pays for the option.
+- When a product cannot be a part yet, the screen says why at the option, with a link to repair it: it or its variable product is a draft, private, scheduled or in the trash, it has no price or SKU, or it is not approved as a part. You can approve before that is done, but not switch. Above both buttons stands what is still missing, also at the main product, for example variations without a SKU. A part without a price is the exception, because nothing can be compared.
 - **Price as this option** is what the customer pays when the option is chosen here. It starts with the amount of the old option, 0 for a free one, and you can change it. Beside it stands what the product costs on its own now, a sale included. Selling it on its own at that price goes on as before.
 - The old option was only a text. From now on every sale takes one from the stock of the product, if its stock is counted.
 - **The same for every undecided option with this name and amount** saves work when many products have the same option. You still approve each product.
@@ -65,11 +66,15 @@ These stop the product, and the screen says why:
 - products that are not published, or neither simple nor variable. They are listed and left alone.
 - data that does not have the expected form
 
+Other settings of the dropdown that a customer would notice, such as a name that was shown as a heading, are listed at it. They do not stop the product.
+
 ## 4. Compare the prices
 
 When every option has a decision, the import calculates the price of every selection, for one and for two units: once from the old dropdowns and once from the new definition. The two calculations share no code. If a single price differs, the product cannot be approved.
 
 A price that you have changed on purpose is expected to differ, by exactly that change. The table shows the price of today beside the new one and says *Changed by you*. Any other difference still stops the product.
+
+When a price cannot be calculated yet, the table says *not known yet*, and above it stands which option is the cause and what its product lacks. The product cannot be approved until then.
 
 Of a product with very many combinations, up to 1,000 selections are compared, and every option is in at least one of them. The screen says so and asks whether you agree.
 

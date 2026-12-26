@@ -177,11 +177,14 @@ final readonly class ImportList {
 			return '–';
 		}
 
-		$different = count( $host->prices->differences );
+		$unknown   = $host->prices->unknown;
+		$different = count( $host->prices->differences ) - $unknown;
 
 		return match ( true ) {
 			/* translators: %d: number of selections. */
 			$different > 0                 => sprintf( _n( '%d differs', '%d differ', $different, 'casoware-custom-choices' ), $different ),
+			/* translators: %d: number of selections. */
+			$unknown > 0                   => sprintf( _n( '%d cannot be calculated yet', '%d cannot be calculated yet', $unknown, 'casoware-custom-choices' ), $unknown ),
 			/* translators: %d: number of selections. */
 			$host->prices->changed > 0     => sprintf( _n( '%d changed by you', '%d changed by you', $host->prices->changed, 'casoware-custom-choices' ), $host->prices->changed ),
 			$host->prices->is_incomplete() => __( 'The same, as far as compared', 'casoware-custom-choices' ),

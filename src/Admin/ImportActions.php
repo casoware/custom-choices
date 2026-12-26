@@ -51,12 +51,15 @@ final readonly class ImportActions {
 		// Decisions that did not arrive would look as if somebody had taken them back.
 		if ( '1' !== self::text( ImportForm::END ) ) {
 			ImportForm::say( 'error', array( __( 'The form did not arrive as a whole, so nothing was saved. The setting max_input_vars or the size limit of PHP may be too small.', 'casoware-custom-choices' ) ) );
-			self::back( $host_id );
+			self::go( ImportPage::url( $host_id ) );
 		}
+
+		$to = ImportPage::url( $host_id );
 
 		try {
 			$said = $this->run( $operation, $host_id );
-			ImportForm::say( ...$said );
+			$to   = $said[2] ?? $to;
+			ImportForm::say( $said[0], $said[1] );
 		} catch ( NotAllowed ) {
 			self::forbid();
 		} catch ( Unreadable $error ) {
@@ -70,7 +73,7 @@ final readonly class ImportActions {
 			ImportForm::say( 'error', array( __( 'That did not work. What the shop sells is as the status says; the log of WooCommerce has the reason.', 'casoware-custom-choices' ) ) );
 		}
 
-		self::back( $host_id );
+		self::go( $to );
 	}
 
 	/** Names an option as it was shown, so that a decision never lands on another one. */
@@ -93,7 +96,7 @@ final readonly class ImportActions {
 	}
 
 	/**
-	 * @return array{string, list<string>} What to say.
+	 * @return array{0: string, 1: list<string>, 2?: string} What to say, and where when it is not the screen of the product.
 	 */
 	private function run( string $operation, int $host_id ): array {
 		return match ( $operation ) {
@@ -192,7 +195,7 @@ final readonly class ImportActions {
 		exit;
 	}
 
-	/** @return array{string, list<string>} */
+	/** @return array{0: string, 1: list<string>, 2?: string} */
 	private function decide( int $host_id ): array {
 		NotAllowed::check( $host_id );
 		$host = $this->importer->plan( array( $host_id ) )->host( $host_id );
@@ -213,6 +216,7 @@ final readonly class ImportActions {
 		}
 
 		$creates  = self::text( 'create' );
+		$draft    = null;
 		$mapping  = array();
 		$everyone = array();
 		$refused  = array();
@@ -233,6 +237,7 @@ final readonly class ImportActions {
 						$refused[ $at ] = array( 'message' => $found ) + $typed;
 					} else {
 						$decision = $found;
+						$draft    = $at === $creates ? $found?->part_id() : $draft;
 
 						if ( null !== $decision && '1' === $typed['alike'] ) {
 							$everyone[] = array( $option, $decision );
@@ -260,7 +265,14 @@ final readonly class ImportActions {
 			$said[] = sprintf( _n( 'The same was decided on %d other product. Look at it before you approve it.', 'The same was decided on %d other products. Look at each before you approve it.', $count, 'casoware-custom-choices' ), $count );
 		}
 
-		return array( array() === $problems ? 'success' : 'error', array( ...$problems, ...$said ) );
+		if ( null === $draft ) {
+			return array( array() === $problems ? 'success' : 'error', array( ...$problems, ...$said ) );
+		}
+
+		$said[] = __( 'The new product is a draft. Finish and publish it, then reload this page. If no new tab has opened, use the link at the option.', 'casoware-custom-choices' );
+
+		// The script of the page opens the draft in a tab of its own.
+		return array( array() === $problems ? 'success' : 'error', array( ...$problems, ...$said ), add_query_arg( 'created', $draft, ImportPage::url( $host_id ) ) . '#cwchoice-' . str_replace( ':', '-', $creates ) );
 	}
 
 	/**
@@ -416,9 +428,9 @@ final readonly class ImportActions {
 	private static function refusal( ImportRefused $refused, int $host_id ): array {
 		$lines = array( __( 'Nothing was changed.', 'casoware-custom-choices' ) );
 
-		foreach ( $refused->problems as $problem ) {
+		foreach ( ImportText::lines( $refused->problems ) as list( $text, $problem ) ) {
 			$id      = (int) $problem->path;
-			$lines[] = ( $id > 0 && $id !== $host_id ? get_the_title( $id ) . ': ' : '' ) . ImportText::problem( $problem );
+			$lines[] = ( $id > 0 && $id !== $host_id ? get_the_title( $id ) . ': ' : '' ) . $text;
 		}
 
 		return $lines;
@@ -441,8 +453,8 @@ final readonly class ImportActions {
 		return is_array( $value ) ? map_deep( wp_unslash( $value ), 'sanitize_text_field' ) : array();
 	}
 
-	private static function back( int $host_id ): never {
-		wp_safe_redirect( ImportPage::url( $host_id ) );
+	private static function go( string $to ): never {
+		wp_safe_redirect( $to );
 		exit;
 	}
 

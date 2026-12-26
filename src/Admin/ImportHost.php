@@ -101,9 +101,14 @@ final readonly class ImportHost {
 
 		printf( '<section class="cwchoice-group"><h3>%s <span class="cwchoice-quiet">%s</span></h3>', esc_html( $group->name ), esc_html( implode( ' · ', $facts ) ) );
 
-		if ( array() !== $group->unknown ) {
-			/* translators: %s: names of properties. */
-			printf( '<p class="cwchoice-quiet">%s</p>', esc_html( sprintf( __( 'Not imported: %s', 'casoware-custom-choices' ), implode( ', ', $group->unknown ) ) ) );
+		if ( array() !== $group->dropped ) {
+			printf( '<div class="cwchoice-quiet">%s<ul class="cwchoice-dropped">', esc_html__( 'Settings of the other plugin that are not taken over:', 'casoware-custom-choices' ) );
+
+			foreach ( $group->dropped as $name => $value ) {
+				printf( '<li>%s</li>', esc_html( ImportText::dropped( $name, $value ) ) );
+			}
+
+			echo '</ul></div>';
 		}
 
 		foreach ( $group->options as $option ) {
@@ -132,7 +137,8 @@ final readonly class ImportHost {
 		$problems = array_values( array_filter( $host->problems, static fn( Problem $problem ): bool => $problem->path === $group->key && in_array( $option->index, $problem->options, true ) ) );
 
 		printf(
-			'<fieldset class="cwchoice-option" data-cwchoice-option><legend>%s <span class="cwchoice-price">%s</span></legend><input type="hidden" name="seen%s" value="%s"><div class="cwchoice-fields">',
+			'<fieldset id="%s" class="cwchoice-option" data-cwchoice-option><legend>%s <span class="cwchoice-price">%s</span></legend><input type="hidden" name="seen%s" value="%s"><div class="cwchoice-fields">',
+			esc_attr( $id ),
 			esc_html( $option->label ),
 			esc_html( $option->is_paid() ? '+ ' . self::amount( $option->price ) : __( 'free', 'casoware-custom-choices' ) ),
 			esc_attr( $name ),
@@ -166,7 +172,7 @@ final readonly class ImportHost {
 		}
 
 		if ( null === $typed ) {
-			ImportForm::problems( $problems );
+			self::render_problems( $problems );
 		}
 
 		printf( '<p class="cwchoice-alike"><label><input type="checkbox" name="alike%s" value="1"%s> %s</label></p>', esc_attr( $name ), checked( $typed['alike'] ?? '', '1', false ), esc_html__( 'The same for every undecided option with this name and amount, on all products', 'casoware-custom-choices' ) );
@@ -220,15 +226,7 @@ final readonly class ImportHost {
 	private static function render_part( PlannedHost $host, FoundProduct $part ): void {
 		$product = $part->product;
 		$edited  = $product->parent_id ?? $product->id;
-		$notes   = array(
-			null === $part->pool
-				? __( 'Its stock is not counted.', 'casoware-custom-choices' )
-				: sprintf(
-					/* translators: %d: units in stock. */
-					_n( 'Every sale takes one from its stock, which is %d now. The old option took nothing.', 'Every sale takes one from its stock, which is %d now. The old option took nothing.', (int) $part->pool->quantity, 'casoware-custom-choices' ),
-					(int) $part->pool->quantity
-				),
-		);
+		$notes   = array( ImportText::stock( $part ) );
 
 		if ( null !== $host->facts && $product->tax_class !== $host->facts->product->tax_class ) {
 			$notes[] = __( 'It has another tax class than the main product, so the tax can change.', 'casoware-custom-choices' );
@@ -277,8 +275,125 @@ final readonly class ImportHost {
 			esc_html__( 'The price on its own does not change what the customer pays here. That is the price as this option.', 'casoware-custom-choices' ),
 			esc_attr( "$group->field_id:$option->index" ),
 			esc_html__( 'Create a draft and choose it', 'casoware-custom-choices' ),
-			esc_html__( 'Publish the product before you switch.', 'casoware-custom-choices' )
+			esc_html__( 'It opens in a new tab, where you finish it. The option waits until you publish it.', 'casoware-custom-choices' )
 		);
+	}
+
+	/**
+	 * Problems of one option, with a link to the product that has to be repaired.
+	 *
+	 * @param list<Problem> $problems
+	 */
+	private static function render_problems( array $problems ): void {
+		if ( array() === $problems ) {
+			return;
+		}
+
+		echo '<ul class="cwchoice-problems">';
+
+		foreach ( $problems as $problem ) {
+			printf( '<li class="is-%s">%s', $problem->is_blocking ? 'blocking' : 'note', esc_html( ImportText::problem( $problem ) ) );
+			self::render_repair( $problem->number );
+			echo '</li>';
+		}
+
+		echo '</ul>';
+	}
+
+	/** Where to repair a product: its form, the one of its variable product, or the trash. */
+	private static function render_repair( ?int $product_id ): void {
+		$family  = null !== $product_id && 'product_variation' === get_post_type( $product_id ) ? (int) wp_get_post_parent_id( $product_id ) : (int) $product_id;
+		$is_gone = 'trash' === get_post_status( $family );
+		$link    = 0 === $family ? '' : ( $is_gone ? admin_url( 'edit.php?post_type=product&post_status=trash' ) : (string) get_edit_post_link( $family ) );
+
+		if ( '' !== $link ) {
+			$created = absint( $_GET['created'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- Only marks a link.
+			printf(
+				' <a href="%s" target="_blank"%s>%s<span class="screen-reader-text"> %s</span></a>',
+				esc_url( $link ),
+				$created === $product_id ? ' data-cwchoice-created' : '',
+				$is_gone ? esc_html__( 'Open the trash', 'casoware-custom-choices' ) : esc_html__( 'Edit the product', 'casoware-custom-choices' ),
+				esc_html__( '(opens in a new tab)', 'casoware-custom-choices' )
+			);
+		}
+	}
+
+	/**
+	 * What products lack, with the option for which each of them is.
+	 *
+	 * @param list<Problem> $problems Of parts.
+	 */
+	private static function render_causes( PlannedHost $host, array $problems, bool $is_blocking ): void {
+		$groups = array_column( $host->source->groups, null, 'key' );
+
+		foreach ( $problems as $problem ) {
+			$group = $groups[ $problem->path ];
+			printf( '<li class="is-%s"><strong>%s</strong> %s', $is_blocking ? 'blocking' : 'note', esc_html( "$group->name: {$group->options[ $problem->options[0] ]->label}" ), esc_html( ImportText::problem( $problem ) ) );
+			self::render_repair( $problem->number );
+			echo '</li>';
+		}
+	}
+
+	/**
+	 * What keeps the switch from happening until somebody has finished it: parts, and with them everything else that the
+	 * check of the switch finds, such as variations without a SKU. It stops no approval.
+	 *
+	 * @param bool $is_blocking Whether the button below is the one of the switch.
+	 */
+	private function render_waiting( PlannedHost $host, bool $is_blocking ): void {
+		$waiting = array_values( array_filter( $host->problems, static fn( Problem $problem ): bool => 'part_not_ready' === $problem->reason ) );
+		// The plan names everything that a part lacks, the switch only what it meets first.
+		$known  = array_filter( array_column( $waiting, 'number' ) );
+		$others = array_values( array_filter( $this->importer->missing( $host ), static fn( Problem $problem ): bool => ! in_array( $problem->number, $known, true ) ) );
+
+		if ( array() !== $waiting || array() !== $others ) {
+			$text = match ( true ) {
+				$is_blocking => __( 'The switch is refused until this is done:', 'casoware-custom-choices' ),
+				// It is part of what was approved.
+				in_array( IssueCode::MissingSku, array_column( array( ...$waiting, ...$others ), 'error' ), true ) => __( 'You can approve now, but a new SKU can end the approval. It is better to do this first. It has to be done before the switch:', 'casoware-custom-choices' ),
+				default      => __( 'You can approve now. Before the switch, this has to be done:', 'casoware-custom-choices' ),
+			};
+			printf( '<p>%s</p><ul class="cwchoice-problems">', esc_html( $text ) );
+			self::render_causes( $host, $waiting, $is_blocking );
+
+			foreach ( ImportText::lines( $others ) as list( $line, $problem ) ) {
+				printf( '<li class="is-%s">%s', $is_blocking ? 'blocking' : 'note', esc_html( $line ) );
+				self::render_repair( $problem->number );
+				echo '</li>';
+			}
+
+			echo '</ul>';
+		}
+	}
+
+	/**
+	 * Why prices cannot be calculated: the options that are in such a selection, with what their products lack.
+	 */
+	private static function render_unknown( PlannedHost $host ): void {
+		$unknown = array_filter( $host->prices->differences, HostPrices::is_unknown( ... ) );
+		$causes  = array();
+
+		foreach ( $host->source->groups as $at => $group ) {
+			$chosen = array_filter( array_unique( array_map( static fn( array $selection ): ?int => $selection['answers'][ $at ] ?? null, $unknown ) ), is_int( ... ) );
+
+			foreach ( $host->problems as $problem ) {
+				// The comparison calculates as if every part was published, approved and had a SKU.
+				if ( $group->key === $problem->path && 'part_not_ready' === $problem->reason && array() !== array_intersect( $problem->options, $chosen ) && ! in_array( $problem->error, array( IssueCode::ProductUnavailable, IssueCode::NotAComponent, IssueCode::MissingSku, IssueCode::RequiredChoices ), true ) ) {
+					$causes[] = $problem;
+				}
+			}
+		}
+
+		/* translators: %d: number of selections. */
+		printf( '<p>%s</p><ul class="cwchoice-problems">', esc_html( sprintf( _n( 'The price of %d selection cannot be calculated yet:', 'The prices of %d selections cannot be calculated yet:', count( $unknown ), 'casoware-custom-choices' ), count( $unknown ) ) ) );
+
+		self::render_causes( $host, $causes, true );
+
+		if ( array() === $causes ) {
+			printf( '<li class="is-blocking">%s</li>', esc_html__( 'The price of the product itself or of an option has too many decimals, or a part cannot be sold with this product.', 'casoware-custom-choices' ) );
+		}
+
+		echo '</ul>';
 	}
 
 	private static function render_prices( PlannedHost $host ): void {
@@ -288,16 +403,23 @@ final readonly class ImportHost {
 			return;
 		}
 
-		$different = count( $prices->differences );
+		$unknown   = $prices->unknown;
+		$different = count( $prices->differences ) - $unknown;
 		$changed   = $prices->changed;
 
 		printf( '<h2>%s</h2>', esc_html__( 'Prices before and after', 'casoware-custom-choices' ) );
+
+		if ( $unknown > 0 ) {
+			self::render_unknown( $host );
+		}
+
 		printf(
 			'<p>%s</p>',
 			esc_html(
 				match ( true ) {
 					/* translators: %d: number of selections. */
 					$different > 0 && array() !== $host->price_changes() => sprintf( _n( '%d selection would have another price, and your changes do not explain it.', '%d selections would have another price, and your changes do not explain it.', $different, 'casoware-custom-choices' ), $different ),
+					$unknown > 0             => __( 'Every price that can be calculated is as it should be.', 'casoware-custom-choices' ),
 					/* translators: 1: number of selections with another price. 2: how many were compared. */
 					$changed > 0             => sprintf( _n( '%1$d of %2$d selection has another price, only because you changed it.', '%1$d of %2$d selections have another price, only because you changed it.', count( $prices->selections ), 'casoware-custom-choices' ), $changed, count( $prices->selections ) ) . ( $prices->is_incomplete() ? ' ' . __( 'Not every selection was compared, but every option is among them.', 'casoware-custom-choices' ) : '' ),
 					/* translators: %d: number of selections. */
@@ -309,7 +431,7 @@ final readonly class ImportHost {
 				}
 			)
 		);
-		printf( '<details%s><summary>%s</summary><table class="widefat striped cwchoice-table"><caption class="screen-reader-text">%s</caption><thead><tr>', $different + $changed > 0 ? ' open' : '', esc_html__( 'Show the prices', 'casoware-custom-choices' ), esc_html__( 'Prices before and after', 'casoware-custom-choices' ) );
+		printf( '<details%s><summary>%s</summary><table class="widefat striped cwchoice-table"><caption class="screen-reader-text">%s</caption><thead><tr>', $different + $unknown + $changed > 0 ? ' open' : '', esc_html__( 'Show the prices', 'casoware-custom-choices' ), esc_html__( 'Prices before and after', 'casoware-custom-choices' ) );
 
 		$columns = array( __( 'Selection', 'casoware-custom-choices' ), __( 'One, before', 'casoware-custom-choices' ), __( 'One, after', 'casoware-custom-choices' ), __( 'Two, before', 'casoware-custom-choices' ), __( 'Two, after', 'casoware-custom-choices' ) );
 
@@ -318,7 +440,7 @@ final readonly class ImportHost {
 		}
 
 		echo '</tr></thead><tbody>';
-		$rows = $different > 0 ? $prices->differences : $prices->selections;
+		$rows = array() !== $prices->differences ? $prices->differences : $prices->selections;
 		usort( $rows, static fn( array $a, array $b ): int => HostPrices::is_changed( $b ) <=> HostPrices::is_changed( $a ) );
 
 		foreach ( array_slice( $rows, 0, self::MOST_PRICES ) as $selection ) {
@@ -328,10 +450,10 @@ final readonly class ImportHost {
 
 			foreach ( array_keys( HostPrices::QUANTITIES ) as $at ) {
 				list( $old, $expected, $new ) = array( $selection['old'][ $at ], $selection['expected'][ $at ], $selection['new'][ $at ] );
-				/* translators: %s: price. */
-				$note = in_array( $expected, array( $old, $new ), true ) ? '' : sprintf( __( 'expected: %s', 'casoware-custom-choices' ), ImportForm::money( $expected ) );
-				printf( '<td data-label="%s">%s</td>', esc_attr( $columns[ 2 * $at + 1 ] ), esc_html( ImportForm::money( $old ) ) );
-				printf( '<td data-label="%s">%s%s</td>', esc_attr( $columns[ 2 * $at + 2 ] ), esc_html( ImportForm::money( $new ) ), '' === $note ? '' : ' <span class="cwchoice-quiet">' . esc_html( $note ) . '</span>' );
+
+				$note = null === $expected || null === $new || $expected === $new ? '' : self::difference( $new - $expected, $expected === $old );
+				printf( '<td data-label="%s">%s</td>', esc_attr( $columns[ 2 * $at + 1 ] ), esc_html( null === $old ? __( 'not known', 'casoware-custom-choices' ) : ImportForm::money( $old ) ) );
+				printf( '<td data-label="%s">%s%s</td>', esc_attr( $columns[ 2 * $at + 2 ] ), esc_html( null === $new ? __( 'not known yet', 'casoware-custom-choices' ) : ImportForm::money( $new ) ), '' === $note ? '' : ' <span class="cwchoice-quiet">' . esc_html( $note ) . '</span>' );
 			}
 
 			echo '</tr>';
@@ -346,6 +468,22 @@ final readonly class ImportHost {
 		}
 
 		echo '</details>';
+	}
+
+	/** How far a price is from the right one, which is the one of today unless somebody has changed it. */
+	private static function difference( int $minor, bool $is_from_today ): string {
+		$amount = ImportForm::money( abs( $minor ) );
+
+		return match ( true ) {
+			/* translators: %s: amount. */
+			$is_from_today && $minor > 0 => sprintf( __( '%s more', 'casoware-custom-choices' ), $amount ),
+			/* translators: %s: amount. */
+			$is_from_today               => sprintf( __( '%s less', 'casoware-custom-choices' ), $amount ),
+			/* translators: %s: amount. */
+			$minor > 0                   => sprintf( __( '%s more than you decided', 'casoware-custom-choices' ), $amount ),
+			/* translators: %s: amount. */
+			default                      => sprintf( __( '%s less than you decided', 'casoware-custom-choices' ), $amount ),
+		};
 	}
 
 	/**
@@ -392,7 +530,13 @@ final readonly class ImportHost {
 		}
 
 		if ( null === $host || PlannedHost::MAPPED !== $host->state ) {
-			printf( '<p>%s</p>', esc_html( null !== $host && PlannedHost::REPORT_ONLY === $host->state ? ImportText::problem( new Problem( IssueCode::ProductUnavailable, '', 'not_published' ) ) : __( 'First decide about every option and save.', 'casoware-custom-choices' ) ) );
+			$is_open = null === $host || array() !== array_intersect( array( 'undecided', 'paid_without_part' ), array_column( $host->blocking(), 'reason' ) );
+			$text    = match ( true ) {
+				PlannedHost::REPORT_ONLY === $host?->state => ImportText::problem( new Problem( IssueCode::ProductUnavailable, '', 'not_published' ) ),
+				$is_open                                   => __( 'First decide about every option and save.', 'casoware-custom-choices' ),
+				default                                    => __( 'First repair what is marked in red above.', 'casoware-custom-choices' ),
+			};
+			printf( '<p>%s</p>', esc_html( $text ) );
 
 			return;
 		}
@@ -409,6 +553,7 @@ final readonly class ImportHost {
 			}
 
 			self::render_changes( $host );
+			$this->render_waiting( $host, false );
 			printf( '<p><button class="button button-primary">%s</button></p>', esc_html__( 'Approve', 'casoware-custom-choices' ) );
 			ImportForm::close();
 		} elseif ( HostState::APPLIED !== $status ) {
@@ -420,6 +565,7 @@ final readonly class ImportHost {
 			self::render_definition( $state );
 			echo '</p>';
 			ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
+			$this->render_waiting( $host, true );
 			$this->render_way( 'activate', $id, __( 'The definition starts to sell the options, and the old dropdowns are put aside. Both happen in one step.', 'casoware-custom-choices' ), __( 'Switch to the definition', 'casoware-custom-choices' ) );
 		}
 	}

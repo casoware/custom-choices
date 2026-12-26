@@ -17,6 +17,21 @@ final class GroupReader {
 	private const TYPE     = 'multiple_choice';
 	private const DISPLAYS = array( 'select', 'radiobutton', 'images' );
 
+	/**
+	 * Settings of the other plugin that change nothing for a list of options, or are judged elsewhere in this class. For
+	 * a list it charges the price of the chosen option only; the price of the field itself counts for other types.
+	 */
+	private const WITHOUT_EFFECT = array( 'adjust_price', 'price', 'price_type', 'restrictions', 'placeholder_enable', 'wc_booking_person_qty_multiplier', 'wc_booking_block_qty_multiplier' );
+
+	/** What the other plugin stores when nobody has chosen anything. */
+	private const DEFAULTS = array(
+		'title_format'      => 'label',
+		'restrictions_type' => 'any_text',
+	);
+
+	/** Settings that only count while a limit is switched on. */
+	private const LIMITS = array( 'restrictions_type', 'min', 'max' );
+
 	/** The only kind of charge that is imported: once for each unit of the host. */
 	private const PRICE_TYPE = 'quantity_based';
 
@@ -117,7 +132,8 @@ final class GroupReader {
 				$default,
 				$chosen?->index,
 				$options,
-				self::unknown( $data )
+				self::unknown( $data ),
+				self::dropped( $data )
 			),
 			$problems,
 		);
@@ -244,5 +260,50 @@ final class GroupReader {
 		sort( $names, SORT_STRING );
 
 		return $names;
+	}
+
+	/**
+	 * Settings that the import leaves out and that a shopper would notice, with their value as text.
+	 *
+	 * @param array<mixed> $data Of a group.
+	 * @return array<string, string> By name; those of options start with `options.`.
+	 */
+	private static function dropped( array $data ): array {
+		$found = array();
+
+		foreach ( array_diff_key( $data, array_flip( array( ...self::GROUP_KEYS, ...self::WITHOUT_EFFECT ) ) ) as $name => $value ) {
+			$is_off = in_array( $name, self::LIMITS, true ) && isset( $data['restrictions'] ) && '' === self::setting( $data['restrictions'] );
+			$value  = self::setting( $value );
+
+			if ( ! $is_off && '' !== $value && ( self::DEFAULTS[ $name ] ?? null ) !== $value ) {
+				$found[ (string) $name ] = $value;
+			}
+		}
+
+		// The import shows the text also when the other plugin does not.
+		if ( isset( $data['placeholder_enable'] ) && '' === self::setting( $data['placeholder_enable'] ) && '' !== self::setting( $data['placeholder'] ?? '' ) ) {
+			$found['placeholder_enable'] = self::setting( $data['placeholder'] );
+		}
+
+		foreach ( $data['options'] ?? array() as $option ) {
+			foreach ( array_diff_key( $option, array_flip( self::OPTION_KEYS ) ) as $name => $value ) {
+				$value = self::setting( $value );
+
+				if ( '' !== $value ) {
+					$found[ "options.$name" ] = implode( ', ', array_filter( array( $found[ "options.$name" ] ?? '', self::setting( $option['label'] ?? '' ) . ": $value" ) ) );
+				}
+			}
+		}
+
+		ksort( $found, SORT_STRING );
+
+		return $found;
+	}
+
+	/** A value as text. Empty when it is one that switches nothing on. */
+	private static function setting( mixed $value ): string {
+		$text = is_scalar( $value ) ? trim( (string) $value ) : ( empty( $value ) ? '' : (string) wp_json_encode( $value ) );
+
+		return in_array( strtolower( $text ), array( 'no', 'off', 'false' ), true ) || ( is_numeric( $text ) && 0.0 === (float) $text ) ? '' : $text;
 	}
 }

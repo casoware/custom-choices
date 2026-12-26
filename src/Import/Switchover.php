@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Catalog\ProductProblem;
 use Casoware\CustomChoices\Catalog\Publisher;
 use Casoware\CustomChoices\Catalog\UnfitProducts;
 use Casoware\CustomChoices\Clock;
+use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\InvalidInput;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
@@ -33,7 +34,7 @@ use Throwable;
  * is scheduled that looks at the product a minute later. settle() then finishes or undoes what it finds, and removes
  * what caches still hold from before.
  *
- * The caller holds the lease of the product for every method.
+ * The caller holds the lease of the product for every method but missing(), which only reads.
  */
 final readonly class Switchover {
 	/** Action that settles a product. */
@@ -111,6 +112,30 @@ final readonly class Switchover {
 		);
 
 		return true;
+	}
+
+	/**
+	 * What the publication would refuse if the product was switched now. It asks the check of the switch itself.
+	 *
+	 * @return list<Problem>
+	 */
+	public function missing( PlannedHost $planned ): array {
+		if ( null === $planned->document ) {
+			return array();
+		}
+
+		$document           = DocumentBuilder::with_host( $planned->document, $planned->id );
+		$document->revision = 1;
+
+		try {
+			$this->publisher->check( Definition::from_data( $document ) );
+		} catch ( InvalidInput | UnfitProducts $error ) {
+			$refused = self::refusal( $error, $planned->id );
+
+			return $refused instanceof ImportRefused ? $refused->problems : throw $refused;
+		}
+
+		return array();
 	}
 
 	/**

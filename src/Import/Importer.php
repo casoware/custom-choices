@@ -157,6 +157,15 @@ final readonly class Importer {
 		return $this->records->states( $ids );
 	}
 
+	/**
+	 * What products still lack before activate() can work: the product itself, its variations and its parts.
+	 *
+	 * @return list<Problem>
+	 */
+	public function missing( PlannedHost $host ): array {
+		return $this->switch->missing( $host );
+	}
+
 	/** Open carts with a product. */
 	public function open_carts( int $host_id ): int {
 		return $this->carts->with_product( $host_id );

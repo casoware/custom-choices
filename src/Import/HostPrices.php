@@ -19,6 +19,9 @@ final readonly class HostPrices {
 	/** @var list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> Selections whose new price is not the expected one, or cannot be computed. */
 	public array $differences;
 
+	/** How many of the differences have a price that nobody can calculate, mostly because a part has none. */
+	public int $unknown;
+
 	/** Selections whose price changes exactly as the reviewer has decided. */
 	public int $changed;
 
@@ -35,7 +38,8 @@ final readonly class HostPrices {
 		$this->cases       = count( $selections ) * count( self::QUANTITIES );
 		$this->old_sum     = array_sum( array_merge( ...array_column( $selections, 'old' ) ) );
 		$this->new_sum     = array_sum( array_merge( ...array_column( $selections, 'new' ) ) );
-		$this->differences = array_values( array_filter( $selections, static fn( array $selection ): bool => $selection['expected'] !== $selection['new'] || in_array( null, array( ...$selection['old'], ...$selection['expected'] ), true ) ) );
+		$this->differences = array_values( array_filter( $selections, static fn( array $selection ): bool => $selection['expected'] !== $selection['new'] || self::is_unknown( $selection ) ) );
+		$this->unknown     = count( array_filter( $selections, self::is_unknown( ... ) ) );
 		$this->changed     = count( array_filter( $selections, self::is_changed( ... ) ) );
 	}
 
@@ -46,6 +50,15 @@ final readonly class HostPrices {
 	 */
 	public static function is_changed( array $selection ): bool {
 		return $selection['expected'] === $selection['new'] && $selection['old'] !== $selection['new'];
+	}
+
+	/**
+	 * Whether a price of a selection cannot be calculated.
+	 *
+	 * @param array{old: list<int|null>, expected: list<int|null>, new: list<int|null>, ...} $selection
+	 */
+	public static function is_unknown( array $selection ): bool {
+		return in_array( null, array( ...$selection['old'], ...$selection['expected'], ...$selection['new'] ), true );
 	}
 
 	public function is_incomplete(): bool {
@@ -64,6 +77,7 @@ final readonly class HostPrices {
 			'oldSum'      => $this->old_sum,
 			'newSum'      => $this->new_sum,
 			'differences' => count( $this->differences ),
+			'unknown'     => $this->unknown,
 			'changed'     => $this->changed,
 			'selections'  => array_map( self::selection( ... ), $this->selections ),
 		);

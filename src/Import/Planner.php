@@ -87,11 +87,15 @@ final readonly class Planner {
 					if ( $checked instanceof Definition ) {
 						$prices = $this->prices->compare( $checked, $host, $views->catalog, self::old_prices( $facts ), $mapping, $views->prices );
 
-						if ( array() !== $prices->differences ) {
+						if ( $prices->unknown > 0 ) {
+							$problems[] = new Problem( IssueCode::UnsupportedPriceType, (string) $id, 'price_unknown' );
+						}
+
+						if ( count( $prices->differences ) > $prices->unknown ) {
 							$problems[] = new Problem( IssueCode::UnsupportedPriceType, (string) $id, 'price_differs' );
 						} elseif ( 0 === $prices->cases ) {
 							$problems[] = new Problem( IssueCode::ProductUnavailable, (string) $id, 'nothing_to_compare' );
-						} elseif ( $prices->is_incomplete() ) {
+						} elseif ( $prices->is_incomplete() && 0 === $prices->unknown ) {
 							$problems[] = new Problem( IssueCode::LimitExceeded, (string) $id, 'incomplete', is_blocking: false );
 						}
 					} else {
@@ -198,12 +202,14 @@ final readonly class Planner {
 				$decision = $mapping[ $group->field_id ][ $option->index ] ?? null;
 				$reason   = self::refusal( $host->id, $option, $decision, $parts[ $decision?->part_id() ?? 0 ] ?? null );
 
-				if ( null !== $reason ) {
+				if ( 'part_missing' === $reason ) {
+					$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: array( $option->index ), number: $decision?->part_id() );
+				} elseif ( null !== $reason ) {
 					$found[ $reason ][] = $option->index;
 				} elseif ( Decision::PART === $decision?->use && array() !== $parts[ $decision->part_id() ]->problems ) {
 					// It can be repaired until the switch, which checks it again.
 					foreach ( $parts[ $decision->part_id() ]->problems as $code ) {
-						$problems[] = new Problem( $code, $group->key, 'part_not_ready', options: array( $option->index ), is_blocking: false );
+						$problems[] = new Problem( $code, $group->key, 'part_not_ready', options: array( $option->index ), is_blocking: false, number: $decision->part_id() );
 					}
 				}
 			}

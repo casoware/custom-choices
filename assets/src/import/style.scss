@@ -216,7 +216,8 @@ $quiet: #50575e;
 	margin: 0;
 }
 
-.cwchoice-import .cwchoice-changes {
+.cwchoice-import .cwchoice-changes,
+.cwchoice-import .cwchoice-dropped {
 	margin: 6px 0;
 	padding-inline-start: 18px;
 	list-style: disc;

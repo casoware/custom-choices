@@ -210,6 +210,7 @@ final readonly class PlannedHost {
 			'rawDefault'       => $group->raw_default,
 			'default'          => $group->default_index,
 			'unknown'          => $group->unknown,
+			'dropped'          => (object) $group->dropped,
 			'options'          => array_map( fn( SourceOption $option ): array => $this->option( $group, $option ), $group->options ),
 		);
 	}

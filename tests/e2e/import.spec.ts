@@ -313,11 +313,7 @@ test(
 		);
 		await press( page, 'Approve', 'is approved' );
 		await press( page, 'Store the draft', 'The draft is stored' );
-		await press(
-			page,
-			'Switch to the definition',
-			'gone or not published'
-		);
+		await press( page, 'Switch to the definition', 'is still a draft' );
 		expect( await dropdownsOf( page, 850 ) ).toHaveLength( 1 );
 	}
 );

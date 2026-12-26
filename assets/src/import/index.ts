@@ -24,6 +24,9 @@ const PAUSE = 250;
 
 const MOST = 20;
 
+/** Where the name of the tab for a new product is kept while the form is sent. */
+const TAB = 'cwchoice-import-tab';
+
 const { searchUrl, nonce } = window.cwchoiceImport;
 const root = document.querySelector( '.cwchoice-import' );
 const found = document.getElementById( 'cwchoice-found' );
@@ -138,6 +141,33 @@ root?.querySelectorAll( '[data-cwchoice-option]' ).forEach( ( option ) => {
 			candidate.replaceChildren( button );
 		} );
 } );
+
+// Browsers let a page open a tab only during a click, and the product does not exist before the form was sent. So the
+// click opens an empty tab, and the page that comes back sends it to the product, or closes it when there is none.
+root?.querySelectorAll( 'button[name="create"]' ).forEach( ( button ) =>
+	button.addEventListener( 'click', () => {
+		const name = `cwchoice-${ Date.now() }`;
+
+		if ( window.open( '', name ) ) {
+			window.sessionStorage.setItem( TAB, name );
+		}
+	} )
+);
+
+const tab = window.sessionStorage.getItem( TAB );
+
+if ( tab ) {
+	window.sessionStorage.removeItem( TAB );
+	const created = root?.querySelector< HTMLAnchorElement >(
+		'[data-cwchoice-created]'
+	);
+
+	if ( created ) {
+		window.open( created.href, tab );
+	} else {
+		window.open( '', tab )?.close();
+	}
+}
 
 if ( found ) {
 	root?.addEventListener( 'input', ( { target } ) => {

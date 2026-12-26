@@ -244,8 +244,13 @@ final readonly class Publisher {
 		};
 	}
 
-	/** Every host at once, for take_over(). */
-	private function check( Definition $definition ): void {
+	/**
+	 * What take_over() looks at before it begins: the definition, its products and every host at once. Nothing changes.
+	 *
+	 * @throws InvalidInput  When the definition does not fit.
+	 * @throws UnfitProducts With the issues as well, when products of the store do not fit.
+	 */
+	public function check( Definition $definition ): void {
 		wc_set_time_limit( 0 );
 
 		$issues   = HostConflicts::once( array( ...PublicationCheck::document( $definition ), ...$this->conflicts( $definition ) ) );

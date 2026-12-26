@@ -4,6 +4,10 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Catalog\FoundProduct;
+use Casoware\CustomChoices\Engine\Catalog\Backorders;
+use Casoware\CustomChoices\Engine\Catalog\StockStatus;
+use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\HostState;
@@ -14,7 +18,21 @@ use Casoware\CustomChoices\Import\Unreadable;
 
 /** What the import says, in words for staff. Whoever prints the texts escapes them. */
 final class ImportText {
+	/** What keeps a product from being a part, all of which somebody can repair. */
+	private const PART_PROBLEMS = array( IssueCode::ProductUnavailable, IssueCode::NotAComponent, IssueCode::MissingPrice, IssueCode::MissingSku, IssueCode::RequiredChoices );
+
+	/** Variations that a text names. The others are counted. */
+	private const MOST_NAMES = 5;
+
 	public static function problem( Problem $problem ): string {
+		if ( self::is_of_host( $problem ) ) {
+			return self::host( $problem->error, array( (int) $problem->number ) );
+		}
+
+		if ( null !== $problem->number && ( in_array( $problem->reason, array( 'part_not_ready', 'part_missing' ), true ) || ( 'product_not_ready' === $problem->reason && in_array( $problem->error, self::PART_PROBLEMS, true ) ) ) ) {
+			return self::part( 'part_missing' === $problem->reason ? IssueCode::ProductUnavailable : $problem->error, $problem->number );
+		}
+
 		$text = match ( $problem->reason ) {
 			'part_not_ready'    => sprintf(
 				/* translators: %s: reason, such as "it has no price." */
@@ -76,6 +94,7 @@ final class ImportText {
 			'global_group'           => __( 'A group for many products applies to this one as well. It would go on charging.', 'casoware-custom-choices' ),
 			'scope_unknown'          => __( 'Nobody has said whether there are groups for many products. Such a group could go on charging.', 'casoware-custom-choices' ),
 			'scope_contradicted'     => __( 'You said that there are no groups for many products, but this store has some.', 'casoware-custom-choices' ),
+			'price_unknown'          => __( 'Some prices cannot be calculated yet.', 'casoware-custom-choices' ),
 			'price_differs'          => __( 'Some prices would change although nobody has decided it. See the comparison below.', 'casoware-custom-choices' ),
 			'nothing_to_compare'     => __( 'No price could be compared, because the product cannot be bought in any form.', 'casoware-custom-choices' ),
 			'incomplete'             => __( 'There are too many selections to compare every price.', 'casoware-custom-choices' ),
@@ -97,6 +116,192 @@ final class ImportText {
 			'no_transactions'        => __( 'The database of this store cannot make two changes in one step. A switch could stay half done.', 'casoware-custom-choices' ),
 			'not_stored'             => __( 'The database did not keep the change.', 'casoware-custom-choices' ),
 			default                  => null,
+		};
+	}
+
+	/**
+	 * Problems in words. Variations of the main product that lack the same are in one line.
+	 *
+	 * @param list<Problem> $problems
+	 * @return list<array{string, Problem}> The text, and the first problem that it is about.
+	 */
+	public static function lines( array $problems ): array {
+		$groups = array();
+
+		foreach ( $problems as $at => $problem ) {
+			$groups[ self::is_of_host( $problem ) ? $problem->error->value . ( self::has_sku( (int) $problem->number ) ? ' sku' : '' ) : $at ][] = $problem;
+		}
+
+		return array_values( array_map( static fn( array $group ): array => array( 1 === count( $group ) ? self::problem( $group[0] ) : self::host( $group[0]->error, array_map( static fn( Problem $problem ): int => (int) $problem->number, $group ) ), $group[0] ), $groups ) );
+	}
+
+	/** Whether the switch refuses because of the main product itself or one of its variations, not because of a part. */
+	private static function is_of_host( Problem $problem ): bool {
+		return 'product_not_ready' === $problem->reason && null !== $problem->number && in_array( (int) $problem->path, array( $problem->number, (int) wp_get_post_parent_id( $problem->number ) ), true );
+	}
+
+	/** Its own, or the one of its variable product. */
+	private static function has_sku( int $id ): bool {
+		return '' !== (string) wc_get_product( $id )?->get_sku();
+	}
+
+	/**
+	 * What keeps the main product from being sold with the options, and the way out.
+	 *
+	 * @param non-empty-list<int> $ids The product, or variations of it.
+	 */
+	private static function host( IssueCode $error, array $ids ): string {
+		$count = count( $ids );
+		$more  = $count - self::MOST_NAMES;
+		$names = implode( ', ', array_map( self::product( ... ), array_slice( $ids, 0, self::MOST_NAMES ) ) );
+
+		if ( $more > 0 ) {
+			/* translators: 1: names of variations. 2: number of further ones. */
+			$names = sprintf( _n( '%1$s and %2$d more', '%1$s and %2$d more', $more, 'casoware-custom-choices' ), $names, $more );
+		}
+
+		return match ( $error ) {
+			IssueCode::ProductUnavailable => implode( ' ', array_map( self::unavailable( ... ), $ids ) ),
+			IssueCode::MissingSku         => sprintf(
+				self::has_sku( $ids[0] )
+					/* translators: %s: names of products. */
+					? _n( 'Another product has the same SKU as %s. Give each its own.', 'Other products have the same SKUs as %s. Give each its own.', $count, 'casoware-custom-choices' )
+					/* translators: %s: names of products. */
+					: _n( '%s has no SKU. Enter one.', '%s have no SKU. Enter one at each, or one at the product, which then counts for all of them.', $count, 'casoware-custom-choices' ),
+				$names
+			),
+			/* translators: %s: names of products. */
+			IssueCode::MissingPrice       => sprintf( _n( '%s has no price. Enter one.', '%s have no price. Enter one at each.', $count, 'casoware-custom-choices' ), $names ),
+			/* translators: %s: names of products. */
+			IssueCode::ComponentOnly, IssueCode::NotForSale => sprintf( _n( '%s is not sold on its own, so nobody could choose its options. Change its sales channels.', '%s are not sold on their own, so nobody could choose their options. Change their sales channels.', $count, 'casoware-custom-choices' ), $names ),
+			/* translators: %s: names of products. */
+			IssueCode::RequiredChoices, IssueCode::ComponentOnlyDetach => sprintf( __( 'Another definition offers %s as a part, which cannot have required choices of its own. Take it out of that definition first.', 'casoware-custom-choices' ), $names ),
+			/* translators: %s: names of products. */
+			default                       => sprintf( __( 'Another definition for %s is damaged or contradicts this one. Correct it first.', 'casoware-custom-choices' ), $names ),
+		};
+	}
+
+	/** What is wrong with a product that is to be a part, and the way out. */
+	private static function part( IssueCode $error, int $id ): string {
+		$name = self::product( $id );
+
+		return match ( $error ) {
+			IssueCode::ProductUnavailable => self::unavailable( $id ),
+			IssueCode::NotAComponent      => sprintf(
+				/* translators: %s: name of a product. */
+				'product_variation' === get_post_type( $id ) ? __( '%s is not approved as a part of other products. Set the sales channels of its variable product, and of the variation if it has its own, to "Component only" or "Both".', 'casoware-custom-choices' ) : __( '%s is not approved as a part of other products. Set its sales channels to "Component only" or "Both".', 'casoware-custom-choices' ),
+				$name
+			),
+			/* translators: %s: name of a product. */
+			IssueCode::MissingPrice       => sprintf( __( '%s has no price. Enter one.', 'casoware-custom-choices' ), $name ),
+			IssueCode::MissingSku         => sprintf(
+				/* translators: %s: name of a product. */
+				self::has_sku( $id ) ? __( 'Another product has the same SKU as %s. Give each its own.', 'casoware-custom-choices' ) : __( '%s has no SKU. Enter one.', 'casoware-custom-choices' ),
+				$name
+			),
+			/* translators: %s: name of a product. */
+			IssueCode::RequiredChoices    => sprintf( __( '%s has required choices of its own, so it cannot be a part. Choose another product.', 'casoware-custom-choices' ), $name ),
+			/* translators: %s: name of a variation. */
+			default                       => sprintf( __( 'The shop does not find %s by its attributes, for example because another variation has the same ones. Correct the variations.', 'casoware-custom-choices' ), $name ),
+		};
+	}
+
+	/** Why nobody can buy a product, and the way out. */
+	private static function unavailable( int $id ): string {
+		$name      = self::product( $id );
+		$parent_id = 'product_variation' === get_post_type( $id ) ? (int) wp_get_post_parent_id( $id ) : 0;
+		$texts     = array();
+
+		if ( 0 === $parent_id ) {
+			$texts[] = self::standing( $id );
+		} else {
+			$own    = (string) get_post_status( $id );
+			$family = self::standing( $parent_id );
+
+			if ( 'publish' !== $own ) {
+				/* translators: %s: name of a variation. */
+				$texts[] = 'trash' === $own ? self::standing( $id ) : sprintf( __( 'The variation %s is switched off. Tick "Enabled" at it.', 'casoware-custom-choices' ), $name );
+			}
+
+			if ( null !== $family ) {
+				/* translators: 1: name of a variation. 2: name of its variable product. */
+				$texts[] = sprintf( __( '%1$s is a variation of %2$s.', 'casoware-custom-choices' ), $name, self::product( $parent_id ) ) . ' ' . $family;
+			}
+		}
+
+		$texts = array_filter( $texts );
+
+		/* translators: %s: name of a product. */
+		return array() === $texts ? sprintf( __( 'The shop does not sell %s: another plugin closes it, or it has no variation that can be bought.', 'casoware-custom-choices' ), $name ) : implode( ' ', $texts );
+	}
+
+	/** What the status of a product says about buying it. Null when it is published. */
+	private static function standing( int $id ): ?string {
+		$name = self::product( $id );
+
+		return match ( get_post_status( $id ) ) {
+			'publish' => null,
+			/* translators: %s: ID of a product, such as #123. */
+			false     => sprintf( __( 'The product %s is deleted. Choose another one.', 'casoware-custom-choices' ), $name ),
+			/* translators: %s: name of a product. */
+			'trash'   => sprintf( __( '%s is in the trash. Restore it, or choose another product.', 'casoware-custom-choices' ), $name ),
+			/* translators: %s: name of a product. */
+			'draft', 'auto-draft' => sprintf( __( '%s is still a draft. The option waits until you publish it.', 'casoware-custom-choices' ), $name ),
+			/* translators: %s: name of a product. */
+			'pending' => sprintf( __( '%s is waiting for review. Publish it.', 'casoware-custom-choices' ), $name ),
+			/* translators: %s: name of a product. */
+			'private' => sprintf( __( '%s is private, so customers cannot buy it. Publish it.', 'casoware-custom-choices' ), $name ),
+			/* translators: 1: name of a product. 2: date and time. */
+			'future'  => sprintf( __( '%1$s is scheduled for %2$s. Publish it now, or switch after that.', 'casoware-custom-choices' ), $name, (string) get_the_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $id ) ),
+			/* translators: %s: name of a product. */
+			default   => sprintf( __( '%s is not published. Publish it.', 'casoware-custom-choices' ), $name ),
+		};
+	}
+
+	/** Name of a product or variation, or its ID when it has none. */
+	private static function product( int $id ): string {
+		$name = html_entity_decode( (string) get_post_field( 'post_title', $id, 'raw' ), ENT_QUOTES, 'UTF-8' );
+
+		return '' === $name ? "#$id" : $name;
+	}
+
+	/** What the shop does with the stock of a part from now on. */
+	public static function stock( FoundProduct $part ): string {
+		if ( null === $part->pool ) {
+			return StockStatus::OutOfStock === $part->product->stock_status
+				/* translators: %s: name of a product. */
+				? sprintf( __( 'WooCommerce does not count the stock of %s, but it is marked as out of stock. Nobody can choose this option until you change that.', 'casoware-custom-choices' ), $part->name )
+				/* translators: %s: name of a product. */
+				: sprintf( __( 'WooCommerce does not count the stock of %s, so this option never runs out.', 'casoware-custom-choices' ), $part->name );
+		}
+
+		$name = $part->pool->owner_id === $part->product->id ? $part->name : self::product( $part->pool->owner_id );
+
+		return sprintf(
+			Backorders::No === $part->pool->backorders
+				/* translators: 1: name of a product. 2: units in stock. */
+				? __( 'Every sale of this option takes one from the stock of %1$s, which is %2$d now. At 0 nobody can choose it. The old option took nothing.', 'casoware-custom-choices' )
+				/* translators: 1: name of a product. 2: units in stock. */
+				: __( 'Every sale of this option takes one from the stock of %1$s, which is %2$d now. It can be ordered below 0 as well. The old option took nothing.', 'casoware-custom-choices' ),
+			$name,
+			$part->pool->quantity
+		);
+	}
+
+	/** What a setting of the other plugin did that the definition does not do. */
+	public static function dropped( string $name, string $value ): string {
+		return match ( $name ) {
+			'title_format'       => 'hide' === $value ? __( 'The name of the dropdown was not shown. From now on it is.', 'casoware-custom-choices' ) : __( 'The name of the dropdown was shown as a heading. From now on it is an ordinary label.', 'casoware-custom-choices' ),
+			/* translators: %s: number. */
+			'min'                => sprintf( __( 'A lower limit of %s. A list of options has nothing that it could limit.', 'casoware-custom-choices' ), $value ),
+			/* translators: %s: number. */
+			'max'                => sprintf( __( 'An upper limit of %s. A list of options has nothing that it could limit.', 'casoware-custom-choices' ), $value ),
+			/* translators: %s: name of a rule. */
+			'restrictions_type'  => sprintf( __( 'A rule for typed text, "%s". A list of options has no typed text.', 'casoware-custom-choices' ), $value ),
+			/* translators: %s: text in an empty field. */
+			'placeholder_enable' => sprintf( __( 'The text "%s" for a dropdown without a choice was switched off. From now on it is shown.', 'casoware-custom-choices' ), $value ),
+			/* translators: 1: name of a setting. 2: its value. */
+			default              => sprintf( __( 'The setting "%1$s" with the value "%2$s". This import does not know what it does.', 'casoware-custom-choices' ), $name, mb_strimwidth( $value, 0, 200, '…' ) ),
 		};
 	}
 
