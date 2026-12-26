@@ -24,6 +24,7 @@ final class CasowareMenu {
 
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'add' ), 9 );
+		add_action( 'admin_menu', array( $this, 'remove_empty' ), 999 );
 	}
 
 	public function add(): void {
@@ -34,6 +35,13 @@ final class CasowareMenu {
 		$icon = 'data:image/svg+xml;base64,' . base64_encode( self::ICON ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- WordPress takes a drawn menu icon in this form only.
 
 		add_menu_page( 'Casoware', 'Casoware', 'manage_woocommerce', self::SLUG, '', $icon, self::POSITION ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Of WooCommerce.
+	}
+
+	/** Once every plugin has added what the user may open. Without any of it the menu would lead nowhere. */
+	public function remove_empty(): void {
+		if ( empty( $GLOBALS['submenu'][ self::SLUG ] ) ) {
+			remove_menu_page( self::SLUG );
+		}
 	}
 
 	/**
