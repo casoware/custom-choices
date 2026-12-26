@@ -42,18 +42,25 @@ final readonly class Accounts {
 	}
 
 	/**
-	 * @return array<string, string> The groups that the order has items of, by themselves.
+	 * @return array<string, string> The groups that the order has items or open attempts of, by themselves.
 	 */
 	public function groups( WC_Order $order ): array {
 		$groups = array_keys( $this->snapshots->items( $order ) );
+		$groups = array_combine( $groups, $groups );
 
-		return array_combine( $groups, $groups );
+		foreach ( Attempts::of( $order ) as $attempt ) {
+			if ( ! isset( $groups[ $attempt->group ] ) && array() !== self::attempts( $order, $attempt->group ) ) {
+				$groups[ $attempt->group ] = $attempt->group;
+			}
+		}
+
+		return $groups;
 	}
 
 	/** Decimals of the currency when the order was made. Null when it has no configured product. */
 	public function decimals( WC_Order $order ): ?int {
 		$group    = array_key_first( $this->groups( $order ) );
-		$decimals = null === $group ? null : $this->snapshots->read( $order, $group )?->data['decimals'];
+		$decimals = null === $group ? null : $this->snapshots->read( $order, $group )->data['decimals'] ?? Attempts::of( $order )[0]->decimals ?? null;
 
 		return is_int( $decimals ) ? $decimals : null;
 	}
@@ -71,19 +78,24 @@ final readonly class Accounts {
 	}
 
 	private function account( WC_Order $order, string $group ): Account {
-		$items    = $this->snapshots->items( $order )[ $group ];
+		$items    = $this->snapshots->items( $order )[ $group ] ?? array();
 		$snapshot = $this->snapshots->read( $order, $group );
 		$attempts = self::attempts( $order, $group );
 		$schedule = null === $snapshot ? null : $this->schedules->read( $order, $snapshot );
 
+		$decimals = $schedule->decimals ?? $attempts[0]->decimals ?? wc_get_price_decimals();
+		$limit    = (int) Money::parse( self::text( (float) $order->get_total( 'edit' ) - (float) $order->get_total_refunded(), $decimals ), $decimals );
+		$now      = array() === $attempts ? array() : array_map( static fn( WC_Order_Item_Product $item ): Share => self::share( $item, $decimals ), $items );
+		$rest     = array() === $attempts ? array() : self::rest( $order, $items, $now, $decimals );
+
 		if ( null === $snapshot || null === $schedule ) {
-			return new Account( $group, null, null, $items, 0, array( new Doubt( Cause::NotRecorded ) ), array(), attempts: $attempts );
+			return new Account( $order, $group, null, null, $items, $limit, array( new Doubt( Cause::NotRecorded ) ), array(), attempts: $attempts, now: $now, rest: $rest );
 		}
 
-		$decimals   = $schedule->decimals;
 		$balance    = Balance::of( $schedule );
 		$paths      = array_map( static fn( WC_Order_Item_Product $item ): int => $item->get_id(), $items );
 		$doubts     = self::is_as_bought( $snapshot, $schedule, $items ) ? array() : array( new Doubt( Cause::ItemsChanged ) );
+		$doubts     = $schedule->currency === $order->get_currency() ? $doubts : array( new Doubt( Cause::CurrencyChanged ) );
 		$known      = array_map( static fn( WC_Order_Item $item ): int => $item->get_id(), $order->get_items( self::TYPES ) );
 		$unfinished = array();
 		$asked      = array_map( static fn( Attempt $attempt ): ?int => $attempt->refund_id, $attempts );
@@ -93,8 +105,13 @@ final readonly class Accounts {
 			$given = self::given( $refund, array_flip( $paths ), $decimals );
 
 			if ( ! self::is_assigned( $refund, $known, $decimals ) ) {
-				$doubts[] = new Doubt( Cause::Unassigned, (string) $refund->get_id() );
-				continue;
+				// A refund that was made here knows it, even when its lines are not in the order any more.
+				if ( null === $note || Balance::sum( $note->shares ) !== Money::parse( self::text( (float) $refund->get_amount( 'edit' ), $decimals ), $decimals ) ) {
+					$doubts[] = new Doubt( Cause::Unassigned, (string) $refund->get_id() );
+					continue;
+				}
+
+				$given = $group === $note->group ? $note->shares : $given;
 			}
 
 			if ( null !== $note && $group === $note->group && ! $note->is_done && ! in_array( $refund->get_id(), $asked, true ) ) {
@@ -114,8 +131,6 @@ final readonly class Accounts {
 			$balance = $balance->less( $given );
 		}
 
-		$limit = (int) Money::parse( self::text( (float) $order->get_total( 'edit' ) - (float) $order->get_total_refunded(), $decimals ), $decimals );
-
 		if ( $balance->has_debt() ) {
 			$doubts[] = new Doubt( Cause::Overpaid );
 		}
@@ -124,7 +139,7 @@ final readonly class Accounts {
 			array_push( $doubts, ...self::deductions( $order, $balance, $limit ) );
 		}
 
-		return new Account( $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ), $attempts, array_map( Sold::of( ... ), $snapshot->lines() ) );
+		return new Account( $order, $group, $schedule, $balance, $items, $limit, $doubts, $unfinished, array_map( static fn( array $line ): string => $line['label'], $snapshot->lines() ), $attempts, array_map( Sold::of( ... ), $snapshot->lines() ), $now, $rest );
 	}
 
 	/**
@@ -149,6 +164,32 @@ final readonly class Accounts {
 		}
 
 		return array_values( $attempts );
+	}
+
+	/** Units and money of an item. In the item of a refund, both are below zero. */
+	private static function share( WC_Order_Item_Product $item, int $decimals ): Share {
+		$minor = static fn( mixed $amount ): int => (int) Money::parse( self::text( (float) $amount, $decimals ), $decimals );
+
+		return new Share( (int) $item->get_quantity(), new Amounts( $minor( $item->get_total( 'edit' ) ), array_map( $minor, $item->get_taxes( 'edit' )['total'] ?? array() ) ) );
+	}
+
+	/**
+	 * What the refunds of WooCommerce left of some items, whatever these had cost.
+	 *
+	 * @param array<string, WC_Order_Item_Product> $items By path.
+	 * @param array<string, Share>                 $now   By path.
+	 * @return array<string, Share> By path.
+	 */
+	private static function rest( WC_Order $order, array $items, array $now, int $decimals ): array {
+		$paths = array_flip( array_map( static fn( WC_Order_Item_Product $item ): int => $item->get_id(), $items ) );
+
+		foreach ( self::refunds( $order ) as $refund ) {
+			foreach ( self::given( $refund, $paths, $decimals ) as $path => $share ) {
+				$now[ $path ] = $now[ $path ]->minus( $share );
+			}
+		}
+
+		return $now;
 	}
 
 	/**
@@ -195,8 +236,7 @@ final readonly class Accounts {
 				continue;
 			}
 
-			$minor = static fn( mixed $amount ): int => (int) Money::parse( self::text( - (float) $amount, $decimals ), $decimals );
-			$share = new Share( (int) abs( $item->get_quantity() ), new Amounts( $minor( $item->get_total( 'edit' ) ), array_map( $minor, $item->get_taxes( 'edit' )['total'] ?? array() ) ) );
+			$share = ( new Share( 0, new Amounts( 0 ) ) )->minus( self::share( $item, $decimals ) );
 
 			if ( ! $share->is_zero() ) {
 				$given[ $path ] = isset( $given[ $path ] ) ? new Share( $given[ $path ]->units + $share->units, $given[ $path ]->amounts->plus( $share->amounts ) ) : $share;

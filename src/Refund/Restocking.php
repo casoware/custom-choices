@@ -1,0 +1,250 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Casoware\CustomChoices\Refund;
+
+use Casoware\CustomChoices\Order\SnapshotRepository;
+use Casoware\CustomChoices\Storage\Database;
+use Casoware\CustomChoices\Storage\Lease;
+use Casoware\CustomChoices\Storage\Leases;
+use Casoware\CustomChoices\Storage\StorageFailure;
+use Throwable;
+use WC_Order;
+use WC_Order_Item_Product;
+use WC_Product;
+
+/**
+ * Puts returned units back into stock, once, whoever else gives units of the order back at the same time.
+ *
+ * WooCommerce counts for each item how many units it took from stock. It reads that number, changes the stock and then
+ * writes the number, so two processes can give the same units back. Here the number and the stock change together or not
+ * at all, and only while the number is high enough. And a cancellation, which gives everything back, waits until this
+ * is done, or the other way round.
+ */
+final class Restocking {
+	/** Seconds. Other plugins listen to each change of the stock, and can be slow. */
+	private const LEASE = 60;
+	private const WAIT  = 15;
+
+	/** How often the number of units is read again after somebody else has changed it. */
+	private const TRIES = 3;
+
+	/** @var array<int, Lease> By order. Static: whatever happens inside of our turn belongs to it. */
+	private static array $turns = array();
+
+	/** @var array<int, true> Orders whose turn began with a cancellation. */
+	private static array $cancelled = array();
+
+	private readonly SnapshotRepository $snapshots;
+
+	public function __construct( private readonly Leases $leases ) {
+		$this->snapshots = new SnapshotRepository();
+	}
+
+	public function register(): void {
+		add_filter( 'woocommerce_can_restore_order_stock', array( $this, 'before_cancellation' ), PHP_INT_MAX, 2 );
+		add_action( 'woocommerce_restore_order_stock', array( $this, 'after_cancellation' ), PHP_INT_MIN );
+	}
+
+	/** WooCommerce is about to give back what it took for an order, and reads the items next. */
+	public function before_cancellation( mixed $is_allowed, mixed $order ): mixed {
+		if ( ! $is_allowed || ! $order instanceof WC_Order || isset( self::$turns[ $order->get_id() ] ) || array() === $this->snapshots->items( $order ) ) {
+			return $is_allowed;
+		}
+
+		if ( $this->begin( $order->get_id() ) ) {
+			self::$cancelled[ $order->get_id() ] = true;
+			// A listener can throw, and then nobody says that it is over.
+			add_action( 'shutdown', array( $this, 'after_everything' ) );
+		}
+
+		$this->read_again( $order );
+
+		return $is_allowed;
+	}
+
+	/** A refund may have given some units of our lines back since somebody read the order. */
+	private function read_again( WC_Order $order ): void {
+		$stored = $this->snapshots->items( StoredOrder::read( $order->get_id() ) );
+
+		foreach ( $this->snapshots->items( $order ) as $group => $items ) {
+			foreach ( $items as $path => $item ) {
+				$now = $stored[ $group ][ $path ] ?? null;
+
+				if ( null === $now || Restock::taken_of( $now ) !== Restock::taken_of( $item ) ) {
+					$item->read_meta_data( true );
+				}
+			}
+		}
+	}
+
+	public function after_cancellation( mixed $order ): void {
+		$order_id = $order instanceof WC_Order ? $order->get_id() : 0;
+
+		if ( isset( self::$cancelled[ $order_id ] ) ) {
+			unset( self::$cancelled[ $order_id ] );
+			$this->end( $order_id );
+		}
+	}
+
+	public function after_everything(): void {
+		array_map( $this->end( ... ), array_keys( self::$cancelled ) );
+		self::$cancelled = array();
+	}
+
+	/**
+	 * Put units back, for each line at most what WooCommerce still counts as taken.
+	 *
+	 * @param Account            $account Of the group, as it was when the units were chosen.
+	 * @param array<string, int> $units   By path.
+	 * @param array<string, int> $back    What went back so far, by path. It is right also when a listener throws.
+	 * @return bool False when it is not certain that all of them are in stock now.
+	 */
+	public function put_back( int $order_id, Account $account, array $units, array &$back = array() ): bool {
+		if ( array() === $units ) {
+			return true;
+		}
+
+		$is_inside = isset( self::$turns[ $order_id ] );
+
+		if ( ! $is_inside && ! $this->begin( $order_id ) ) {
+			return false;
+		}
+
+		try {
+			$is_sure = true;
+
+			foreach ( $units as $path => $count ) {
+				$back[ $path ] ??= 0;
+				$is_sure         = $this->put_line_back( $order_id, $account, $path, $count, $back[ $path ] ) && $is_sure;
+			}
+		} finally {
+			if ( ! $is_inside ) {
+				$this->end( $order_id );
+			}
+		}
+
+		return $is_sure;
+	}
+
+	private function put_line_back( int $order_id, Account $account, string $path, int $count, int &$back ): bool {
+		for ( $try = 0; $try < self::TRIES; $try++ ) {
+			// Anew for each line: whoever listens to a change of the stock can cancel the order.
+			$order = StoredOrder::read( $order_id );
+			$item  = $this->snapshots->items( $order )[ $account->group ][ $path ] ?? null;
+
+			if ( null === $item ) {
+				return false;
+			}
+
+			$taken = Restock::taken_of( $item );
+			$count = min( $count, $taken );
+
+			if ( $count <= 0 ) {
+				return true;
+			}
+
+			// The payment provider can have taken minutes, in which somebody changed the product.
+			array_map( clean_post_cache( ... ), array_filter( array( $item->get_product_id(), $item->get_variation_id() ) ) );
+
+			if ( ! Restock::is_possible( $account, $path, $item ) ) {
+				return false;
+			}
+
+			try {
+				$this->restock( $order, $item, $count, $back );
+
+				return Restock::taken_of( $item ) === $taken - $count;
+			} catch ( NotTaken ) {
+				continue;
+			} catch ( StorageFailure ) {
+				return false;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * WooCommerce does it, with its notes and hooks. Only its statement that changes the stock gets company.
+	 *
+	 * @throws NotTaken When WooCommerce does not count that many units as taken any more. Nothing was changed.
+	 */
+	private function restock( WC_Order $order, WC_Order_Item_Product $item, int $count, int &$back ): void {
+		$product  = $item->get_product();
+		$owner_id = $product instanceof WC_Product ? $product->get_stock_managed_by_id() : 0;
+		$is_done  = false;
+		// Whoever listens to the change can change the stock of the same product, inside of more hooks.
+		$depth    = count( $GLOBALS['wp_current_filter'] ) + 1;
+		$together = static function ( mixed $sql, mixed $product_id = 0, mixed $stock = null, mixed $operation = '' ) use ( $item, $count, $owner_id, $depth, &$is_done, &$back ): mixed {
+			if ( $is_done || count( $GLOBALS['wp_current_filter'] ) !== $depth || ! is_string( $sql ) || $owner_id !== (int) $product_id || 'increase' !== $operation ) {
+				return $sql;
+			}
+
+			$is_done = true;
+			self::change( $item->get_id(), $count, $sql );
+			$back += $count;
+
+			// It was sent already.
+			return 'DO 0';
+		};
+
+		add_filter( 'woocommerce_update_product_stock_query', $together, PHP_INT_MAX, 4 );
+
+		try {
+			wc_restock_refunded_items( $order, array( $item->get_id() => array( 'qty' => $count ) ) );
+		} finally {
+			remove_filter( 'woocommerce_update_product_stock_query', $together, PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * The number of units that were taken for an item, and the stock: both, or none. The first statement locks its row, so
+	 * nobody else can use the same units.
+	 *
+	 * @param string $sql Of WooCommerce, or of a plugin that keeps the stock elsewhere.
+	 *
+	 * @throws NotTaken See restock().
+	 */
+	private static function change( int $item_id, int $count, string $sql ): void {
+		$database = new Database( $GLOBALS['wpdb'] );
+		$database->atomically(
+			static function () use ( $database, $item_id, $count, $sql ): void {
+				if ( 0 === $database->run( 'UPDATE %i SET meta_value = meta_value - %d WHERE order_item_id = %d AND meta_key = %s AND meta_value >= %d', Database::store_table( 'woocommerce_order_itemmeta' ), $count, $item_id, Restock::TAKEN, $count ) ) {
+					throw new NotTaken();
+				}
+
+				if ( false === $GLOBALS['wpdb']->query( $sql ) ) { // phpcs:ignore WordPress.DB -- Of WooCommerce, which would send it now.
+					throw new StorageFailure( 'The stock was not changed.' );
+				}
+			}
+		);
+	}
+
+	private function begin( int $order_id ): bool {
+		try {
+			$turn = $this->leases->acquire( "stock:$order_id", self::LEASE, self::WAIT );
+		} catch ( Throwable ) {
+			// No cancellation fails because of this.
+			$turn = null;
+		}
+
+		if ( null === $turn ) {
+			return false;
+		}
+
+		self::$turns[ $order_id ] = $turn;
+
+		return true;
+	}
+
+	private function end( int $order_id ): void {
+		$turn = self::$turns[ $order_id ] ?? null;
+		unset( self::$turns[ $order_id ] );
+
+		if ( null !== $turn ) {
+			$this->leases->release( $turn );
+		}
+	}
+}

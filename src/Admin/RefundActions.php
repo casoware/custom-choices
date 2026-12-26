@@ -104,10 +104,10 @@ final readonly class RefundActions {
 	private function settle( int $order_id ): string {
 		$order   = $this->planner->order( $order_id );
 		$verdict = Verdict::tryFrom( self::text( 'verdict' ) ) ?? RefundRefused::because( Problem::Unavailable );
-		$open    = array_column( $this->planner->accounts( $order )[ self::text( 'group' ) ]->attempts ?? array(), null, 'id' );
-		$attempt = $open[ self::text( 'attempt' ) ] ?? RefundRefused::because( Problem::Settled );
+		$account = $this->planner->accounts( $order )[ self::text( 'group' ) ] ?? RefundRefused::because( Problem::Settled );
+		$attempt = array_column( $account->attempts, null, 'id' )[ self::text( 'attempt' ) ] ?? RefundRefused::because( Problem::Settled );
 		$receipt = $this->planner->settle( $order_id, $attempt->id, $verdict );
-		$text    = RefundText::verdict( $verdict, $attempt, $order, $receipt->refund_id ?? 0 );
+		$text    = RefundText::verdict( $verdict, $attempt, $account, $receipt->refund_id ?? 0 );
 		$is_ok   = $receipt->is_stocked ?? true;
 		$order->add_order_note( $is_ok ? $text : $text . ' ' . RefundText::unstocked(), 0, true );
 
@@ -136,7 +136,13 @@ final readonly class RefundActions {
 		}
 
 		if ( Problem::Lost === $refused->problem && array() !== $account->attempts ) {
-			$order->add_order_note( RefundText::attempt( $account->attempts[ array_key_last( $account->attempts ) ], $order ) . ' ' . __( 'Open "Refund configured product" to settle it.', 'casoware-custom-choices' ), 0, true );
+			$attempt = $account->attempts[ array_key_last( $account->attempts ) ];
+
+			if ( $attempt->is_paid ) {
+				$answer['error'] = __( 'The payment provider returned the money, but the refund is not complete in the shop. Do not refund it again. Choose "Complete the refund" below.', 'casoware-custom-choices' );
+			}
+
+			$order->add_order_note( RefundText::attempt( $attempt, $order ) . ' ' . __( 'Open "Refund configured product" to settle it.', 'casoware-custom-choices' ), 0, true );
 		}
 
 		return $answer + array( 'html' => RefundPanel::form( $accounts, $account->group ) );

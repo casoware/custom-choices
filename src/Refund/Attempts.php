@@ -14,6 +14,9 @@ use WC_Order;
 final class Attempts {
 	public const KEY = '_cwchoice_refund_attempt';
 
+	/** Order metadata: ID of the last attempt that became a refund. It stays when somebody deletes that refund. */
+	public const LAST = '_cwchoice_refund_last';
+
 	/**
 	 * @return list<Attempt> Oldest first.
 	 */
@@ -42,6 +45,13 @@ final class Attempts {
 			$order->delete_meta_data_by_mid( $row );
 			$order->save_meta_data();
 		}
+	}
+
+	/** Its refund is complete. Whoever confirms a preview from before does not get another one. */
+	public static function complete( WC_Order $order, string $id ): void {
+		$order->update_meta_data( self::LAST, $id );
+		$order->save_meta_data();
+		self::remove( $order, $id );
 	}
 
 	/** ID of the metadata row of an attempt; 0 without one. */

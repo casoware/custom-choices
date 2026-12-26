@@ -19,6 +19,13 @@ final readonly class Share {
 		return new self( $this->units - $other->units, $this->amounts->minus( $other->amounts ) );
 	}
 
+	/** Whether another share can be taken from this one. */
+	public function covers( self $other ): bool {
+		$rest = $this->minus( $other );
+
+		return $rest->units >= 0 && ! $rest->amounts->has_debt();
+	}
+
 	public function is_zero(): bool {
 		return 0 === $this->units && $this->amounts->is_zero();
 	}

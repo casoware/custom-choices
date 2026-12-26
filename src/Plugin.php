@@ -89,6 +89,7 @@ use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Refund\Accounts;
 use Casoware\CustomChoices\Refund\RefundPlanner;
+use Casoware\CustomChoices\Refund\Restocking;
 use Casoware\CustomChoices\Refund\ScheduleRepository;
 use Casoware\CustomChoices\Refund\TakenFrom;
 use Casoware\CustomChoices\Rest\BuildsRoute;
@@ -303,6 +304,7 @@ final class Plugin {
 
 		$schedules->register();
 		( new TakenFrom() )->register();
+		( new Restocking( $leases ) )->register();
 		( new RefundPanel( $planner ) )->register();
 		( new OrderLines() )->register();
 		( new RefundActions( $planner ) )->register();

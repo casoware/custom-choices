@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Admin\RefundPanel;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Order\SnapshotRepository;
+use Casoware\CustomChoices\Refund\Accounts;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Choice;
 use Casoware\CustomChoices\Refund\Doubt;
@@ -544,7 +545,8 @@ final class RefundTest extends StoreTestCase {
 		$this->assertSame( array( array( 'unsettled', '' ), array( 'unsettled', '' ) ), $again );
 		$this->assertSame( array( 'lost', $is_known ? 'An extension failed.' : 'The payment provider did not answer in time.' ), $first );
 		$this->assertSame( array( 'unsettled', '' ), $this->refusal_of( fn() => $this->confirm( $order, new Choice( $group, Way::Whole ) ) ), 'Its units are not refunded in another way, either' );
-		$this->assertSame( $sold, $this->stock() );
+		// The extension failed after WooCommerce had put units back, which is right after the payment.
+		$this->assertSame( $is_known ? array( $sold[100] + 1, $sold[300], $sold[601] + 1 ) : array_values( $sold ), array_values( $this->stock() ) );
 
 		$account = $this->account( $order, $group );
 		$attempt = $account->attempts[0];
@@ -585,6 +587,159 @@ final class RefundTest extends StoreTestCase {
 			'known to be paid' => array( true, Verdict::Paid ),
 			'found to be paid' => array( false, Verdict::Paid ),
 			'found unpaid'     => array( false, Verdict::NotPaid ),
+		);
+	}
+
+	/**
+	 * Somebody cancels the order while a refund of one cable runs, or afterwards. Whoever comes first, all units are back
+	 * once.
+	 *
+	 * @param string $hook     When the order is cancelled. Empty for afterwards.
+	 * @param bool   $is_other Whether another process does it, so that this one still has the old items in its cache.
+	 */
+	#[DataProvider( 'cancellations' )]
+	public function test_a_cancellation_and_a_refund_return_each_unit_once( string $hook, bool $is_other ): void {
+		list( $order, $group ) = $this->buy();
+		$cancel                = static function () use ( $order, $hook, $is_other, &$cancel ): void {
+			remove_action( $hook, $cancel, 99 );
+			$cache = clone $GLOBALS['wp_object_cache'];
+			wp_cache_flush();
+			wc_get_order( $order->get_id() )->update_status( 'cancelled' );
+			$GLOBALS['wp_object_cache'] = $is_other ? $cache : $GLOBALS['wp_object_cache']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- See above.
+		};
+
+		if ( '' !== $hook ) {
+			add_action( $hook, $cancel, 99 );
+		}
+
+		$receipt = $this->confirm( $order, self::units( $group, self::ONE_CABLE, true ), true );
+
+		if ( '' === $hook ) {
+			$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+			$cancel();
+		}
+
+		$this->assertSame( array( 10, 8, 5 ), array_values( $this->stock() ) );
+		$this->assertSame( array( true, array( array( '55.00', 'Damaged' ) ) ), array( $receipt->is_stocked, $this->paid_back() ) );
+		$this->assertSame( array(), $this->reduced_stock( $this->planner()->order( $order->get_id() ) ) );
+	}
+
+	/**
+	 * @return array<string, array{string, bool}>
+	 */
+	public static function cancellations(): array {
+		return array(
+			'by a listener'                         => array( 'woocommerce_order_refunded', false ),
+			'elsewhere, after the payment'          => array( 'woocommerce_refund_created', true ),
+			'elsewhere, right before the stock'     => array( 'woocommerce_product_before_set_stock', true ),
+			'after the first line is back in stock' => array( 'woocommerce_restock_refunded_item', false ),
+			'afterwards'                            => array( '', false ),
+		);
+	}
+
+	/**
+	 * Somebody deletes the refund before it is complete. After a payment, the money stays an open question until the refund
+	 * is recorded, and neither the money nor the units move twice.
+	 *
+	 * @param string $hook After the payment: before or after units go back into stock.
+	 */
+	#[DataProvider( 'deletions' )]
+	public function test_a_refund_that_is_deleted_before_it_is_complete_is_not_told_as_done( string $hook ): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$delete                = static function ( mixed $given = null ) use ( $order, $hook, &$delete ): mixed {
+			remove_filter( $hook, $delete, PHP_INT_MIN );
+			$cache = clone $GLOBALS['wp_object_cache'];
+			wp_cache_flush();
+			$refunds = Accounts::refunds( wc_get_order( $order->get_id() ) );
+			end( $refunds )->delete( true );
+			$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- As in another process.
+
+			return $given;
+		};
+		$settle                = fn( Verdict $verdict ): ?Receipt => $this->planner()->settle( $order->get_id(), $this->account( $order, $group )->attempts[0]->id, $verdict );
+
+		add_filter( $hook, $delete, PHP_INT_MIN );
+		$this->assertSame( 'lost', $this->refusal_of( fn() => $this->confirm( $order, $choice, true ) )[0] );
+		$account = $this->account( $order, $group );
+		$this->assertTrue( $account->attempts[0]->is_paid );
+		$this->assertStringContainsString( 'Complete the refund', RefundPanel::form( array( $group => $account ), $group ) );
+		$this->assertSame( 'settled', $this->refusal_of( static fn() => $settle( Verdict::NotPaid ) )[0] );
+
+		// The same while it is completed.
+		add_filter( $hook, $delete, PHP_INT_MIN );
+		$this->assertSame( 'lost', $this->refusal_of( static fn() => $settle( Verdict::Paid ) )[0] );
+		$this->assertTrue( $this->account( $order, $group )->attempts[0]->is_paid );
+		$this->assertSame( 5500, $settle( Verdict::Paid )->gross );
+		$this->assertSame( array( array( '55.00', 'Damaged' ) ), $this->paid_back() );
+		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds() );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+
+		// By hand, no money moved.
+		add_filter( $hook, $delete, PHP_INT_MIN );
+		$this->assertSame( 'failed', $this->refusal_of( fn() => $this->confirm( $order, $choice ) )[0] );
+		$this->assertSame( array(), $this->account( $order, $group )->attempts );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function deletions(): array {
+		return array(
+			'before the stock' => array( 'woocommerce_can_restock_refunded_items' ),
+			'in the last hook' => array( 'woocommerce_order_refunded' ),
+		);
+	}
+
+	/**
+	 * Another payment than staff confirmed is not asked. What was asked stays known, whatever the order names later.
+	 *
+	 * @param callable(WC_Order): void $change
+	 */
+	#[DataProvider( 'other_payments' )]
+	public function test_a_confirmation_is_for_the_payment_of_its_preview( callable $change ): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE );
+		$look                  = fn(): Preview => $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$confirm               = fn( Preview $preview ): Receipt => $this->planner()->create( $order->get_id(), $choice, $preview->version, wp_generate_uuid4(), true, '' );
+		$transaction           = 'test-' . $order->get_id();
+		$first                 = $look();
+		$this->assertStringContainsString( "Test payment, transaction ID $transaction", RefundPanel::preview( $order, $first ) );
+		$modify = static function () use ( $order, $change, &$modify ): void {
+			remove_action( 'woocommerce_refund_created', $modify );
+			remove_action( 'woocommerce_create_refund', $modify );
+			$stored = wc_get_order( $order->get_id() );
+			$change( $stored );
+			$stored->save();
+		};
+
+		// While WooCommerce prepares the refund, and before the confirmation.
+		add_action( 'woocommerce_create_refund', $modify );
+		$this->assertSame( array( 'changed', '' ), array( $this->refusal_of( static fn() => $confirm( $first ) )[0], '' ) );
+		$this->assertSame( array( 'changed', '' ), $this->refusal_of( static fn() => $confirm( $first ) ) );
+		$this->assertSame( array( array(), array(), array() ), array( $this->paid_back(), $this->account( $order, $group )->attempts, wc_get_order( $order->get_id() )->get_refunds() ) );
+
+		$stored = wc_get_order( $order->get_id() );
+		$stored->set_payment_method( 'cwchoice_test' );
+		$stored->set_transaction_id( $transaction );
+		$stored->save();
+		$this->use_double( 'refund', 'lost_response' );
+		$this->assertSame( 'lost', $this->refusal_of( static fn() => $confirm( $first ) )[0] );
+		$this->use_double( 'refund', '' );
+		$modify();
+		$account = $this->account( $order, $group );
+		$this->assertSame( array( 'cwchoice_test', $transaction ), array( $account->attempts[0]->payment->method, $account->attempts[0]->payment->transaction ) );
+		$this->assertStringContainsString( "<dd>$transaction</dd>", RefundPanel::form( array( $group => $account ), $group ) );
+		$this->assertCount( 1, $this->paid_back() );
+	}
+
+	/**
+	 * @return array<string, array{callable}>
+	 */
+	public static function other_payments(): array {
+		return array(
+			'another transaction' => array( static fn( WC_Order $order ) => $order->set_transaction_id( 'another' ) ),
+			'another method'      => array( static fn( WC_Order $order ) => $order->set_payment_method( 'cod' ) ),
 		);
 	}
 

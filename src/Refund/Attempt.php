@@ -31,6 +31,7 @@ final readonly class Attempt {
 	 * @param int                  $at        Unix time.
 	 * @param bool                 $is_paid   Whether it is known that the provider returned the money.
 	 * @param string               $detail    Message of what went wrong. Empty when the process died.
+	 * @param Payment|null         $payment   Of the order when the provider was asked. Null when it was not noted.
 	 * @param int|null             $refund_id Of the refund in WooCommerce when it is still there. Not stored.
 	 */
 	public function __construct(
@@ -48,6 +49,7 @@ final readonly class Attempt {
 		public int $at,
 		public bool $is_paid = false,
 		public string $detail = '',
+		public ?Payment $payment = null,
 		public ?int $refund_id = null,
 	) {}
 
@@ -65,14 +67,23 @@ final readonly class Attempt {
 			$reason,
 			$preview->schedule->currency,
 			$preview->schedule->decimals,
-			Clock::now()->getTimestamp()
+			Clock::now()->getTimestamp(),
+			payment: $preview->payment
 		);
 	}
 
-	/** After something went wrong. */
-	public function failed( bool $is_paid, string $detail ): self {
+	/**
+	 * After something went wrong.
+	 *
+	 * @param array<string, int> $back Units that are in stock again already, by path. They do not go back a second time.
+	 */
+	public function failed( bool $is_paid, string $detail, array $back = array() ): self {
+		$less = static fn( array $units ): array => array_combine( array_keys( $units ), array_map( static fn( string $path, int $count ): int => max( 0, $count - ( $back[ $path ] ?? 0 ) ), array_keys( $units ), $units ) );
+
 		return $this->with(
 			array(
+				'stocked' => $less( $this->stocked ),
+				'taken'   => $less( $this->taken ),
 				'is_paid' => $this->is_paid || $is_paid,
 				'detail'  => mb_substr( wp_check_invalid_utf8( $detail, true ), 0, self::DETAIL ),
 			)
@@ -117,7 +128,7 @@ final readonly class Attempt {
 				'at'       => $this->at,
 				'isPaid'   => $this->is_paid,
 				'detail'   => $this->detail,
-			)
+			) + ( null === $this->payment ? array() : array( 'payment' => $this->payment->to_array() ) )
 		);
 	}
 
@@ -138,7 +149,7 @@ final readonly class Attempt {
 
 		$is_paid = $data['isPaid'] ?? null;
 
-		return new self( $texts['id'], $texts['group'], $texts['request'], $texts['version'], $way, $shares, $counts['stocked'], $counts['taken'], $texts['reason'], $texts['currency'], $data['decimals'], $data['at'], true === $is_paid, $texts['detail'] );
+		return new self( $texts['id'], $texts['group'], $texts['request'], $texts['version'], $way, $shares, $counts['stocked'], $counts['taken'], $texts['reason'], $texts['currency'], $data['decimals'], $data['at'], true === $is_paid, $texts['detail'], Payment::from( $data['payment'] ?? null ) );
 	}
 
 	/**

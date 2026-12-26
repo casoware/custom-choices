@@ -13,6 +13,9 @@ final readonly class Preview {
 	/** What the preview was made from, and its result. A confirmation has to name it. */
 	public string $version;
 
+	/** Whom a refund through the payment provider would ask. */
+	public Payment $payment;
+
 	/**
 	 * @param array<string, Share>    $shares    By path, in the order of the lines.
 	 * @param array<string, int>      $stocked   Units that go back into stock, by path.
@@ -30,11 +33,14 @@ final readonly class Preview {
 	) {
 		$texts = static fn( array $by_path ): object => (object) array_map( static fn( Share $share ): array => $share->to_array(), $by_path );
 
+		$this->payment = Payment::of( $order );
 		$this->version = hash(
 			'sha256',
 			Json::canonical(
 				array(
 					'order'   => $order->get_id(),
+					'payment' => $this->payment->identity(),
+					'last'    => (string) $order->get_meta( Attempts::LAST ),
 					'refunds' => array_map( static fn( object $refund ): int => $refund->get_id(), Accounts::refunds( $order ) ),
 					'limit'   => $account->limit,
 					'group'   => $account->group,

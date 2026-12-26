@@ -4,12 +4,13 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Refund\Account;
 use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Cause;
 use Casoware\CustomChoices\Refund\Doubt;
 use Casoware\CustomChoices\Refund\Obstacle;
+use Casoware\CustomChoices\Refund\Payment;
 use Casoware\CustomChoices\Refund\Problem;
-use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\RefundRefused;
 use Casoware\CustomChoices\Refund\Schedule;
 use Casoware\CustomChoices\Refund\Sold;
@@ -38,6 +39,7 @@ final class RefundText {
 		return match ( $doubt->cause ) {
 			Cause::NotRecorded  => __( 'This order does not say exactly what was paid for each part, so the refund cannot be divided here. Use the refund of WooCommerce.', 'casoware-custom-choices' ),
 			Cause::ItemsChanged => __( 'Items of this product were changed after the purchase, so what was paid for each part is not known. Use the refund of WooCommerce.', 'casoware-custom-choices' ),
+			Cause::CurrencyChanged => __( 'The order is in another currency now than when it was paid, so what was paid for each part is not known. Use the refund of WooCommerce.', 'casoware-custom-choices' ),
 			/* translators: %s: number of a refund. */
 			Cause::Unassigned   => sprintf( __( 'Refund #%s returned money without naming items. Nobody can tell what it was for, so the rest cannot be divided here. Use the refund of WooCommerce.', 'casoware-custom-choices' ), $doubt->about ),
 			Cause::Overpaid     => __( 'More was refunded for a part than was paid for it, so the rest cannot be divided here. Use the refund of WooCommerce.', 'casoware-custom-choices' ),
@@ -82,7 +84,7 @@ final class RefundText {
 
 	/** After a refund whose units did not all go back as the preview said. */
 	public static function unstocked(): string {
-		return __( 'Some units were not put back into stock, because a product was changed in the meantime. Check the stock.', 'casoware-custom-choices' );
+		return __( 'Some units were not put back into stock here, because an item or its product was changed in the meantime. Check the stock.', 'casoware-custom-choices' );
 	}
 
 	/** Which attempt it is, and what is known about it. */
@@ -93,11 +95,11 @@ final class RefundText {
 			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
 			: __( 'The refund of %1$s via %2$s on %3$s was interrupted, and the shop does not know whether the money was returned.', 'casoware-custom-choices' );
 
-		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $order ), self::moment( $attempt ) );
+		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $attempt->payment ?? Payment::of( $order ) ), self::moment( $attempt ) );
 	}
 
 	/** For the notes of the order, after staff have answered. */
-	public static function verdict( Verdict $verdict, Attempt $attempt, WC_Order $order, int $refund_id ): string {
+	public static function verdict( Verdict $verdict, Attempt $attempt, Account $account, int $refund_id ): string {
 		$text = match ( $attempt->is_paid && Verdict::Paid === $verdict ? null : $verdict ) {
 			/* translators: 1: amount, 2: name of the payment method, 3: date and time, 4: number of a refund. */
 			null             => __( 'The refund of %1$s via %2$s on %3$s was interrupted after the money was returned. It is now complete as refund #%4$d, and the payment provider was not asked again.', 'casoware-custom-choices' ),
@@ -105,19 +107,32 @@ final class RefundText {
 			Verdict::Paid    => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned. It is recorded as refund #%4$d, and the payment provider was not asked again.', 'casoware-custom-choices' ),
 			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
 			Verdict::NotPaid => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was not returned. Nothing is recorded, and it can be refunded again.', 'casoware-custom-choices' ),
-			/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
-			Verdict::Noted   => __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned, and the order has a refund for it already. Nothing more is recorded.', 'casoware-custom-choices' ),
+			Verdict::Noted   => self::is_unrecorded( $account, $attempt )
+				/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+				? __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned. WooCommerce cannot record it, because the order was changed since. This note is the only record of it.', 'casoware-custom-choices' )
+				/* translators: 1: amount, 2: name of the payment method, 3: date and time. */
+				: __( 'The refund of %1$s via %2$s on %3$s was looked up: the money was returned, and the order has a refund for it already. Nothing more is recorded.', 'casoware-custom-choices' ),
 		};
 
-		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $order ), self::moment( $attempt ), $refund_id );
+		return sprintf( $text, self::money( $attempt->gross(), $attempt ), self::method( $attempt->payment ?? Payment::of( $account->order ) ), self::moment( $attempt ), $refund_id );
 	}
 
-	/** Name of the payment method of an order. */
-	public static function method( WC_Order $order ): string {
-		$gateway = RefundPlanner::gateway( $order );
-		$title   = null === $gateway ? '' : (string) $gateway->method_title;
+	/** Whether staff can only say that the money of an attempt was returned, because the order lost its items or got another currency. */
+	public static function is_unrecorded( Account $account, Attempt $attempt ): bool {
+		return ! $account->can_record( $attempt ) && ( array() !== $account->gone( $attempt ) || $attempt->currency !== $account->order->get_currency() );
+	}
 
-		return '' === $title ? $order->get_payment_method_title() : $title;
+	/** Name of a payment method. */
+	public static function method( Payment $payment ): string {
+		return '' === $payment->title ? $payment->method : $payment->title;
+	}
+
+	/** Whom the money comes from: the payment method and the number of the payment. */
+	public static function payment( Payment $payment ): string {
+		return '' === $payment->transaction
+			? self::method( $payment )
+			/* translators: 1: name of the payment method, 2: the number that the payment provider gave the payment. */
+			: sprintf( __( '%1$s, transaction ID %2$s', 'casoware-custom-choices' ), self::method( $payment ), $payment->transaction );
 	}
 
 	/** When the payment provider was asked, in the time of the shop. */

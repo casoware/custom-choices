@@ -12,6 +12,9 @@ enum Cause: string {
 	/** Somebody changed or removed items after the purchase. */
 	case ItemsChanged = 'items_changed';
 
+	/** The order is in another currency than when it was paid. */
+	case CurrencyChanged = 'currency_changed';
+
 	/** A refund returned money without saying for what. */
 	case Unassigned = 'unassigned';
 

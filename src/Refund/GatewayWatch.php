@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Refund;
 
+use RuntimeException;
 use WC_Payment_Gateway;
 use WC_Payment_Gateways;
 use WP_Error;
@@ -14,6 +15,8 @@ use WP_Error;
  * WooCommerce makes the same error of a refund that was declined, of one where the payment method failed before it knew
  * the answer, and of one that was paid and could not be completed. Only the first one may be tried again. Whatever was
  * not seen counts as possibly paid.
+ *
+ * It also reads the order once more: when that was paid in another way than staff confirmed, nobody is asked.
  */
 final class GatewayWatch extends WC_Payment_Gateway {
 	/** Whether the place was taken, so that WooCommerce can have come to the payment. */
@@ -21,10 +24,12 @@ final class GatewayWatch extends WC_Payment_Gateway {
 
 	private bool $is_paid     = false;
 	private bool $is_declined = false;
+	private bool $is_stale    = false;
 
 	public function __construct(
 		private readonly WC_Payment_Gateway $gateway,
 		private readonly int $order_id,
+		private readonly Payment $payment,
 	) {
 		$this->id           = $gateway->id;
 		$this->title        = $gateway->title;
@@ -33,8 +38,16 @@ final class GatewayWatch extends WC_Payment_Gateway {
 		$this->supports     = $gateway->supports;
 	}
 
-	/** To be called right before WooCommerce stores the refund and asks for the money. */
+	/**
+	 * To be called right before WooCommerce stores the refund and asks for the money.
+	 *
+	 * @throws RuntimeException When another payment method or payment would be asked. WooCommerce removes the refund then.
+	 */
 	public function begin(): void {
+		if ( ! $this->is_current() ) {
+			throw new RuntimeException( 'The payment of the order was changed.' );
+		}
+
 		$this->was_ready = true;
 		self::exchange( $this->gateway, $this );
 	}
@@ -53,6 +66,11 @@ final class GatewayWatch extends WC_Payment_Gateway {
 	/** Whether the payment method said that it returned the money. */
 	public function has_paid(): bool {
 		return $this->is_paid;
+	}
+
+	/** Whether nobody was asked, because the order was changed. */
+	public function is_stale(): bool {
+		return $this->is_stale;
 	}
 
 	public function may_have_paid(): bool {
@@ -75,6 +93,12 @@ final class GatewayWatch extends WC_Payment_Gateway {
 		}
 
 		self::exchange( $this, $this->gateway );
+
+		if ( ! $this->is_current() ) {
+			$this->is_declined = true;
+			return new WP_Error( 'cwchoice_changed', 'The payment of the order was changed.' );
+		}
+
 		$is_cut_off = false;
 		$listen     = static function ( mixed $response ) use ( &$is_cut_off ): void {
 			$is_cut_off = $is_cut_off || self::is_unanswered( $response );
@@ -92,6 +116,14 @@ final class GatewayWatch extends WC_Payment_Gateway {
 		$this->is_declined = ! $this->is_paid && ! $is_cut_off;
 
 		return $answer instanceof WP_Error ? $answer : (bool) $answer;
+	}
+
+	/** Whether the order still is what staff confirmed, for whoever reads it now. */
+	private function is_current(): bool {
+		$order          = StoredOrder::read( $this->order_id );
+		$this->is_stale = ! RefundPlanner::is_there( $order ) || ! Payment::of( $order )->is( $this->payment );
+
+		return ! $this->is_stale;
 	}
 
 	/**

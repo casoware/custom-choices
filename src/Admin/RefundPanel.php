@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Refund\Account;
 use Casoware\CustomChoices\Refund\Attempt;
 use Casoware\CustomChoices\Refund\Balance;
 use Casoware\CustomChoices\Refund\Obstacle;
+use Casoware\CustomChoices\Refund\Payment;
 use Casoware\CustomChoices\Refund\Preview;
 use Casoware\CustomChoices\Refund\Receipt;
 use Casoware\CustomChoices\Refund\RefundPlanner;
@@ -167,14 +168,20 @@ final readonly class RefundPanel {
 
 		$is_asked = array() !== $preview->account->attempts;
 		$gateway  = $is_asked ? null : RefundPlanner::gateway( $order );
+		$method   = RefundText::method( $preview->payment );
 		$buttons  = '';
+
+		if ( null !== $gateway && 0 !== $preview->gross() ) {
+			/* translators: %s: name of the payment method, and the number of the payment. */
+			printf( '<p>%s</p>', esc_html( sprintf( __( 'The payment provider that would return the money: %s', 'casoware-custom-choices' ), RefundText::payment( $preview->payment ) ) ) );
+		}
 
 		if ( 0 === $preview->gross() ) {
 			$buttons = self::confirm( __( 'Return without money', 'casoware-custom-choices' ), false );
 		} else {
 			if ( null !== $gateway ) {
 				/* translators: 1: amount, 2: name of the payment method. */
-				$buttons = self::confirm( sprintf( __( 'Refund %1$s via %2$s', 'casoware-custom-choices' ), $money( $preview->gross() ), RefundText::method( $order ) ), true );
+				$buttons = self::confirm( sprintf( __( 'Refund %1$s via %2$s', 'casoware-custom-choices' ), $money( $preview->gross() ), $method ), true );
 			}
 
 			/* translators: %s: amount. */
@@ -183,7 +190,7 @@ final readonly class RefundPanel {
 
 		if ( $is_asked && 0 !== $preview->gross() ) {
 			/* translators: %s: name of the payment method. */
-			printf( '<p class="cwchoice-refund-note">%s</p>', esc_html( sprintf( __( 'An earlier refund of this product is still open, so the money cannot be returned via %s here.', 'casoware-custom-choices' ), RefundText::method( $order ) ) ) );
+			printf( '<p class="cwchoice-refund-note">%s</p>', esc_html( sprintf( __( 'An earlier refund of this product is still open, so the money cannot be returned via %s here.', 'casoware-custom-choices' ), $method ) ) );
 		}
 
 		printf(
@@ -225,19 +232,27 @@ final readonly class RefundPanel {
 
 	/** What staff have to look up about a refund that was interrupted, and a button for each answer. */
 	private static function attempt( Account $account, Attempt $attempt ): void {
-		$order    = $account->order();
+		$order    = $account->order;
 		$names    = $account->names();
+		$current  = Payment::of( $order );
+		$payment  = $attempt->payment ?? $current;
+		$method   = RefundText::method( $payment );
+		$gone     = array_diff_key( $attempt->shares, $account->lines_of( $attempt ) );
 		$parts    = array();
 		$restock  = Restock::of_attempt( $account, $attempt );
 		$recorded = __( 'This records the refund here. The payment provider is not asked again.', 'casoware-custom-choices' ) . ' ' . self::stock( $restock, $names )
 			. ( null === $attempt->refund_id ? '' : ' ' . __( 'Check the status of the order and the email to the customer afterwards.', 'casoware-custom-choices' ) );
-		$payment  = $order->get_transaction_id();
 		$facts    = array(
 			__( 'Amount', 'casoware-custom-choices' ) => RefundText::money( $attempt->gross(), $attempt ),
 			__( 'Date', 'casoware-custom-choices' )   => RefundText::moment( $attempt ),
 			/* translators: The number that the payment provider gave the payment. */
-			__( 'Transaction ID of the payment', 'casoware-custom-choices' ) => '' === $payment ? __( 'not known', 'casoware-custom-choices' ) : $payment,
+			__( 'Payment method', 'casoware-custom-choices' ) => $method,
+			__( 'Transaction ID of the payment', 'casoware-custom-choices' ) => '' === $payment->transaction ? __( 'not known', 'casoware-custom-choices' ) : $payment->transaction,
 		);
+
+		if ( $current->method !== $payment->method || $current->transaction !== $payment->transaction ) {
+			$facts[ __( 'The order names another payment now', 'casoware-custom-choices' ) ] = RefundText::payment( $current );
+		}
 
 		foreach ( $attempt->shares as $path => $share ) {
 			/* translators: 1: name of a product, 2: number of units. */
@@ -245,6 +260,10 @@ final readonly class RefundPanel {
 		}
 
 		$facts[ __( 'Items', 'casoware-custom-choices' ) ] = implode( ', ', $parts );
+
+		if ( array() !== $gone ) {
+			$facts[ __( 'Deleted or changed since', 'casoware-custom-choices' ) ] = implode( ', ', array_map( static fn( string $path ): string => $names[ $path ] ?? $path, array_keys( $gone ) ) );
+		}
 
 		if ( null !== $attempt->refund_id ) {
 			$facts[ __( 'Refund in the shop', 'casoware-custom-choices' ) ] = "#$attempt->refund_id";
@@ -258,7 +277,7 @@ final readonly class RefundPanel {
 
 		if ( ! $attempt->is_paid ) {
 			/* translators: %s: name of the payment method. */
-			echo ' ' . esc_html( sprintf( __( 'Look at your account with %s for this refund, and then answer here:', 'casoware-custom-choices' ), RefundText::method( $order ) ) );
+			echo ' ' . esc_html( sprintf( __( 'Look at your account with %s for this refund, and then answer here:', 'casoware-custom-choices' ), $method ) );
 		}
 
 		echo '</p><dl>';
@@ -272,7 +291,17 @@ final readonly class RefundPanel {
 		if ( $account->can_record( $attempt ) ) {
 			self::obstacles( $account, array_intersect_key( Restock::obstacles( $account, $attempt->shares ), $attempt->stocked ) );
 			self::answer( Verdict::Paid, $attempt->is_paid ? __( 'Complete the refund', 'casoware-custom-choices' ) : __( 'The money was returned', 'casoware-custom-choices' ), $recorded );
-		} else {
+		}
+
+		if ( RefundText::is_unrecorded( $account, $attempt ) ) {
+			$reason = $attempt->currency === $account->order->get_currency()
+				/* translators: %s: amount. */
+				? sprintf( __( 'Items were deleted or changed since, and the order has only %s left to refund, so WooCommerce cannot record it.', 'casoware-custom-choices' ), RefundText::money( max( 0, $account->limit ), $attempt ) )
+				: __( 'The order is in another currency now, so WooCommerce cannot record it.', 'casoware-custom-choices' );
+			self::answer( Verdict::Noted, __( 'The money was returned', 'casoware-custom-choices' ), $reason . ' ' . __( 'This button closes the question with a note on the order.', 'casoware-custom-choices' ) );
+		} elseif ( $account->can_record( $attempt ) && ! $account->is_whole( $attempt ) ) {
+			self::answer( Verdict::Noted, __( 'The money was returned, and the order has a refund for it', 'casoware-custom-choices' ), __( 'Choose this if somebody noted the money with another refund since. This button only closes the question.', 'casoware-custom-choices' ) );
+		} elseif ( ! $account->is_whole( $attempt ) ) {
 			self::answer( Verdict::Noted, __( 'The money was returned, and the order has a refund for it', 'casoware-custom-choices' ), __( 'The order has changed since: it does not have these units and amounts left, so the refund cannot be recorded here. If the order has no refund for this money yet, delete the refund that took its place, or note the money with the refund of WooCommerce first. This button only closes the question.', 'casoware-custom-choices' ) );
 		}
 
@@ -288,7 +317,7 @@ final readonly class RefundPanel {
 		}
 
 		/* translators: %s: name of the payment method. */
-		printf( '<p>%s</p></div>', esc_html( sprintf( __( 'Until then, no money of this product goes back via %s from here. Do not use the refund of WooCommerce for that, either: the money could be returned twice. If somebody is refunding this order right now, wait for their result.', 'casoware-custom-choices' ), RefundText::method( $order ) ) ) );
+		printf( '<p>%s</p></div>', esc_html( sprintf( __( 'Until then, no money of this product goes back via %s from here. Do not use the refund of WooCommerce for that, either: the money could be returned twice. If somebody is refunding this order right now, wait for their result.', 'casoware-custom-choices' ), $method ) ) );
 	}
 
 	/**
@@ -297,7 +326,7 @@ final readonly class RefundPanel {
 	private static function obstacles( Account $account, array $obstacles ): void {
 		$names = $account->names();
 
-		foreach ( $obstacles as $path => $obstacle ) {
+		foreach ( array_intersect_key( $obstacles, $account->sold ) as $path => $obstacle ) {
 			printf( '<p class="cwchoice-refund-note">%s</p>', esc_html( RefundText::obstacle( $obstacle, $names[ $path ], $account->sold[ $path ] ) ) );
 		}
 	}
@@ -313,10 +342,15 @@ final readonly class RefundPanel {
 		printf( '<p><label>%s <select data-cwchoice-group>', esc_html__( 'Product', 'casoware-custom-choices' ) );
 
 		foreach ( array_values( $accounts ) as $index => $account ) {
-			$host = $account->items[ Schedule::HOST ] ?? $account->items[ array_key_first( $account->items ) ];
+			$host  = $account->items[ Schedule::HOST ] ?? $account->items[ array_key_first( $account->items ) ?? '' ] ?? null;
+			$names = $account->names();
+			$text  = null === $host
+				/* translators: 1: position in the order, 2: name of a product. */
+				? sprintf( __( '%1$d. %2$s (deleted)', 'casoware-custom-choices' ), $index + 1, $names[ Schedule::HOST ] ?? __( 'Product', 'casoware-custom-choices' ) )
+				/* translators: 1: position in the order, 2: name of a product, 3: number of units. */
+				: sprintf( __( '%1$d. %2$s × %3$d', 'casoware-custom-choices' ), $index + 1, $host->get_name(), $host->get_quantity() );
 
-			/* translators: 1: position in the order, 2: name of a product, 3: number of units. */
-			printf( '<option value="%s"%s>%s</option>', esc_attr( $account->group ), selected( $account->group, $chosen->group, false ), esc_html( sprintf( __( '%1$d. %2$s × %3$d', 'casoware-custom-choices' ), $index + 1, $host->get_name(), $host->get_quantity() ) ) );
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $account->group ), selected( $account->group, $chosen->group, false ), esc_html( $text ) );
 		}
 
 		echo '</select></label></p>';

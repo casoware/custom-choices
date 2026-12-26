@@ -25,11 +25,15 @@ final class Restock {
 		$units = array();
 
 		foreach ( self::owed( $account, $shares ) as $path => $owed ) {
-			$product        = $account->items[ $path ]->get_product();
-			$units[ $path ] = $product && $product->managing_stock() && null === self::obstacle( $account, $path ) ? $owed : 0;
+			$units[ $path ] = self::is_possible( $account, $path, $account->items[ $path ] ) ? $owed : 0;
 		}
 
 		return array_filter( $units );
+	}
+
+	/** Whether units of a line can go back into stock: somebody counts them, and where they were taken from. */
+	public static function is_possible( Account $account, string $path, WC_Order_Item_Product $item ): bool {
+		return null !== self::owner( $item->get_product() ) && null === self::obstacle( $account, $path, $item );
 	}
 
 	/** Units that WooCommerce took from stock for an item and has not put back. */
@@ -39,21 +43,36 @@ final class Restock {
 
 	/**
 	 * What still goes back when an attempt is recorded. When its refund is there, some units can be in stock already:
-	 * those that WooCommerce does not count as taken any more.
+	 * those that WooCommerce does not count as taken any more. An attempt that was noted after its restock knows them itself.
 	 *
 	 * @return array<string, int> By path.
 	 */
 	public static function of_attempt( Account $account, Attempt $attempt ): array {
-		$allowed = self::of( $account, $attempt->shares );
-		$taken   = self::taken( $account, $attempt->stocked );
+		$allowed = self::of( $account, $account->lines_of( $attempt ) );
+		$back    = self::returned( $account, $attempt );
 		$units   = array();
 
 		foreach ( $attempt->stocked as $path => $wanted ) {
-			$back           = null === $attempt->refund_id ? 0 : max( 0, ( $attempt->taken[ $path ] ?? 0 ) - ( $taken[ $path ] ?? 0 ) );
-			$units[ $path ] = max( 0, min( $wanted - $back, $allowed[ $path ] ?? 0 ) );
+			$units[ $path ] = max( 0, min( $wanted - ( $back[ $path ] ?? 0 ), $allowed[ $path ] ?? 0 ) );
 		}
 
 		return array_filter( $units );
+	}
+
+	/**
+	 * Units that the refund of an attempt has put back, beyond those that the attempt knows of. Its process can have died
+	 * in between. Without the refund, somebody else can have put them back.
+	 *
+	 * @return array<string, int> By path.
+	 */
+	public static function returned( Account $account, Attempt $attempt ): array {
+		$back = array();
+
+		foreach ( null === $attempt->refund_id ? array() : self::taken( $account, $attempt->stocked ) as $path => $taken ) {
+			$back[ $path ] = max( 0, ( $attempt->taken[ $path ] ?? 0 ) - $taken );
+		}
+
+		return $back;
 	}
 
 	/**
@@ -66,7 +85,7 @@ final class Restock {
 		$obstacles = array();
 
 		foreach ( array_keys( self::owed( $account, $shares ) ) as $path ) {
-			$obstacles[ $path ] = self::obstacle( $account, $path );
+			$obstacles[ $path ] = self::obstacle( $account, $path, $account->items[ $path ] );
 		}
 
 		return array_filter( $obstacles );
@@ -106,9 +125,8 @@ final class Restock {
 	}
 
 	/** Null also when there is no stock to change, because the product was deleted or its units are not counted. */
-	private static function obstacle( Account $account, string $path ): ?Obstacle {
+	private static function obstacle( Account $account, string $path, WC_Order_Item_Product $item ): ?Obstacle {
 		$sold = $account->sold[ $path ] ?? null;
-		$item = $account->items[ $path ];
 
 		list( $product_id, $variation_id, $owner_id ) = self::target( $item );
 
