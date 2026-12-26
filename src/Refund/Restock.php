@@ -13,7 +13,7 @@ use WC_Product;
  */
 final class Restock {
 	/** What WooCommerce took from stock for an item and has not put back. */
-	private const TAKEN = '_reduced_stock';
+	public const TAKEN = '_reduced_stock';
 
 	/**
 	 * No more than WooCommerce took and did not put back, for example with a refund that was deleted later.
@@ -30,6 +30,11 @@ final class Restock {
 		}
 
 		return array_filter( $units );
+	}
+
+	/** Units that WooCommerce took from stock for an item and has not put back. */
+	public static function taken_of( WC_Order_Item_Product $item ): int {
+		return max( 0, (int) $item->get_meta( self::TAKEN ) );
 	}
 
 	/**
@@ -81,7 +86,7 @@ final class Restock {
 	 * @return array<string, int> By path.
 	 */
 	public static function taken( Account $account, array $lines ): array {
-		return array_map( static fn( object $item ): int => (int) $item->get_meta( self::TAKEN ), array_intersect_key( $account->items, $lines ) );
+		return array_map( self::taken_of( ... ), array_intersect_key( $account->items, $lines ) );
 	}
 
 	/**
@@ -94,7 +99,7 @@ final class Restock {
 		$owed = array();
 
 		foreach ( self::taken( $account, $shares ) as $path => $taken ) {
-			$owed[ $path ] = min( $shares[ $path ]->units, max( 0, $taken ) );
+			$owed[ $path ] = min( $shares[ $path ]->units, $taken );
 		}
 
 		return array_filter( $owed );
@@ -118,8 +123,8 @@ final class Restock {
 			return Obstacle::Product;
 		}
 
-		// Without a recorded owner, only a product without variations leaves no doubt.
-		$was = $sold->owner_id ?? ( 0 === $sold->variation_id ? $sold->product_id : null );
+		// Units are taken when the order is paid, and the snapshot is older. Without a recorded owner, only a product without variations leaves no doubt.
+		$was = TakenFrom::owner( $item ) ?? $sold->owner_id ?? ( 0 === $sold->variation_id ? $sold->product_id : null );
 
 		return $was === $owner_id ? null : Obstacle::Owner;
 	}

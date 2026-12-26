@@ -21,7 +21,7 @@ You need the same permission as for the refund of WooCommerce.
 
 ![The preview of a refund of one cable with its length and sleeve, with tax, stock and what is left](images/refund.png)
 
-Units go back into stock only where they were taken from. If the order names another product or variation now than the customer bought, or if the units are counted elsewhere since, for example because the variation has a stock of its own, the preview says so. You can still refund the money. Correct the stock at the product yourself then. A new name, SKU or price of the product makes no difference.
+Units go back into stock only where they were taken from. If the order names another product or variation now than the customer bought, or if the units are counted elsewhere since WooCommerce took them, for example because the variation has a stock of its own now, the preview says so. You can still refund the money. Correct the stock at the product yourself then. A new name, SKU or price of the product makes no difference.
 
 Nothing happens before you confirm. If somebody changed or refunded the order, or changed where a product counts its stock, in the meantime, nothing is refunded and you see the new amounts. A double click makes one refund.
 
@@ -83,4 +83,4 @@ If the server stopped in the middle, WooCommerce may not have changed the status
 - If the connection breaks after you confirmed, choose the same button again. The refund is not made twice.
 - If the server stops in the middle of a refund that you return yourself, the panel names that refund. Check the stock.
 - Do not refund the same order here and with **Refund** of WooCommerce at the same moment. WooCommerce does not wait for the other one.
-- The division is stored with the order in the metadata `_cwchoice_refunds`, and what a refund returned in the metadata `_cwchoice_refund` of that refund. A refund that is open is in the metadata `_cwchoice_refund_attempt` of the order.
+- The division is stored with the order in the metadata `_cwchoice_refunds`, and what a refund returned in the metadata `_cwchoice_refund` of that refund. A refund that is open is in the metadata `_cwchoice_refund_attempt` of the order. The item metadata `_cwchoice_stock` says which product or variation the units of the item were taken from.

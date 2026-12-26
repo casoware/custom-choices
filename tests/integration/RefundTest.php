@@ -588,6 +588,56 @@ final class RefundTest extends StoreTestCase {
 		);
 	}
 
+	/**
+	 * The units are taken when the order is paid. Until then, and later, a variation can get a stock of its own or lose it.
+	 *
+	 * @param bool $has_own Whether the variation still counts its units itself when they come back.
+	 */
+	#[DataProvider( 'owners' )]
+	public function test_units_go_back_to_who_counted_them_at_the_payment( bool $has_own ): void {
+		$this->use_double( 'gateway', 'lost_response' );
+		DefinitionStore::publish( 'cable@7' );
+		$group = LiveCart::add( Selections::cable() )->id;
+		$this->submit( 'classic checkout', 'cwchoice_test' );
+		$order = $this->placed_orders()[0];
+		$this->use_double( 'gateway', 'paid' );
+		$count = static function ( bool $alone ): void {
+			wp_cache_flush();
+			$black = wc_get_product( 101 );
+			$black->set_manage_stock( $alone );
+			$black->set_stock_quantity( $alone ? 50 : null );
+			$black->save();
+		};
+		$count( true );
+		wc_get_order( $order->get_id() )->payment_complete( 'test-' . $order->get_id() );
+		$this->assertSame( array( 10, 48 ), array( $this->units_of( 100 ), $this->units_of( 101 ) ) );
+
+		// Taken back, and taken again.
+		wc_get_order( $order->get_id() )->update_status( 'cancelled' );
+		wc_get_order( $order->get_id() )->update_status( 'processing' );
+		$this->assertSame( array( 10, 48 ), array( $this->units_of( 100 ), $this->units_of( 101 ) ) );
+
+		if ( ! $has_own ) {
+			$count( false );
+		}
+
+		$choice  = new Choice( $group, Way::Whole, restocks: true );
+		$preview = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice );
+		$this->assertSame( $has_own ? array() : array( 'host' => Obstacle::Owner ), $preview->obstacles );
+		$this->confirm( $order, $choice );
+		$this->assertSame( array( 10, $has_own ? 50 : 10, 5 ), array( $this->units_of( 100 ), $this->units_of( 101 ), $this->units_of( 601 ) ) );
+	}
+
+	/**
+	 * @return array<string, array{bool}>
+	 */
+	public static function owners(): array {
+		return array(
+			'the variation'    => array( true ),
+			'its parent again' => array( false ),
+		);
+	}
+
 	/** Money is returned by the provider only when staff chose that, and only when it can. */
 	public function test_the_provider_is_only_asked_when_staff_want_it(): void {
 		list( $order, $group ) = $this->buy();
@@ -1033,6 +1083,7 @@ final class RefundTest extends StoreTestCase {
 		return array_map( $this->units_of( ... ), array( 100 => 100, 300 => 300, 601 => 601 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- By product.
 	}
 
+	/** @phpstan-impure */
 	private function units_of( int $product_id ): ?int {
 		wp_cache_flush();
 

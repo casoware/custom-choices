@@ -90,6 +90,7 @@ use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Refund\Accounts;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\ScheduleRepository;
+use Casoware\CustomChoices\Refund\TakenFrom;
 use Casoware\CustomChoices\Rest\BuildsRoute;
 use Casoware\CustomChoices\Rest\DefinitionsRoutes;
 use Casoware\CustomChoices\Rest\FormRoute;
@@ -301,6 +302,7 @@ final class Plugin {
 		$planner   = new RefundPlanner( new Accounts( $snapshots, $schedules ), $leases );
 
 		$schedules->register();
+		( new TakenFrom() )->register();
 		( new RefundPanel( $planner ) )->register();
 		( new OrderLines() )->register();
 		( new RefundActions( $planner ) )->register();
