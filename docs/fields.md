@@ -80,7 +80,7 @@ Shoppers write numbers with the separators of the prices of the shop, **WooComme
 |---|---|
 | Hide | The field, product list or option is not there |
 | Disable | It is there but cannot be used, with the reason of the rule |
-| Require | It is marked as required |
+| Require | It is marked as required. Without the choice, the product cannot be bought in any other way either; with a condition on the quantity, that goes for [these numbers](cart.md#adding). |
 | Allow only these products, Exclude these products | The products that are ruled out cannot be chosen, with the reason |
 | Limit the units | Other limits for the number of units |
 

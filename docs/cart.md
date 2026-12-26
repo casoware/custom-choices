@@ -16,6 +16,14 @@ A configured product is one thing in the cart, although it consists of several p
 
 Every add makes a configured product of its own, also with the same choices as one that is in the cart. A product with a required choice cannot be added without it: a button in a list, a link or a script that sends only the product is refused.
 
+A rule can require a choice only for some numbers, such as a second mount from two shelves on. A product that is in the cart without any choices then keeps the number that is complete. This goes for the form, buttons in lists, both carts and an order that is bought again, and units that join a row count together with those that are there:
+
+| The shopper wants | What happens |
+|---|---|
+| More units than can be sold without the choice | Nothing changes. The message says to choose on the page of the product, or to take fewer units. |
+| Fewer units | Always possible |
+| To pay for a row that got there earlier, such as before the rule was published | The checkout is closed until the shopper takes fewer units, or removes the row and orders the product on its page |
+
 A customer who logs in has both the cart of the visit and the saved one. Where the saved cart holds an older state of a configured product that was changed since, the newer one stays.
 
 ## What can be changed
@@ -56,6 +64,7 @@ When a part is missing, for example because other code took its row out of the c
 - When a product was changed in another tab, the second tab says so and changes nothing. The next press of the button is about the cart as it is now.
 - When the cart is paid for in one tab while another one is changing a product in it, the change is refused, and nothing that was bought comes back into the cart. When the change comes first, the checkout asks the shopper to look at the cart again.
 - When an order is waiting for its payment, a change of the cart does not change the order.
+- An unpaid order from a checkout cannot be paid for later when one of its products has been given a choice that this number of units needs. The shopper reads which one. Orders that staff or other systems wrote are paid as they are.
 
 ## Taxes
 
