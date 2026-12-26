@@ -56,7 +56,7 @@ Otherwise the panel says why something is not possible, and offers what is still
 | The order was made before the plugin recorded exact amounts | Nothing; use **Refund** of WooCommerce |
 | Another extension reduced the order by a fee below zero, or the order has less left than the product | Refund an amount |
 
-If you delete a refund that is complete, its units and its money are available again. Units that went back into stock stay there, and the next refund does not put them back again.
+If you delete a refund that is complete, its units and its money are available again. Units that went back into stock stay there. The next refund does not know that they are the same ones: as long as units of the item still count as sold, it puts further units back. Clear **Put returned units back into stock** when no further units came back.
 
 ## When a refund was interrupted
 
