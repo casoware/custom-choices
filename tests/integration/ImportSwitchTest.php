@@ -28,6 +28,7 @@ use Casoware\CustomChoices\Tests\Support\Vectors;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use WC_Order;
 use WC_Order_Item_Product;
 use WC_Product_Attribute;
@@ -299,6 +300,60 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertInstanceOf( WC_Order_Item_Product::class, $item );
 		$this->assertSame( array( $part, 'ANY-ENDS', 'Plain', '10' ), array( $item->get_variation_id(), $item->get_product()->get_sku(), $item->get_meta( 'ends' ), $item->get_total() ) );
 		$this->assertSame( 3, wc_get_product( $part )->get_stock_quantity() );
+	}
+
+	public function test_the_shopper_chooses_one_of_the_ticked_variations(): void {
+		$prices                         = array(
+			'Stripped' => '6.99',
+			'Plain'    => '3.99',
+			'Tinned'   => '1.00',
+		);
+		list( $host, $one )             = $this->family( 'Cable', 'Length', array( '1 m' => '20.00' ), 'retail' );
+		list( $kit, $stripped, $plain ) = $this->family( 'Assembly', 'Ends', $prices, 'component_only' );
+		$variation                      = new WC_Product_Variation( $plain );
+		$variation->set_sku( 'PLAIN-ENDS' );
+		$variation->set_manage_stock( true );
+		$variation->set_stock_quantity( 5 );
+		$variation->save();
+		$group = array(
+			'fieldId'   => '27',
+			'required'  => true,
+			'default'   => '',
+			'priceType' => 'quantity_based',
+			'options'   => array( array( 'None', '', 1 ), array( 'With ends', '5.00', 1 ) ),
+		);
+		ImportStore::put( $host, array( ImportStore::group( $group ) ) );
+		$this->importer->decide( $host, array( '27' => array( Decision::base( 'None' ), Decision::one_of( 'With ends', $kit, array( $stripped, $plain ), 'loose' ) ) ) );
+		$plan   = $this->importer->plan( array( $host ) )->host( $host );
+		$source = $plan->source->groups[0];
+		$this->assertSame( array(), $plan->problems );
+		$this->assertSame( array( array( array(), 2000 ), array( array( $stripped ), 2500 ), array( array( $plain ), 2500 ) ), array_map( static fn( array $selection ): array => array( $selection['variations'], $selection['new'][0] ), $plan->prices->selections ) );
+		$this->importer->approve( array( $host => $plan->digest ) );
+		$this->importer->apply( array( $host ) );
+		$this->assertTrue( $this->importer->activate( $host ) );
+
+		$this->be_customer();
+		$add = static function ( array $more ) use ( $host, $one, $source ): void {
+			LiveCart::add( Selection::of( $host, $one, array( 'length' => '1 m' ), 2, DocumentBuilder::key( $host ) . '@1', array( DocumentBuilder::node_id( $source ) => DocumentBuilder::option_id( $source, $source->options[1] ) ) + $more, array(), array() )->canonical_json() );
+		};
+		$this->assertStringContainsString( '25.00', wp_strip_all_tags( wc_get_product( $one )->get_price_html() ), 'The price with the dearest choice is known before anybody chooses.' );
+
+		try {
+			$add( array() );
+			$this->fail( 'Nobody has chosen the ends.' );
+		} catch ( RuntimeException $refused ) {
+			$this->assertStringContainsString( '"required"', $refused->getMessage() );
+		}
+
+		$add( array( DocumentBuilder::next_id( $source, $source->options[1] ) => DocumentBuilder::next_option_id( $source, $source->options[1], $plain ) ) );
+		$this->next_request();
+		$rows = array_values( LiveCart::rows() )[0];
+		$this->assertSame( array( array( $one, 4000 ), array( $plain, 1000 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
+
+		$item = array_values( $this->place( 'Store API' )->get_items() )[1];
+		$this->assertInstanceOf( WC_Order_Item_Product::class, $item );
+		$this->assertSame( array( $plain, 'PLAIN-ENDS', '10' ), array( $item->get_variation_id(), $item->get_product()->get_sku(), $item->get_total() ) );
+		$this->assertSame( 3, wc_get_product( $plain )->get_stock_quantity() );
 	}
 
 	/** @param string $value Empty for any. */

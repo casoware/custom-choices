@@ -16,7 +16,7 @@ final readonly class HostPrices {
 
 	public int $new_sum;
 
-	/** @var list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> Selections whose new price is not the expected one, or cannot be computed. */
+	/** @var list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, variations: array<int, int>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> Selections whose new price is not the expected one, or cannot be computed. */
 	public array $differences;
 
 	/** How many of the differences have a price that nobody can calculate, mostly because a part has none. */
@@ -26,10 +26,10 @@ final readonly class HostPrices {
 	public int $changed;
 
 	/**
-	 * @param list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> $selections
+	 * @param list<array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, variations: array<int, int>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>}> $selections
 	 *                      What was compared, with an amount for each of QUANTITIES. The expected one is the old one with the prices
-	 *                      that the reviewer has changed. Open are the attributes of a part that the shopper chooses, by position
-	 *                      of the dropdown.
+	 *                      that the reviewer has changed. The shopper chooses the variations of a product, and
+	 *                      the open attributes of a part. Both are by position of the dropdown.
 	 * @param int $possible Cases that exist. More than were compared when there are too many.
 	 */
 	public function __construct(
@@ -88,7 +88,7 @@ final readonly class HostPrices {
 	 * With the expected amounts only where a changed price makes them other than the old ones, and with the values that
 	 * the shopper chooses for a part only where there are some.
 	 *
-	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
+	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, variations: array<int, int>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
 	 * @return array<string, mixed>
 	 */
 	private static function selection( array $selection ): array {
@@ -96,8 +96,9 @@ final readonly class HostPrices {
 			$selection,
 			array_filter(
 				array(
-					'expected' => $selection['expected'] === $selection['old'],
-					'open'     => array() === $selection['open'],
+					'expected'   => $selection['expected'] === $selection['old'],
+					'variations' => array() === $selection['variations'],
+					'open'       => array() === $selection['open'],
 				)
 			)
 		);

@@ -4,7 +4,10 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Catalog\FoundProduct;
 use Casoware\CustomChoices\Catalog\ShopNumber;
+use Casoware\CustomChoices\Engine\Catalog\Product;
+use Casoware\CustomChoices\Engine\Catalog\ProductType;
 use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\Importer;
@@ -84,7 +87,7 @@ final readonly class ImportActions {
 	/**
 	 * What was typed for the options that were refused, once.
 	 *
-	 * @return array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}> By ID of
+	 * @return array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}> By ID of
 	 *         the dropdown and index of the option, such as `27:1`.
 	 */
 	public static function refused( int $host_id ): array {
@@ -278,25 +281,27 @@ final readonly class ImportActions {
 	/**
 	 * What the form says about one option.
 	 *
-	 * @return array{use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>} The price is null when the form had no field for it.
+	 * @return array{use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>} The price is null when the form had no field for it, and the variations when it did not show those of the product.
 	 */
 	private static function typed( string $field_id, int $index ): array {
-		$text = static function ( string $name ) use ( $field_id, $index ): ?string {
+		$text   = static function ( string $name ) use ( $field_id, $index ): ?string {
 			$options = self::map( $name )[ $field_id ] ?? null;
 			$value   = is_array( $options ) ? $options[ $index ] ?? null : null;
 
 			return is_string( $value ) ? trim( mb_substr( $value, 0, self::MAX_TEXT ) ) : null;
 		};
-		$new  = self::map( 'new' )[ $field_id ] ?? null;
-		$new  = is_array( $new ) ? $new[ $index ] ?? null : null;
+		$ticked = self::map( 'variations' )[ $field_id ][ $index ] ?? array();
+		$new    = self::map( 'new' )[ $field_id ] ?? null;
+		$new    = is_array( $new ) ? $new[ $index ] ?? null : null;
 
 		return array(
-			'use'      => $text( 'use' ) ?? '',
-			'part'     => $text( 'part' ) ?? '',
-			'supplied' => $text( 'supplied' ) ?? '',
-			'price'    => $text( 'price' ),
-			'alike'    => $text( 'alike' ) ?? '',
-			'new'      => is_array( $new ) ? array_filter( $new, is_string( ... ) ) : array(),
+			'use'        => $text( 'use' ) ?? '',
+			'part'       => $text( 'part' ) ?? '',
+			'supplied'   => $text( 'supplied' ) ?? '',
+			'price'      => $text( 'price' ),
+			'alike'      => $text( 'alike' ) ?? '',
+			'variations' => "#{$text( 'family' )}" === $text( 'part' ) ? array_map( absint( ... ), array_values( (array) $ticked ) ) : null,
+			'new'        => is_array( $new ) ? array_filter( $new, is_string( ... ) ) : array(),
 		);
 	}
 
@@ -323,7 +328,7 @@ final readonly class ImportActions {
 	/**
 	 * What somebody has decided about an option.
 	 *
-	 * @param array{use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>} $typed See typed().
+	 * @param array{use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>} $typed See typed().
 	 * @param bool $is_new Whether its product has to be created first.
 	 * @return Decision|string|null Null when it is still open. A text says why it cannot be used.
 	 */
@@ -369,7 +374,32 @@ final readonly class ImportActions {
 			return ImportText::problem( $refused->problems[0] );
 		}
 
+		if ( ProductType::Variable === $found->type ) {
+			return $this->one_of( $option, $typed, $found, $price );
+		}
+
 		return Decision::part( $option->label, $found->parent_id ?? $found->id, null === $found->parent_id ? null : $found->id, $typed['supplied'], $price );
+	}
+
+	/**
+	 * A product with variations: those that are ticked, or all that can be sold as a part when it was entered just now.
+	 *
+	 * @param array{supplied: string, variations: list<int>|null, ...} $typed See typed().
+	 */
+	private function one_of( SourceOption $option, array $typed, Product $product, ?string $price ): Decision|string {
+		$family = $this->importer->with_variations( $product->id );
+		$known  = array_map( static fn( FoundProduct $variation ): int => $variation->product->id, $family->variations );
+		$chosen = array_values( array_intersect( $known, $typed['variations'] ?? $family->fitting() ) );
+
+		if ( array() === $chosen ) {
+			$cause = $family->variations[0]->problems[0] ?? null;
+
+			return null !== $typed['variations'] || null === $cause
+				? __( 'Tick at least one variation, or choose another product.', 'casoware-custom-choices' )
+				: __( 'None of its variations can be a part of another product yet.', 'casoware-custom-choices' ) . ' ' . ImportText::problem( new Problem( $cause, '', 'part_not_ready', number: $known[0] ) );
+		}
+
+		return Decision::one_of( $option->label, $product->id, $chosen, $typed['supplied'], $price );
 	}
 
 	/**

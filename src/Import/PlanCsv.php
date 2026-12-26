@@ -34,7 +34,7 @@ final class PlanCsv {
 			foreach ( $host->source->groups as $group ) {
 				foreach ( $group->options as $option ) {
 					$decision = $host->decision( $group, $option );
-					$part_id  = $decision?->part_id();
+					$part_ids = $decision?->part_ids() ?? array();
 					$lines[]  = array(
 						...$product,
 						"id:$group->field_id",
@@ -46,8 +46,8 @@ final class PlanCsv {
 						$option->price_type,
 						$option->price,
 						$decision->use ?? '',
-						$part_id ?? '',
-						null === $part_id ? '' : ( $host->parts[ $part_id ]->sku ?? '' ),
+						implode( ' ', $part_ids ),
+						implode( ' ', array_map( static fn( int $id ): string => $host->parts[ $id ]->sku ?? '', $part_ids ) ),
 						$decision->fulfillment ?? '',
 						...$prices,
 						self::problems( $host, $group, $option, $say ),

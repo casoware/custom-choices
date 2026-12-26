@@ -54,7 +54,7 @@ final class ImportText {
 			),
 			'open_value_taken'  => sprintf(
 				/* translators: 1: values of attributes, such as "Blue, Red". 2: name of another variation. */
-				__( 'Customers cannot choose %1$s with this option, although the list shows it: the shop has a variation of its own for it, %2$s. Everything else can be chosen.', 'casoware-custom-choices' ),
+				__( 'Customers cannot choose %1$s with this option, although the list shows it: the shop has a variation of its own for it, %2$s. To offer that one as well, enter the product itself in place of one variation.', 'casoware-custom-choices' ),
 				$problem->property,
 				self::product( (int) $problem->number )
 			),
@@ -76,7 +76,7 @@ final class ImportText {
 			'part_missing'           => __( 'There is no product with this SKU or ID.', 'casoware-custom-choices' ),
 			'repeated_sku'           => __( 'Several products have this SKU. Enter the ID of one, such as #123.', 'casoware-custom-choices' ),
 			'part_is_host'           => __( 'A product cannot be a part of itself.', 'casoware-custom-choices' ),
-			'part_needs_variation'   => __( 'This product has variations. Choose one of them.', 'casoware-custom-choices' ),
+			'part_needs_variation'   => __( 'This product has variations. Tick those that the shopper can choose, and save the decisions.', 'casoware-custom-choices' ),
 			'part_type'              => __( 'Only a simple product or a variation can be a part.', 'casoware-custom-choices' ),
 			'price_type'             => __( 'Only amounts for each unit can be imported. This option has another type of price.', 'casoware-custom-choices' ),
 			'negative_price'         => __( 'An option with a discount cannot be imported.', 'casoware-custom-choices' ),
@@ -333,6 +333,17 @@ final class ImportText {
 			? __( 'No price of its own', 'casoware-custom-choices' )
 			/* translators: %s: price. */
 			: sprintf( __( '%s on its own', 'casoware-custom-choices' ), ImportForm::money( $minor ) );
+	}
+
+	/** The stock of a variation in a few words. */
+	public static function units( FoundProduct $part ): string {
+		return match ( true ) {
+			null === $part->pool                                     => StockStatus::OutOfStock === $part->product->stock_status ? __( 'out of stock', 'casoware-custom-choices' ) : __( 'stock not counted', 'casoware-custom-choices' ),
+			/* translators: %d: units in stock. */
+			$part->pool->owner_id === $part->product->id             => sprintf( _n( '%d in stock', '%d in stock', $part->pool->quantity, 'casoware-custom-choices' ), $part->pool->quantity ),
+			/* translators: %d: units in stock. */
+			default                                                  => sprintf( __( '%d in stock for all variations together', 'casoware-custom-choices' ), $part->pool->quantity ),
+		};
 	}
 
 	/** What the shopper chooses about a part. */

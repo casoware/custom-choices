@@ -109,7 +109,7 @@ final readonly class Switchover {
 			function () use ( $host_id, $planned ): void {
 				$this->put_aside( $host_id, $planned );
 			},
-			$planned->source->groups
+			DocumentBuilder::origins( $planned->source, $planned->mapping )
 		);
 
 		return true;
@@ -131,7 +131,7 @@ final readonly class Switchover {
 		try {
 			$this->publisher->check( Definition::from_data( $document ) );
 		} catch ( InvalidInput | UnfitProducts $error ) {
-			$refused = self::refusal( $error, $planned->id, $planned->source->groups );
+			$refused = self::refusal( $error, $planned->id, DocumentBuilder::origins( $planned->source, $planned->mapping ) );
 
 			return $refused instanceof ImportRefused ? $refused->problems : throw $refused;
 		}
@@ -271,9 +271,9 @@ final readonly class Switchover {
 	 * Write down what is about to happen, do it, and look at the result.
 	 *
 	 * @param callable(): void  $work   In one transaction. It ends with a record that has no pending operation.
-	 * @param list<SourceGroup> $groups Of the host, for texts about them.
+	 * @param list<array{SourceGroup, int|null}> $origins See DocumentBuilder::origins(), for texts about them.
 	 */
-	private function carry_out( HostState $before, string $operation, callable $work, array $groups = array() ): void {
+	private function carry_out( HostState $before, string $operation, callable $work, array $origins = array() ): void {
 		$host_id = $before->record->host_id;
 		$failure = null;
 
@@ -290,7 +290,7 @@ final readonly class Switchover {
 		$this->finish( $host_id, null === $failure );
 
 		if ( null !== $failure ) {
-			throw self::refusal( $failure, $host_id, $groups ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
+			throw self::refusal( $failure, $host_id, $origins ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
 		}
 
 		$expected = self::ACTIVATE === $operation ? HostState::ACTIVE === $this->state( $host_id )->status() : ! $this->state( $host_id )->is_switched();
@@ -535,16 +535,16 @@ final readonly class Switchover {
 	/**
 	 * Reasons that the user can do something about, in the form of the import. Anything else is a failure.
 	 *
-	 * @param list<SourceGroup> $groups Of the host.
+	 * @param list<array{SourceGroup, int|null}> $origins See DocumentBuilder::origins().
 	 */
-	private static function refusal( Throwable $error, int $host_id, array $groups ): Throwable {
+	private static function refusal( Throwable $error, int $host_id, array $origins ): Throwable {
 		$path     = (string) $host_id;
 		$problems = match ( true ) {
 			$error instanceof UnfitProducts => array(
 				...array_map( static fn( ProductProblem $problem ): Problem => new Problem( $problem->issue->error, $path, IssueCode::OwnerConflict === $problem->issue->error ? 'still_served' : 'product_not_ready', number: $problem->product_id ), $error->problems ),
-				...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $host_id, $groups ), $error->issues ),
+				...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $host_id, $origins ), $error->issues ),
 			),
-			$error instanceof InvalidInput  => array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $host_id, $groups ), $error->issues ),
+			$error instanceof InvalidInput  => array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $host_id, $origins ), $error->issues ),
 			$error instanceof Refused       => array( new Problem( $error->error, $path, 'definition_changed' ) ),
 			default                         => array(),
 		};

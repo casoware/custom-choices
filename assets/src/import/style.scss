@@ -216,6 +216,23 @@ $quiet: #50575e;
 	margin: 0;
 }
 
+.cwchoice-import .cwchoice-family {
+	margin: 8px 0;
+
+	> div {
+		padding-block: 4px;
+	}
+
+	label {
+		display: inline-flex;
+		margin: 0;
+	}
+
+	p {
+		margin: 2px 0 2px 24px;
+	}
+}
+
 .cwchoice-import .cwchoice-changes,
 .cwchoice-import .cwchoice-dropped {
 	margin: 6px 0;

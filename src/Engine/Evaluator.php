@@ -85,19 +85,21 @@ final readonly class Evaluator {
 		$is_valid  = array() === $issues;
 		$host      = null === $evaluation->host ? null : $evaluation->catalog->product( $evaluation->host->concrete_id() );
 		$showcase  = new Showcase( $evaluation->catalog, $host );
-		$controls  = array();
+		$details   = array();
 		$answers   = array();
 		$fits      = array() === $evaluation->controls->unknown() && array() === $evaluation->selection->structure_issues();
 		$selection = $fits ? $evaluation->normalized_selection() : $evaluation->selection;
 
 		foreach ( $evaluation->controls->all() as $control ) {
-			$description = $control->type->describe( $control, $showcase );
-			$controls[]  = self::view( $control, $description->details );
+			$description               = $control->type->describe( $control, $showcase );
+			$details[ $control->path ] = $description->details;
 
 			if ( null !== $description->answer && ! $control->is_hidden() ) {
 				$answers[] = $description->answer;
 			}
 		}
+
+		$details = FollowUps::attach( $evaluation->definitions, $details );
 
 		return new Plan(
 			$selection,
@@ -108,7 +110,7 @@ final readonly class Evaluator {
 			),
 			$evaluation->prices,
 			$issues,
-			$controls,
+			array_map( static fn( Control $control ): ControlView => self::view( $control, $details[ $control->path ] ), $evaluation->controls->all() ),
 			$answers,
 			$is_valid ? $evaluation->lines : array(),
 			$is_valid ? $evaluation->adjustments : array(),

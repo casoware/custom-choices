@@ -17,10 +17,12 @@ use Casoware\CustomChoices\Engine\Definition\PriceBasis;
 use Casoware\CustomChoices\Engine\Definition\PriceMode;
 use Casoware\CustomChoices\Engine\Definition\PriceRule;
 use Casoware\CustomChoices\Engine\Definition\ProductNode;
+use Casoware\CustomChoices\Engine\Definition\Rule;
 use Casoware\CustomChoices\Engine\Definition\SlotNode;
 use Casoware\CustomChoices\Engine\Definition\UnitBasis;
 use Casoware\CustomChoices\Engine\Evaluation\UnitPrice;
 use Casoware\CustomChoices\Engine\Evaluator;
+use Casoware\CustomChoices\Engine\FollowUps;
 use Casoware\CustomChoices\Engine\Overflow;
 use Casoware\CustomChoices\Engine\Plan;
 use Casoware\CustomChoices\Engine\Plan\Line;
@@ -80,9 +82,10 @@ final readonly class RequiredCost {
 	public static function matters( array $definitions ): bool {
 		foreach ( $definitions as $definition ) {
 			$demanded = RequiredParts::demanded_by_rules( $definition );
+			$follow   = FollowUps::of( $definition );
 
 			foreach ( $definition->nodes as $node ) {
-				if ( self::can_cost( $node, $demanded ) ) {
+				if ( RequiredParts::is_asked( $follow[ $node->id ]['field'] ?? $node, $demanded ) && self::can_cost( $node, $demanded ) ) {
 					return true;
 				}
 			}
@@ -171,11 +174,19 @@ final readonly class RequiredCost {
 		$least     = array();
 		$most      = array();
 
+		$follow = array_merge( ...array_map( FollowUps::of( ... ), $definitions ) );
+
 		foreach ( $this->evaluate( $definitions, $select( self::NOTHING ) )->form() as $control ) {
 			$node = $nodes[ $control['node'] ];
+
+			// Its price is in the option that it follows.
+			if ( isset( $follow[ $node->id ] ) ) {
+				continue;
+			}
+
 			$ends = match ( true ) {
 				$node instanceof ProductNode => $this->products( $control, $node, $host ),
-				$node instanceof FieldNode   => $this->options( $control, $node, $host ),
+				$node instanceof FieldNode   => $this->options( $control, $node, $nodes, $host ),
 				default                      => null,
 			};
 
@@ -199,11 +210,16 @@ final readonly class RequiredCost {
 		$parts = array();
 
 		foreach ( $this->definitions as $definition ) {
-			if ( self::is_ruled( $definition ) ) {
+			$follow = FollowUps::of( $definition );
+
+			if ( self::is_ruled( $definition, $follow ) ) {
 				return null;
 			}
 
-			$needed = array_values( array_filter( $definition->nodes, static fn( Node $node ): bool => $node->visible && $node->required && ( $node instanceof ProductNode || self::has_price( $node ) ) ) );
+			$costly = array_filter( $definition->nodes, static fn( Node $node ): bool => $node->visible && $node->required && ( $follow[ $node->id ]['field']->required ?? true ) && ( $node instanceof ProductNode || self::has_price( $node ) ) );
+			// What an option costs can be in the choice that follows it.
+			$owners = array_map( static fn( Node $node ): string => ( $follow[ $node->id ]['field'] ?? $node )->id, $costly );
+			$needed = array_values( array_filter( $definition->nodes, static fn( Node $node ): bool => in_array( ( $follow[ $node->id ]['field'] ?? $node )->id, $owners, true ) ) );
 
 			foreach ( $needed as $node ) {
 				if ( array() !== array_filter( $node->children(), static fn( Node $child ): bool => $child->visible && $child->required ) ) {
@@ -212,7 +228,7 @@ final readonly class RequiredCost {
 			}
 
 			if ( array() !== $needed ) {
-				$parts[] = $definition->with_nodes( $needed );
+				$parts[] = $definition->with_nodes( $needed, array_column( array_intersect_key( $follow, array_column( $needed, null, 'id' ) ), 'rule' ) );
 			}
 		}
 
@@ -221,9 +237,11 @@ final readonly class RequiredCost {
 
 	/**
 	 * Whether a rule changes something that has to be chosen, with or without that rule, or a question about it. What
-	 * rules do to optional choices says nothing about the price.
+	 * rules do to optional choices says nothing about the price, and neither does a rule that lets one follow an option.
+	 *
+	 * @param array<string, array{field: FieldNode, option: string, rule: Rule}> $follow See FollowUps::of().
 	 */
-	private static function is_ruled( Definition $definition ): bool {
+	private static function is_ruled( Definition $definition, array $follow ): bool {
 		$demanded = RequiredParts::demanded_by_rules( $definition );
 		$open     = array_filter( $definition->nodes, static fn( Node $node ): bool => $node->required || isset( $demanded[ $node->id ] ) );
 		$decisive = array();
@@ -234,7 +252,7 @@ final readonly class RequiredCost {
 			array_push( $open, ...$node->children() );
 		}
 
-		foreach ( $definition->rules as $rule ) {
+		foreach ( array_filter( $definition->rules, static fn( Rule $rule ): bool => ! in_array( $rule, array_column( $follow, 'rule' ), true ) ) as $rule ) {
 			foreach ( $rule->effects as $effect ) {
 				if ( isset( $decisive[ $effect->node ] ) ) {
 					return true;
@@ -481,18 +499,33 @@ final readonly class RequiredCost {
 	 * The cheapest and the dearest options of a field.
 	 *
 	 * @param array<string, mixed> $control Of the form.
+	 * @param array<string, Node>  $nodes   By ID.
 	 * @return array{Answer, Answer}|null Null for a field that asks for a text or a number.
 	 */
-	private function options( array $control, FieldNode $node, ?Product $host ): ?array {
+	private function options( array $control, FieldNode $node, array $nodes, ?Product $host ): ?array {
 		$is_multiple = in_array( $control['type'], FieldNode::MULTI_CHOICE_TYPES, true );
-		$entries     = array();
-		$bindings    = array_column( $node->options, 'bindings', 'id' );
 		// Required, a yes or no has to be yes.
 		$options = 'toggle' === $control['type'] ? array( array( 'id' => true ) + $control ) : $control['options'] ?? null;
 
 		if ( null === $options ) {
 			return null;
 		}
+
+		$entries = $this->entries( $control['path'], $options, $node, $nodes, $is_multiple, $host );
+
+		return self::ends( $entries, $entries, $is_multiple ? max( 1, (int) $control['minSelected'] ) : 1, $is_multiple ? $control['maxSelected'] ?? count( $entries ) : 1 );
+	}
+
+	/**
+	 * Every option that has a price, once for each answer to the choice that follows it.
+	 *
+	 * @param list<array<string, mixed>> $options Of the form.
+	 * @param array<string, Node>        $nodes   By ID.
+	 * @return list<Entry>
+	 */
+	private function entries( string $path, array $options, FieldNode $node, array $nodes, bool $is_multiple, ?Product $host ): array {
+		$entries  = array();
+		$bindings = array_column( $node->options, 'bindings', 'id' );
 
 		foreach ( $options as $option ) {
 			$cost       = 0;
@@ -514,16 +547,29 @@ final readonly class RequiredCost {
 				}
 			}
 
-			$entries[] = array(
+			$entry = array(
 				'cost'   => $cost,
 				'answer' => array(
-					'answers'    => array( $control['path'] => $is_multiple ? array( $option['id'] ) : $option['id'] ),
+					'answers'    => array( $path => $is_multiple ? array( $option['id'] ) : $option['id'] ),
 					'attributes' => $attributes,
 				) + self::NOTHING,
 			);
+			$next  = $nodes[ $option['next']['node'] ?? '' ] ?? null;
+
+			if ( ! $next instanceof FieldNode ) {
+				$entries[] = $entry;
+				continue;
+			}
+
+			foreach ( $this->entries( $next->id, $option['next']['options'], $next, $nodes, false, $host ) as $after ) {
+				$entries[] = array(
+					'cost'   => $cost + $after['cost'],
+					'answer' => self::joined( array( $entry['answer'], $after['answer'] ) ),
+				);
+			}
 		}
 
-		return self::ends( $entries, $entries, $is_multiple ? max( 1, (int) $control['minSelected'] ) : 1, $is_multiple ? $control['maxSelected'] ?? count( $entries ) : 1 );
+		return $entries;
 	}
 
 	/**

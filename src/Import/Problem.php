@@ -43,11 +43,12 @@ final readonly class Problem {
 	 * What speaks against the definition that the import wrote, at the dropdown and option that it was written from. Its
 	 * place in the document is for the log.
 	 *
-	 * @param list<SourceGroup> $groups Of the host, as the document has them.
+	 * @param list<array{SourceGroup, int|null}> $origins See DocumentBuilder::origins().
 	 */
-	public static function of_issue( Issue $issue, int $host_id, array $groups ): self {
-		$at     = 1 === preg_match( '~^nodes/([0-9]+)(?:/options/([0-9]+))?~', $issue->path, $found ) ? $groups[ (int) $found[1] ] ?? null : null;
-		$option = isset( $found[2] ) ? $at?->options[ (int) $found[2] ] ?? null : null;
+	public static function of_issue( Issue $issue, int $host_id, array $origins ): self {
+		$at     = 1 === preg_match( '~^nodes/([0-9]+)(?:/options/([0-9]+))?~', $issue->path, $found ) ? $origins[ (int) $found[1] ][0] ?? null : null;
+		$index  = $origins[ (int) ( $found[1] ?? -1 ) ][1] ?? ( isset( $found[2] ) ? (int) $found[2] : null );
+		$option = null === $index ? null : $at?->options[ $index ] ?? null;
 		$reason = match ( true ) {
 			// Issues between several definitions begin with the ID of one of them, or name the product.
 			'' !== $issue->path && ! in_array( explode( '/', $issue->path )[0], self::PARTS, true )                              => 'other_definition',

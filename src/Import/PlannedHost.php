@@ -40,6 +40,7 @@ final readonly class PlannedHost {
 	 * @param array<string, mixed>                              $shop            Currency and scope, the same for all hosts.
 	 * @param self::MAPPED|self::BLOCKED|self::REPORT_ONLY      $state
 	 * @param list<Problem>                                     $problems
+	 * @param array<int, Family>                                $families        Products with variations of the decisions, by ID.
 	 */
 	public function __construct(
 		public SourceHost $source,
@@ -55,6 +56,7 @@ final readonly class PlannedHost {
 		public string $state,
 		public array $problems,
 		public HostPrices $prices,
+		public array $families,
 	) {
 		$this->id     = $source->id;
 		$this->digest = Json::hash(
@@ -238,7 +240,9 @@ final readonly class PlannedHost {
 				// Until now the option was a text on the line of the host and took nothing from any stock.
 				'stockIsNew' => null !== $part->pool,
 			),
-		);
+		) + ( array() === ( $decision->variations ?? array() ) ? array() : array(
+			'variations' => array_map( self::product( ... ), array_values( array_intersect_key( $this->parts, array_flip( $decision->variations ) ) ) ),
+		) );
 	}
 
 	/**

@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Admin;
 use Casoware\CustomChoices\Catalog\FoundProduct;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Import\Decision;
+use Casoware\CustomChoices\Import\Family;
 use Casoware\CustomChoices\Import\HostPrices;
 use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\Importer;
@@ -59,7 +60,7 @@ final readonly class ImportHost {
 	}
 
 	/**
-	 * @param array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}> $refused See ImportActions::refused().
+	 * @param array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}> $refused See ImportActions::refused().
 	 */
 	private function render_options( PlannedHost $host, array $refused ): void {
 		$groups = array_column( $host->source->groups, null, 'key' );
@@ -86,7 +87,7 @@ final readonly class ImportHost {
 	}
 
 	/**
-	 * @param array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}> $refused See ImportActions::refused().
+	 * @param array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}> $refused See ImportActions::refused().
 	 */
 	private function render_group( PlannedHost $host, SourceGroup $group, array $refused ): void {
 		$facts = array(
@@ -129,7 +130,7 @@ final readonly class ImportHost {
 	}
 
 	/**
-	 * @param array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}|null $typed What was typed when it was refused.
+	 * @param array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}|null $typed What was typed when it was refused.
 	 */
 	private function render_option( PlannedHost $host, SourceGroup $group, SourceOption $option, ?array $typed ): void {
 		$decision = $host->decision( $group, $option );
@@ -166,7 +167,11 @@ final readonly class ImportHost {
 		self::render_price( $host, $group, $option, $part, $typed );
 		echo '</div>';
 
-		if ( null !== $part ) {
+		$family = $saved === $value ? $host->families[ $decision?->part_id() ?? 0 ] ?? null : null;
+
+		if ( null !== $family ) {
+			self::render_family( $host, $family, "$id-variation", $name, $typed['variations'] ?? ( array() === $decision->variations ? $family->fitting() : $decision->variations ) );
+		} elseif ( null !== $part ) {
 			self::render_part( $host, $part );
 		} elseif ( null === $decision ) {
 			self::render_candidates( $host->candidates[ $option->label ] ?? array() );
@@ -178,7 +183,7 @@ final readonly class ImportHost {
 
 		printf( '<p class="cwchoice-alike"><label><input type="checkbox" name="alike%s" value="1"%s> %s</label></p>', esc_attr( $name ), checked( $typed['alike'] ?? '', '1', false ), esc_html__( 'The same for every undecided option with this name and amount, on all products', 'casoware-custom-choices' ) );
 
-		if ( $option->is_paid() && null === $part && current_user_can( get_post_type_object( 'product' )->cap->create_posts ) ) {
+		if ( $option->is_paid() && null === $part && null === $family && current_user_can( get_post_type_object( 'product' )->cap->create_posts ) ) {
 			self::render_creation( $id, $name, $group, $option, $typed['new'] ?? array() );
 		}
 
@@ -188,7 +193,7 @@ final readonly class ImportHost {
 	/**
 	 * What the customer pays for the option, beside what the product costs alone.
 	 *
-	 * @param array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, new: array<string, string>}|null $typed What was typed when it was refused.
+	 * @param array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}|null $typed What was typed when it was refused.
 	 */
 	private static function render_price( PlannedHost $host, SourceGroup $group, SourceOption $option, ?FoundProduct $part, ?array $typed ): void {
 		$id  = "cwchoice-$group->field_id-$option->index";
@@ -223,23 +228,78 @@ final readonly class ImportHost {
 		}
 	}
 
-	/** What changes for the shop when this product is sold as a part. */
-	private static function render_part( PlannedHost $host, FoundProduct $part ): void {
-		$product = $part->product;
-		$edited  = $product->parent_id ?? $product->id;
-		$notes   = array( ImportText::stock( $part ) );
+	/**
+	 * The variations of a product, of which the shopper chooses one. The form says for which product they were shown, so
+	 * that another one starts with all of its own.
+	 *
+	 * @param list<int> $ticked
+	 */
+	private static function render_family( PlannedHost $host, Family $family, string $id, string $name, array $ticked ): void {
+		$product = $family->product;
 
-		if ( null !== $host->facts && $product->tax_class !== $host->facts->product->tax_class ) {
-			$notes[] = __( 'It has another tax class than the main product, so the tax can change.', 'casoware-custom-choices' );
+		self::render_name( $product );
+		printf(
+			'<fieldset class="cwchoice-family" data-cwchoice-family><legend>%s</legend><input type="hidden" name="family%s" value="%d">',
+			esc_html__( 'The shopper chooses one of these below the option. The price is the same for each.', 'casoware-custom-choices' ),
+			esc_attr( $name ),
+			(int) $product->product->id
+		);
+
+		foreach ( $family->variations as $variation ) {
+			$variation_id = $variation->product->id;
+			$is_ticked    = in_array( $variation_id, $ticked, true );
+			$is_fit       = array() === $variation->problems;
+			// A box that cannot be ticked is not sent, so one that somebody ticked before stays open.
+			printf(
+				'<div><label for="%1$s-%2$d"><input type="checkbox" id="%1$s-%2$d" name="variations%3$s[]" value="%2$d"%4$s%5$s> <strong>%6$s</strong></label> <span class="cwchoice-quiet">%7$s</span>',
+				esc_attr( $id ),
+				(int) $variation_id,
+				esc_attr( $name ),
+				checked( $is_ticked, true, false ),
+				disabled( ! $is_ticked && ! $is_fit, true, false ),
+				esc_html( Family::answer( $variation ) ),
+				esc_html( implode( ' · ', array_filter( array( $variation->sku, "#$variation_id", ImportText::own_price( $variation->product->alone()->active_price ), ImportText::units( $variation ) ) ) ) )
+			);
+
+			if ( $is_ticked ) {
+				self::render_open( $variation );
+				self::render_tax( $host, $variation );
+			} elseif ( ! $is_fit ) {
+				self::render_problems( array( new Problem( $variation->problems[0], '', 'part_not_ready', is_blocking: false, number: $variation_id ) ) );
+			}
+
+			echo '</div>';
 		}
 
-		printf( '<p class="cwchoice-part"><a href="%s">%s</a> %s</p><p class="cwchoice-quiet">%s</p>', esc_url( (string) get_edit_post_link( $edited ) ), esc_html( $part->name ), esc_html( implode( ' · ', array_filter( array( $part->sku, "#$product->id" ) ) ) ), esc_html( implode( ' ', $notes ) ) );
+		echo '</fieldset>';
+	}
 
+	private static function render_name( FoundProduct $product ): void {
+		printf( '<p class="cwchoice-part"><a href="%s">%s</a> %s</p>', esc_url( (string) get_edit_post_link( $product->product->parent_id ?? $product->product->id ) ), esc_html( $product->name ), esc_html( implode( ' · ', array_filter( array( $product->sku, "#{$product->product->id}" ) ) ) ) );
+	}
+
+	/** What the shopper chooses about a part. */
+	private static function render_open( FoundProduct $part ): void {
 		foreach ( $part->attributes as $attribute ) {
 			if ( $attribute->is_open ) {
 				printf( '<p>%s</p>', esc_html( ImportText::open( $attribute ) ) );
 			}
 		}
+	}
+
+	private static function render_tax( PlannedHost $host, FoundProduct $part ): void {
+		if ( null !== $host->facts && $part->product->tax_class !== $host->facts->product->tax_class ) {
+			printf( '<p class="cwchoice-quiet">%s</p>', esc_html__( 'It has another tax class than the main product, so the tax can change.', 'casoware-custom-choices' ) );
+		}
+	}
+
+	/** What changes for the shop when this product is sold as a part. */
+	private static function render_part( PlannedHost $host, FoundProduct $part ): void {
+
+		self::render_name( $part );
+		printf( '<p class="cwchoice-quiet">%s</p>', esc_html( ImportText::stock( $part ) ) );
+		self::render_tax( $host, $part );
+		self::render_open( $part );
 	}
 
 	/**
@@ -494,7 +554,7 @@ final readonly class ImportHost {
 	}
 
 	/**
-	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
+	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, variations: array<int, int>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
 	 */
 	private static function selection( PlannedHost $host, array $selection ): string {
 		$words = array();
@@ -507,10 +567,11 @@ final readonly class ImportHost {
 		foreach ( $host->source->groups as $at => $group ) {
 			$index   = $selection['answers'][ $at ] ?? null;
 			$words[] = $group->name . ': ' . ( null === $index ? __( 'nothing', 'casoware-custom-choices' ) : $group->options[ $index ]->label );
-			$part    = null === $index ? null : $host->parts[ $host->decision( $group, $group->options[ $index ] )?->part_id() ?? 0 ] ?? null;
+			$chosen  = $selection['variations'][ $at ] ?? null;
+			$part    = $host->parts[ $chosen ?? ( null === $index ? 0 : $host->decision( $group, $group->options[ $index ] )?->part_id() ?? 0 ) ] ?? null;
 
 			foreach ( $part->attributes ?? array() as $attribute ) {
-				$value = $selection['open'][ $at ][ $attribute->axis ] ?? null;
+				$value = $selection['open'][ $at ][ $attribute->axis ] ?? ( null === $chosen ? null : $attribute->value );
 
 				if ( null !== $value ) {
 					$words[] = $attribute->name . ': ' . ( $attribute->values[ $value ] ?? $value );

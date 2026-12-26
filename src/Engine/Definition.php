@@ -107,15 +107,16 @@ final readonly class Definition {
 	}
 
 	/**
-	 * The same definition with other nodes and without its rules, to look at a part of it.
+	 * The same definition with other nodes and only these rules, to look at a part of it.
 	 *
 	 * @param non-empty-list<Node> $nodes
+	 * @param list<Rule>           $rules
 	 */
-	public function with_nodes( array $nodes ): self {
+	public function with_nodes( array $nodes, array $rules = array() ): self {
 		return new self(
 			...array(
 				'nodes' => $nodes,
-				'rules' => array(),
+				'rules' => $rules,
 			) + get_object_vars( $this )
 		);
 	}

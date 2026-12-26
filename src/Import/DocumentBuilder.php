@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Import;
 
+use Casoware\CustomChoices\Catalog\FoundProduct;
 use Casoware\CustomChoices\Catalog\ShopNumber;
 use Casoware\CustomChoices\Engine\Validation\DefinitionShapes;
 use Casoware\CustomChoices\Naming;
@@ -38,20 +39,71 @@ final class DocumentBuilder {
 	/**
 	 * A document for no product at all: a draft that somebody publishes by hand charges nobody. The switch adds the host.
 	 *
-	 * @param array<array-key, array<int, Decision>> $mapping    By field ID and option index.
-	 * @param array<int, array<string, string|null>>  $attributes Of the variations among the parts, by ID.
+	 * @param array<array-key, array<int, Decision>> $mapping By field ID and option index.
+	 * @param array<int, FoundProduct>               $parts   Of the decisions, by product or variation.
 	 */
-	public static function build( SourceHost $host, array $mapping, int $decimals, array $attributes ): stdClass {
+	public static function build( SourceHost $host, array $mapping, int $decimals, array $parts ): stdClass {
 		$roles = self::roles( $host, $mapping );
+		$nodes = array();
+		$rules = array();
+
+		foreach ( $host->groups as $group ) {
+			$decisions = $mapping[ $group->field_id ] ?? array();
+			$nodes[]   = self::node( $group, $decisions, $roles[ $group->key ], $decimals, $parts );
+
+			foreach ( self::asking( $group, $decisions ) as $index ) {
+				$option  = $group->options[ $index ];
+				$nodes[] = self::next( $group, $option, $decisions[ $index ], $decimals, $parts );
+				$rules[] = self::rule( $group, $option );
+			}
+		}
 
 		return (object) array(
 			'schemaVersion' => DefinitionShapes::SCHEMA_VERSION,
 			'id'            => self::key( $host->id ),
 			'preset'        => 'fields',
 			'targets'       => self::targets( null ),
-			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $roles[ $group->key ], $decimals, $attributes ), $host->groups ),
-			'rules'         => array(),
+			'nodes'         => $nodes,
+			'rules'         => $rules,
 		);
+	}
+
+	/**
+	 * Dropdown and option from which each node of the document was written. The option is null for the dropdown itself.
+	 *
+	 * @param array<array-key, array<int, Decision>> $mapping By field ID and option index.
+	 * @return list<array{SourceGroup, int|null}>
+	 */
+	public static function origins( SourceHost $host, array $mapping ): array {
+		return array_merge( ...array_map( static fn( SourceGroup $group ): array => array( array( $group, null ), ...array_map( static fn( int $index ): array => array( $group, $index ), self::asking( $group, $mapping[ $group->field_id ] ?? array() ) ) ), $host->groups ) );
+	}
+
+	/**
+	 * Options that let the shopper choose a variation. Nobody can choose a hidden one, so nothing follows it.
+	 *
+	 * @param array<int, Decision> $decisions
+	 * @return list<int>
+	 */
+	private static function asking( SourceGroup $group, array $decisions ): array {
+		return array_values( array_filter( array_column( $group->options, 'index' ), static fn( int $index ): bool => $group->options[ $index ]->is_visible && array() !== ( $decisions[ $index ]->variations ?? array() ) ) );
+	}
+
+	/** The choice of a variation that comes after an option. */
+	public static function next_id( SourceGroup $group, SourceOption $option ): string {
+		return self::id( 'n', self::after( $group, $option ) );
+	}
+
+	public static function next_option_id( SourceGroup $group, SourceOption $option, int $variation_id ): string {
+		return self::id( 'o', self::after( $group, $option ) . "/$variation_id" );
+	}
+
+	/** What the chosen variation is called in a build. */
+	public static function next_role( SourceGroup $group, SourceOption $option ): string {
+		return self::id( 'b', self::after( $group, $option ) );
+	}
+
+	private static function after( SourceGroup $group, SourceOption $option ): string {
+		return "$group->key/$option->index/$option->label/variation";
 	}
 
 	/**
@@ -100,10 +152,10 @@ final class DocumentBuilder {
 	}
 
 	/**
-	 * @param array<int, Decision>                   $decisions
-	 * @param array<int, array<string, string|null>> $attributes See build().
+	 * @param array<int, Decision>     $decisions
+	 * @param array<int, FoundProduct> $parts See build().
 	 */
-	private static function node( SourceGroup $group, array $decisions, string $role, int $decimals, array $attributes ): stdClass {
+	private static function node( SourceGroup $group, array $decisions, string $role, int $decimals, array $parts ): stdClass {
 		$images = array();
 
 		foreach ( 'select' === $group->display ? array() : $group->options as $option ) {
@@ -120,7 +172,7 @@ final class DocumentBuilder {
 			'type'     => 'swatch' === $type && count( $images ) < count( $group->options ) ? 'radio' : $type,
 			'label'    => self::plain( $group->name ),
 			'required' => $group->is_required,
-			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $role, $images[ $option->index ] ?? null, $decimals, $attributes ), $group->options ),
+			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $role, $images[ $option->index ] ?? null, $decimals, $parts ), $group->options ),
 		);
 
 		if ( $group->shows_description && '' !== self::plain( $group->description ) ) {
@@ -139,16 +191,17 @@ final class DocumentBuilder {
 	}
 
 	/**
-	 * @param array<int, array<string, string|null>> $attributes See build().
+	 * @param array<int, FoundProduct> $parts See build().
 	 */
-	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, string $role, ?int $image_id, int $decimals, array $attributes ): stdClass {
+	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, string $role, ?int $image_id, int $decimals, array $parts ): stdClass {
 		$label = self::plain( $option->label );
 		$data  = array(
 			'id'      => self::option_id( $group, $option ),
 			'label'   => $label,
 			'outcome' => match ( $decision?->use ) {
 				Decision::BASE => 'base',
-				Decision::PART => 'bindings',
+				// The products of a family are in the choice after it.
+				Decision::PART => array() === $decision->variations ? 'bindings' : 'none',
 				default        => 'none',
 			},
 		);
@@ -165,32 +218,80 @@ final class DocumentBuilder {
 			$data['instruction'] = $label;
 		}
 
-		if ( Decision::PART === $decision?->use ) {
-			$amount           = ShopNumber::amount( $decision->price ?? $option->price, $decimals ) ?? 0;
-			$data['bindings'] = array(
-				(object) (
-					array(
-						'role'        => $role,
-						'productId'   => $decision->product_id,
-						'units'       => (object) array(
-							'per'   => 'host',
-							'count' => 1,
-						),
-						'price'       => (object) ( $amount > 0 ? array(
-							'mode'   => 'fixed',
-							'amount' => $amount,
-						) : array( 'mode' => 'included' ) ),
-						'fulfillment' => $decision->fulfillment,
-					) + ( null === $decision->variation_id ? array() : array(
-						'variationId' => $decision->variation_id,
-						// What the variation says is settled. For the others it takes any value, and the shopper chooses one.
-						'attributes'  => (object) array_map( static fn( ?string $value ): string|stdClass => $value ?? (object) array( 'ask' => true ), $attributes[ $decision->variation_id ] ?? array() ),
-					) )
-				),
-			);
+		if ( Decision::PART === $decision?->use && array() === $decision->variations ) {
+			$data['bindings'] = array( self::binding( $role, $option, $decision, $decision->variation_id, $decimals, $parts ) );
 		}
 
 		return (object) $data;
+	}
+
+	/**
+	 * What an answer adds to the build.
+	 *
+	 * @param array<int, FoundProduct> $parts See build().
+	 */
+	private static function binding( string $role, SourceOption $option, Decision $decision, ?int $variation_id, int $decimals, array $parts ): stdClass {
+		$amount = ShopNumber::amount( $decision->price ?? $option->price, $decimals ) ?? 0;
+
+		return (object) (
+			array(
+				'role'        => $role,
+				'productId'   => $decision->product_id,
+				'units'       => (object) array(
+					'per'   => 'host',
+					'count' => 1,
+				),
+				'price'       => (object) ( $amount > 0 ? array(
+					'mode'   => 'fixed',
+					'amount' => $amount,
+				) : array( 'mode' => 'included' ) ),
+				'fulfillment' => $decision->fulfillment,
+			) + ( null === $variation_id ? array() : array(
+				'variationId' => $variation_id,
+				// What the variation says is settled. For the others it takes any value, and the shopper chooses one.
+				'attributes'  => (object) array_map( static fn( ?string $value ): string|stdClass => $value ?? (object) array( 'ask' => true ), $parts[ $variation_id ]->product->attributes ?? array() ),
+			) )
+		);
+	}
+
+	/**
+	 * A choice among the variations of a product, for the amount of the option before it.
+	 *
+	 * @param array<int, FoundProduct> $parts See build().
+	 */
+	private static function next( SourceGroup $group, SourceOption $option, Decision $decision, int $decimals, array $parts ): stdClass {
+		return (object) array(
+			'id'       => self::next_id( $group, $option ),
+			'kind'     => 'field',
+			'type'     => 'select',
+			'label'    => Family::question( $parts[ $decision->variations[0] ] ),
+			'required' => true,
+			'options'  => array_map(
+				static fn( int $id ): stdClass => (object) array(
+					'id'       => self::next_option_id( $group, $option, $id ),
+					'label'    => Family::answer( $parts[ $id ] ),
+					'outcome'  => 'bindings',
+					'bindings' => array( self::binding( self::next_role( $group, $option ), $option, $decision, $id, $decimals, $parts ) ),
+				),
+				$decision->variations
+			),
+		);
+	}
+
+	/** The variation is asked for only while the option before it is chosen. */
+	private static function rule( SourceGroup $group, SourceOption $option ): stdClass {
+		$field = (object) array( 'field' => self::node_id( $group ) );
+
+		return (object) array(
+			'id'   => self::id( 'r', self::after( $group, $option ) ),
+			'when' => (object) array(
+				'any' => array(
+					(object) array( 'isUnset' => $field ),
+					(object) array( 'ne' => array( $field, self::option_id( $group, $option ) ) ),
+				),
+			),
+			'then' => array( (object) array( 'hide' => (object) array( 'field' => self::next_id( $group, $option ) ) ) ),
+		);
 	}
 
 	/** Opaque, and made from what it stands for. */

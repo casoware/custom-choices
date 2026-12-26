@@ -48,7 +48,7 @@ final readonly class PriceComparison {
 		$counts  = array();
 
 		foreach ( $source->groups as $group ) {
-			list( $answers[], $counts[] ) = self::answers( $group, $mapping[ $group->field_id ] ?? array(), $catalog );
+			list( $answers[], $counts[] ) = self::answers( $group, $mapping[ $group->field_id ] ?? array(), $roles[ $group->key ], $catalog );
 		}
 
 		list( $bases, $offered ) = self::bases( $host, $catalog );
@@ -63,18 +63,11 @@ final readonly class PriceComparison {
 		foreach ( self::combinations( array( array_keys( $bases ), ...$answers ) ) as $combination ) {
 			$base   = $bases[ (int) array_shift( $combination ) ];
 			$chosen = array();
-			$open   = array();
 			$given  = array();
 
-			foreach ( $combination as $at => list( 'index' => $index, 'open' => $values ) ) {
-				if ( null !== $index ) {
-					$chosen[ DocumentBuilder::node_id( $source->groups[ $at ] ) ] = DocumentBuilder::option_id( $source->groups[ $at ], $source->groups[ $at ]->options[ $index ] );
-				}
-
-				if ( array() !== $values ) {
-					$open[ $at ]                                    = $values;
-					$given[ $roles[ $source->groups[ $at ]->key ] ] = $values;
-				}
+			foreach ( $combination as $answer ) {
+				$chosen += $answer['chosen'];
+				$given  += array() === $answer['open'] ? array() : array( $answer['role'] => $answer['open'] );
 			}
 
 			$indexes = array_column( $combination, 'index' );
@@ -84,7 +77,8 @@ final readonly class PriceComparison {
 				'variationId' => $base['variationId'],
 				'attributes'  => $base['attributes'],
 				'answers'     => $indexes,
-				'open'        => $open,
+				'variations'  => array_filter( array_column( $combination, 'variation' ) ),
+				'open'        => array_filter( array_column( $combination, 'open' ) ),
 				'old'         => array_map( static fn( int $quantity ): ?int => $old->line( $price, $indexes, $quantity ), HostPrices::QUANTITIES ),
 				'expected'    => array_map( static fn( int $quantity ): ?int => $expected->line( $price, $indexes, $quantity ), HostPrices::QUANTITIES ),
 				'new'         => array_map(
@@ -98,25 +92,38 @@ final readonly class PriceComparison {
 	}
 
 	/**
-	 * What a shopper can answer to a dropdown. An option whose part leaves an attribute open is there once for each value.
+	 * What a shopper can answer to a dropdown. An option is there once for each variation that it offers, and for each
+	 * value that its part leaves open.
 	 *
 	 * @param array<int, Decision> $decisions By option index.
-	 * @return array{list<array{index: int|null, open: array<string, string>}>, int} And how many there are.
+	 * @param string               $role      Of the products of the dropdown itself.
+	 * @return array{list<array{index: int|null, chosen: array<string, string>, variation: int|null, role: string, open: array<string, string>}>, int} And how many there are.
 	 */
-	private static function answers( SourceGroup $group, array $decisions, CatalogSnapshot $catalog ): array {
+	private static function answers( SourceGroup $group, array $decisions, string $role, CatalogSnapshot $catalog ): array {
 		$answers = array();
 		$count   = 0;
 
 		foreach ( $group->answers() as $index ) {
-			$part    = $catalog->product( ( $decisions[ $index ?? -1 ] ?? null )?->part_id() ?? 0 );
-			$choices = null === $part ? null : OpenChoices::of( $part, $catalog );
-			$count  += $choices->possible ?? 1;
+			$option   = null === $index ? null : $group->options[ $index ];
+			$decision = $decisions[ $index ?? -1 ] ?? null;
+			$sold     = $decision?->part_ids() ?? array();
 
-			foreach ( $choices->values ?? array( array() ) as $open ) {
-				$answers[] = array(
-					'index' => $index,
-					'open'  => $open,
-				);
+			foreach ( array() === $sold ? array( 0 ) : $sold as $id ) {
+				$part    = $catalog->product( $id );
+				$choices = null === $part ? null : OpenChoices::of( $part, $catalog );
+				$count  += $choices->possible ?? 1;
+				$is_next = null !== $option && array() !== ( $decision->variations ?? array() );
+				$chosen  = null === $option ? array() : array( DocumentBuilder::node_id( $group ) => DocumentBuilder::option_id( $group, $option ) );
+
+				foreach ( $choices->values ?? array( array() ) as $open ) {
+					$answers[] = array(
+						'index'     => $index,
+						'chosen'    => $chosen + ( $is_next ? array( DocumentBuilder::next_id( $group, $option ) => DocumentBuilder::next_option_id( $group, $option, $id ) ) : array() ),
+						'variation' => $is_next ? $id : null,
+						'role'      => $is_next ? DocumentBuilder::next_role( $group, $option ) : $role,
+						'open'      => $open,
+					);
+				}
 			}
 		}
 

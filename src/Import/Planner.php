@@ -57,6 +57,11 @@ final readonly class Planner {
 		$stored   = Source::STORE === $source->format ? $source->hosts : $this->store->hosts( $ids );
 		$rows     = $this->store->rows( $ids, StoreReader::GROUPS );
 		$parts    = $this->found( self::part_ids( $source, $mappings ) );
+		$parts   += $this->found( self::variations( $parts ) );
+		$families = array_map(
+			static fn( FoundProduct $product ): Family => new Family( $product, array_values( array_intersect_key( $parts, $product->product->variations ) ) ),
+			array_filter( $parts, static fn( FoundProduct $product ): bool => ProductType::Variable === $product->product->type )
+		);
 		$views    = $this->catalog->build( array( ...$ids, ...self::variations( $found ), ...array_keys( $parts ) ) );
 		$guesses  = array();
 		$hosts    = array();
@@ -85,7 +90,7 @@ final readonly class Planner {
 				$problems = array( ...$problems, ...self::mapping_problems( $host, $mapping, $parts, $views->catalog ) );
 
 				if ( ! self::is_blocked( $problems ) ) {
-					$document = DocumentBuilder::build( $host, $mapping, $views->prices->decimals, array_map( static fn( FoundProduct $part ): array => $part->product->attributes, $used ) );
+					$document = DocumentBuilder::build( $host, $mapping, $views->prices->decimals, $used );
 					$checked  = self::definition( $document, $id );
 
 					if ( $checked instanceof Definition ) {
@@ -103,7 +108,7 @@ final readonly class Planner {
 							$problems[] = new Problem( IssueCode::LimitExceeded, (string) $id, 'incomplete', is_blocking: false );
 						}
 					} else {
-						$problems = array( ...$problems, ...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $id, $host->groups ), $checked ) );
+						$problems = array( ...$problems, ...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $id, DocumentBuilder::origins( $host, $mapping ) ), $checked ) );
 					}
 				}
 
@@ -126,7 +131,8 @@ final readonly class Planner {
 				$shop + array( 'scope' => $scope ),
 				$state,
 				$problems,
-				$prices
+				$prices,
+				array_intersect_key( $families, array_flip( array_filter( array_map( static fn( Decision $decision ): ?int => $decision->part_id(), array_merge( ...array_values( $mapping ) ) ) ) ) )
 			);
 		}
 
@@ -204,24 +210,29 @@ final readonly class Planner {
 
 			foreach ( $group->options as $option ) {
 				$decision = $mapping[ $group->field_id ][ $option->index ] ?? null;
-				$reason   = self::refusal( $host->id, $option, $decision, $parts[ $decision?->part_id() ?? 0 ] ?? null );
+				$sold     = $decision?->part_ids() ?? array();
 
-				if ( 'part_missing' === $reason ) {
-					$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: array( $option->index ), number: $decision?->part_id() );
-				} elseif ( null !== $reason ) {
-					$found[ $reason ][] = $option->index;
-				} elseif ( Decision::PART === $decision?->use && array() === $parts[ $decision->part_id() ]->problems ) {
-					array_push( $problems, ...self::taken_values( $group, $option, $parts[ $decision->part_id() ], $catalog ) );
-				} elseif ( Decision::PART === $decision?->use ) {
-					// It can be repaired until the switch, which checks it again.
-					foreach ( $parts[ $decision->part_id() ]->problems as $code ) {
-						$problems[] = new Problem( $code, $group->key, 'part_not_ready', options: array( $option->index ), is_blocking: false, number: $decision->part_id() );
+				foreach ( array() === $sold ? array( 0 ) : $sold as $id ) {
+					$part   = $parts[ $id ] ?? null;
+					$reason = self::refusal( $host->id, $option, $decision, $part );
+
+					if ( 'part_missing' === $reason ) {
+						$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: array( $option->index ), number: $id );
+					} elseif ( null !== $reason ) {
+						$found[ $reason ][ $option->index ] = $option->index;
+					} elseif ( null !== $part && array() === $part->problems ) {
+						array_push( $problems, ...self::taken_values( $group, $option, $part, $sold, $catalog ) );
+					} elseif ( null !== $part ) {
+						// It can be repaired until the switch, which checks it again.
+						foreach ( $part->problems as $code ) {
+							$problems[] = new Problem( $code, $group->key, 'part_not_ready', options: array( $option->index ), is_blocking: false, number: $id );
+						}
 					}
 				}
 			}
 
 			foreach ( $found as $reason => $indexes ) {
-				$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: $indexes );
+				$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: array_values( $indexes ) );
 			}
 		}
 
@@ -231,13 +242,14 @@ final readonly class Planner {
 	/**
 	 * Values that the parent of a variation has and that the shopper cannot choose, because another variation has them.
 	 *
+	 * @param list<int> $sold Variations that the option offers. A shopper who wants the value of another one can take that.
 	 * @return list<Problem> One for each of the other variations.
 	 */
-	private static function taken_values( SourceGroup $group, SourceOption $option, FoundProduct $part, CatalogSnapshot $catalog ): array {
+	private static function taken_values( SourceGroup $group, SourceOption $option, FoundProduct $part, array $sold, CatalogSnapshot $catalog ): array {
 		$names    = array_column( $part->attributes, 'values', 'axis' );
 		$problems = array();
 
-		foreach ( OpenChoices::of( $part->product, $catalog )->others as $id => $taken ) {
+		foreach ( array_diff_key( OpenChoices::of( $part->product, $catalog )->others, array_flip( $sold ) ) as $id => $taken ) {
 			$words      = array_map( static fn( array $values ): string => implode( ' + ', array_map( static fn( string $axis, string $value ): string => (string) ( $names[ $axis ][ $value ] ?? $value ), array_keys( $values ), $values ) ), $taken );
 			$problems[] = new Problem( IssueCode::VariationMismatch, $group->key, 'open_value_taken', implode( ', ', array_slice( $words, 0, self::MOST_VALUES ) ) . ( count( $words ) > self::MOST_VALUES ? ' …' : '' ), options: array( $option->index ), is_blocking: false, number: $id );
 		}
@@ -251,7 +263,7 @@ final readonly class Planner {
 			null === $decision && ! $option->is_visible                                                       => null,
 			null === $decision                                                                                => $option->is_paid() ? 'paid_without_part' : 'undecided',
 			Decision::PART !== $decision->use                                                                 => $option->is_paid() && $option->is_visible ? 'paid_without_part' : null,
-			null === $part || ( null === $decision->variation_id ? null : $decision->product_id ) !== $part->product->parent_id => 'part_missing',
+			null === $part || ( null === $decision->variation_id && array() === $decision->variations ? null : $decision->product_id ) !== $part->product->parent_id => 'part_missing',
 			in_array( $host_id, array( $part->product->id, $part->product->parent_id ), true )                => 'part_is_host',
 			ProductType::Variable === $part->product->type                                                    => 'part_needs_variation',
 			ProductType::Other === $part->product->type                                                       => 'part_type',
@@ -313,7 +325,10 @@ final readonly class Planner {
 	 * @return list<int>
 	 */
 	private static function part_ids( Source $source, array $mappings ): array {
-		return array_values( array_unique( array_merge( ...array_map( self::parts_of( ... ), array_values( array_intersect_key( $mappings, $source->hosts ) ) ) ) ) );
+		$decisions = array_merge( ...array_merge( ...array_map( array_values( ... ), array_values( array_intersect_key( $mappings, $source->hosts ) ) ) ) );
+
+		// Of a product with variations itself, too.
+		return array_values( array_unique( array_merge( ...array_map( static fn( Decision $decision ): array => null === $decision->part_id() ? array() : array( $decision->part_id(), ...$decision->part_ids() ), $decisions ) ) ) );
 	}
 
 	/**
@@ -321,8 +336,7 @@ final readonly class Planner {
 	 * @return list<int>
 	 */
 	private static function parts_of( array $mapping ): array {
-		$ids = array_map( static fn( Decision $decision ): ?int => $decision->part_id(), array_merge( ...array_values( $mapping ) ) );
-		$ids = array_values( array_unique( array_filter( $ids ) ) );
+		$ids = array_values( array_unique( array_merge( ...array_map( static fn( Decision $decision ): array => $decision->part_ids(), array_merge( ...array_values( $mapping ) ) ) ) ) );
 		sort( $ids );
 
 		return $ids;

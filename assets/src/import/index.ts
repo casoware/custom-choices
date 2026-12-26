@@ -96,6 +96,9 @@ async function suggest( list: HTMLElement, text: string ): Promise< void > {
 function followProduct( option: Element ): void {
 	const field = option.querySelector< HTMLInputElement >( 'input[list]' );
 	const own = option.querySelector< HTMLElement >( '[data-cwchoice-own]' );
+	const variations = option.querySelector< HTMLElement >(
+		'[data-cwchoice-family]'
+	);
 
 	if ( ! field || ! own ) {
 		return;
@@ -111,6 +114,11 @@ function followProduct( option: Element ): void {
 			: '';
 		own.textContent =
 			field.value === saved.product ? saved.text : ( suggested ?? '' );
+
+		// They belong to the saved product. Another one shows its own once it is saved.
+		if ( variations ) {
+			variations.hidden = field.value !== saved.product;
+		}
 	} );
 }
 

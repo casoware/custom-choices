@@ -19,9 +19,11 @@ final readonly class RequiredParts {
 	public static function are_in( array $definitions ): bool {
 		foreach ( $definitions as $definition ) {
 			$demanded = self::demanded_by_rules( $definition );
+			$follow   = FollowUps::of( $definition );
 
 			foreach ( $definition->nodes as $node ) {
-				if ( self::brings_product( $node, $demanded ) ) {
+				// What follows one option is asked for only together with the choice of that option.
+				if ( self::is_asked( $follow[ $node->id ]['field'] ?? $node, $demanded ) && self::brings_product( $node, $demanded ) ) {
 					return true;
 				}
 			}
@@ -50,8 +52,15 @@ final readonly class RequiredParts {
 	/**
 	 * @param array<string, true> $demanded Nodes that a rule can require.
 	 */
+	public static function is_asked( Node $node, array $demanded ): bool {
+		return $node->visible && ( $node->required || isset( $demanded[ $node->id ] ) );
+	}
+
+	/**
+	 * @param array<string, true> $demanded Nodes that a rule can require.
+	 */
 	private static function brings_product( Node $node, array $demanded ): bool {
-		return $node->visible && ( $node->required || isset( $demanded[ $node->id ] ) )
+		return self::is_asked( $node, $demanded )
 			&& ( $node instanceof ProductNode || array() !== array_merge( ...$node->binding_sets() ) );
 	}
 }

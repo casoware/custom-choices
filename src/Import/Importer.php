@@ -267,6 +267,15 @@ final readonly class Importer {
 		return $found[0];
 	}
 
+	/** A product with all of its variations. */
+	public function with_variations( int $product_id ): Family {
+		$search = new ProductSearch( $this->database );
+		$found  = $search->page( new ProductQuery( array( $product_id ) ) )->products[0];
+		$ids    = array_keys( $found->product->variations );
+
+		return new Family( $found, array() === $ids ? array() : $search->page( new ProductQuery( ids: $ids, per_page: count( $ids ) ) )->products );
+	}
+
 	/**
 	 * Approve the plans of products as they were seen.
 	 *

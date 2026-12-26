@@ -233,9 +233,14 @@ final readonly class FormView {
 		$answer      = (array) $this->values->answer( $path );
 		$is_multiple = in_array( $control['type'], array( 'checkboxes', 'multiselect', 'images' ), true );
 		$options     = array();
+		$is_said     = $this->is_said( $control['node'] );
 
 		foreach ( $control['options'] as $option ) {
 			$is_chosen = in_array( $option['id'], $answer, true );
+			$next      = $option['next']['options'] ?? array();
+			$offered   = array_filter( $next, static fn( array $one ): bool => $one['enabled'] && AddedProducts::are_available( $one['products'] ) );
+			// The products of a choice that follows, as long as nothing of it can be had.
+			$missing   = array() === $offered ? $next[0]['products'] ?? array() : array();
 			$options[] = array(
 				'key'      => $option['id'],
 				'id'       => "$id-option-{$option['id']}",
@@ -243,9 +248,10 @@ final readonly class FormView {
 				'help'     => $option['help'],
 				'color'    => $option['color'] ?? '',
 				'image'    => self::image( $option['imageId'], 'images' === $control['type'] ? 'woocommerce_thumbnail' : 'thumbnail' ),
-				'price'    => $this->added->price( $option['products'] ),
-				'enabled'  => $option['enabled'] && AddedProducts::are_available( $option['products'] ),
-				'reason'   => AddedProducts::reason( $option['reason'], $option['products'] ),
+				// One amount for whatever follows belongs to the option.
+				'price'    => $this->next_price( $option ) ?? ( $is_said ? '' : $this->added->price( $option['products'] ) ),
+				'enabled'  => $option['enabled'] && AddedProducts::are_available( array( ...$option['products'], ...$missing ) ),
+				'reason'   => AddedProducts::reason( $option['reason'], array( ...$option['products'], ...$missing ) ),
 				'selected' => $is_chosen,
 				'asks'     => AddedProducts::asks( self::scope( $path ), "$id-option-{$option['id']}", $option['products'], $is_chosen, $this->values ),
 			);
@@ -258,6 +264,31 @@ final readonly class FormView {
 			'limits'   => $this->limits->of( $control ),
 			'options'  => $options,
 		);
+	}
+
+	/**
+	 * The one amount that every answer to the choice after an option adds.
+	 *
+	 * @param array<string, mixed> $option
+	 * @return string|null Null when nothing follows, or when the answers differ.
+	 */
+	private function next_price( array $option ): ?string {
+		$prices = array_unique( array_map( fn( array $one ): string => $this->added->price( $one['products'] ), $option['next']['options'] ?? array() ) );
+
+		return array() === $option['products'] && 1 === count( $prices ) ? $prices[0] : null;
+	}
+
+	/** Whether the option that a choice follows names its price already. Twice, it would look as if it was paid twice. */
+	private function is_said( string $node ): bool {
+		foreach ( $this->offer->plan?->form() ?? array() as $control ) {
+			foreach ( $control['options'] ?? array() as $option ) {
+				if ( ( $option['next']['node'] ?? null ) === $node ) {
+					return null !== $this->next_price( $option );
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
