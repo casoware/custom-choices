@@ -14,6 +14,7 @@ use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\ImportPlan;
 use Casoware\CustomChoices\Import\PlannedHost;
 use Casoware\CustomChoices\Import\Problem;
+use Casoware\CustomChoices\Import\StoreReader;
 use Casoware\CustomChoices\Import\Unreadable;
 
 /** What the import says, in words for staff. Whoever prints the texts escapes them. */
@@ -50,16 +51,10 @@ final class ImportText {
 				_n( '%d open cart has this product. Confirm that you know about it.', '%d open carts have this product. Confirm that you know about them.', $problem->number ?? 0, 'casoware-custom-choices' ),
 				$problem->number ?? 0
 			),
-			'document'          => sprintf(
-				/* translators: 1: short name of an error. 2: place in a definition. */
-				__( 'The definition would not be valid: %1$s at "%2$s".', 'casoware-custom-choices' ),
-				$problem->error->value,
-				$problem->property
-			),
 			default             => self::plain( $problem->reason ) ?? self::source( $problem->reason ),
 		};
 
-		return $text . self::place( '' === $problem->property || in_array( $problem->property, array( 'options', 'price_type' ), true ) || 'document' === $problem->reason ? '' : $problem->property, $problem->row );
+		return $text . self::place( 'malformed_source' === $problem->error->value || null !== $problem->row ? $problem->property : '', $problem->row );
 	}
 
 	public static function unreadable( Unreadable $error ): string {
@@ -80,12 +75,19 @@ final class ImportText {
 			'price_type'             => __( 'Only amounts for each unit can be imported. This option has another type of price.', 'casoware-custom-choices' ),
 			'negative_price'         => __( 'An option with a discount cannot be imported.', 'casoware-custom-choices' ),
 			'price_decimals'         => __( 'The amount has more decimals than the currency of the shop.', 'casoware-custom-choices' ),
-			'field_type'             => __( 'Only fields with a list of options can be imported.', 'casoware-custom-choices' ),
-			'field_display'          => __( 'This way of showing the options is not known.', 'casoware-custom-choices' ),
-			'no_options'             => __( 'The dropdown has no options.', 'casoware-custom-choices' ),
+			'field_type'             => __( 'Only fields with a list of options can be imported, and this is another one. Remove it in the other plugin, or leave this product as it is.', 'casoware-custom-choices' ),
+			'field_display'          => __( 'This way of showing the options is not known. Choose a dropdown, radio buttons or images in the other plugin.', 'casoware-custom-choices' ),
+			'no_visible_options'     => __( 'Customers have to choose here, but every option is hidden, so nobody could buy the product. In the other plugin, show an option, or do not require this dropdown.', 'casoware-custom-choices' ),
+			'too_many_dropdowns'     => __( 'The product has more dropdowns than can be imported. Remove some in the other plugin.', 'casoware-custom-choices' ),
+			'amount_too_large'       => __( 'The amount is too large. Correct it in the other plugin.', 'casoware-custom-choices' ),
+			'empty_name'             => __( 'A dropdown has no name, so customers do not see what they choose. Give it one in the other plugin.', 'casoware-custom-choices' ),
+			'empty_label'            => __( 'This option has no text, so customers see an empty line. Give it one in the other plugin.', 'casoware-custom-choices' ),
+			'other_definition'       => __( 'This product has other options in Custom Choices already, which are damaged or do not fit together with the new ones. Open Custom Choices, and correct them or take the product out of them.', 'casoware-custom-choices' ),
+			Problem::FAULT           => __( 'This is a fault in this plugin, not in your product: it cannot make the new options from these dropdowns. Your decisions are kept, and the shop has not changed. The log of WooCommerce has the technical detail for whoever looks after the plugin.', 'casoware-custom-choices' ),
+			'no_options'             => __( 'The dropdown has no options. Remove it in the other plugin, or give it some.', 'casoware-custom-choices' ),
 			'default_missing'        => __( 'The preselected option does not exist. Nothing will be preselected.', 'casoware-custom-choices' ),
 			'default_hidden'         => __( 'The preselected option is hidden. Nothing will be preselected.', 'casoware-custom-choices' ),
-			'repeated_field'         => __( 'Two dropdowns of the product have the same ID.', 'casoware-custom-choices' ),
+			'repeated_field'         => __( 'Two dropdowns of the product have the same ID. In the other plugin, remove one of them and make it anew.', 'casoware-custom-choices' ),
 			'several_values'         => __( 'The product has dropdowns stored twice. Nobody can say which ones are used.', 'casoware-custom-choices' ),
 			'not_in_store'           => __( 'This store has no product with this ID.', 'casoware-custom-choices' ),
 			'product_type'           => __( 'Only simple and variable products can be imported.', 'casoware-custom-choices' ),
@@ -98,7 +100,7 @@ final class ImportText {
 			'price_differs'          => __( 'Some prices would change although nobody has decided it. See the comparison below.', 'casoware-custom-choices' ),
 			'nothing_to_compare'     => __( 'No price could be compared, because the product cannot be bought in any form.', 'casoware-custom-choices' ),
 			'incomplete'             => __( 'There are too many selections to compare every price.', 'casoware-custom-choices' ),
-			'not_published'          => __( 'The product is not published. It is only listed.', 'casoware-custom-choices' ),
+			'not_published'          => __( 'Only published products are imported. If customers are to buy this one, publish it, then decide about its options here. If not, leave it as it is: its old dropdowns stay, and nothing changes.', 'casoware-custom-choices' ),
 			'gone'                   => __( 'The product is not in the source any more.', 'casoware-custom-choices' ),
 			'changed_since_seen'     => __( 'Something has changed while you were reading. Look at it again.', 'casoware-custom-choices' ),
 			'changed_since_approval' => __( 'Something has changed since the approval. Look at it and approve it again.', 'casoware-custom-choices' ),
@@ -332,7 +334,7 @@ final class ImportText {
 		return match ( $reason ) {
 			'file_too_long'     => __( 'The file is too large.', 'casoware-custom-choices' ),
 			'empty_file'        => __( 'The file is empty.', 'casoware-custom-choices' ),
-			'encoding'          => __( 'The text is not UTF-8.', 'casoware-custom-choices' ),
+			'encoding'          => __( 'The text has characters that cannot be read (it is not UTF-8). Save or export it again.', 'casoware-custom-choices' ),
 			'missing_column'    => __( 'A column is missing. Export the products with their custom metadata.', 'casoware-custom-choices' ),
 			'repeated_column'   => __( 'A column is there twice.', 'casoware-custom-choices' ),
 			'too_many_cells'    => __( 'A row has more cells than there are columns.', 'casoware-custom-choices' ),
@@ -341,17 +343,39 @@ final class ImportText {
 			'bad_product_id'    => __( 'This is not the ID of a product.', 'casoware-custom-choices' ),
 			'repeated_product'  => __( 'A product is there twice.', 'casoware-custom-choices' ),
 			'no_dropdowns'      => __( 'No product in the file has dropdowns.', 'casoware-custom-choices' ),
-			'truncated_id'      => __( 'An ID has lost digits, as happens in a spreadsheet.', 'casoware-custom-choices' ),
-			'missing_id'        => __( 'A dropdown has no ID.', 'casoware-custom-choices' ),
-			'object'            => __( 'The data has an object in it, which is never read.', 'casoware-custom-choices' ),
-			'bad_price'         => __( 'This is not an amount.', 'casoware-custom-choices' ),
-			'gap_in_options'    => __( 'Options are missing between others.', 'casoware-custom-choices' ),
+			'truncated_id'      => __( 'An ID has lost digits, as happens in a spreadsheet. Export the products again, and do not open the file before the import.', 'casoware-custom-choices' ),
+			'missing_id'        => __( 'A dropdown has no ID. Save the dropdowns again in the other plugin.', 'casoware-custom-choices' ),
+			'object'            => __( 'The stored dropdowns contain program data, which is never read for safety. Save them again in the other plugin.', 'casoware-custom-choices' ),
+			'bad_price'         => __( 'The price of an option is not an amount. Correct it in the other plugin.', 'casoware-custom-choices' ),
+			'gap_in_options'    => __( 'Options are missing between others. Save the dropdowns again in the other plugin.', 'casoware-custom-choices' ),
 			'too_long', 'too_deep', 'too_many_elements' => __( 'The dropdowns are larger than this import reads.', 'casoware-custom-choices' ),
-			default             => __( 'The stored dropdowns do not have the expected form.', 'casoware-custom-choices' ),
+			default             => __( 'The stored dropdowns do not have the expected form. Save them again in the other plugin.', 'casoware-custom-choices' ),
 		};
 	}
 
+	/**
+	 * Where something is, for whoever has the file or the dropdowns in front of them.
+	 *
+	 * @param string $property Name of a column, or a place in the dropdowns such as `[0].options[1].price`, which in a file
+	 *                         comes after the name of their metadata.
+	 */
 	private static function place( string $property, ?int $row ): string {
+		if ( 1 === preg_match( '/^([^\[]*)\[([0-9]+)\](?:\.options\[([0-9]+)\])?/', $property, $found ) ) {
+			$words = array(
+				'' === $found[1] ? '' : "Meta: $found[1]",
+				/* translators: %d: position of a dropdown of a product. */
+				sprintf( __( 'dropdown %d', 'casoware-custom-choices' ), (int) $found[2] + 1 ),
+				/* translators: %d: position of an option in its dropdown. */
+				isset( $found[3] ) ? sprintf( __( 'option %d', 'casoware-custom-choices' ), (int) $found[3] + 1 ) : '',
+			);
+
+			$property = implode( ', ', array_filter( $words ) );
+		} elseif ( null === $row ) {
+			$property = '';
+		} elseif ( StoreReader::GROUPS === $property ) {
+			$property = "Meta: $property";
+		}
+
 		return match ( true ) {
 			/* translators: 1: number of a row. 2: name of a column or property. */
 			null !== $row && '' !== $property => ' ' . sprintf( __( '(row %1$d, %2$s)', 'casoware-custom-choices' ), $row, $property ),

@@ -99,7 +99,7 @@ final readonly class Planner {
 							$problems[] = new Problem( IssueCode::LimitExceeded, (string) $id, 'incomplete', is_blocking: false );
 						}
 					} else {
-						$problems = array( ...$problems, ...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, (string) $id ), $checked ) );
+						$problems = array( ...$problems, ...array_map( static fn( Issue $issue ): Problem => Problem::of_issue( $issue, $id, $host->groups ), $checked ) );
 					}
 				}
 

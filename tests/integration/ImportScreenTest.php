@@ -101,7 +101,7 @@ final class ImportScreenTest extends StoreTestCase {
 		$group  = ImportStore::group( array( 'options' => array_map( static fn( string $label ): array => array( $label, '', 1 ), $labels ) ) + Vectors::get( 'V21' )->legacy['groups'][0], array( 'name' => '=cmd' ) );
 		ImportStore::put( 800, array( $group ) );
 		ImportStore::put( 850, 'broken' );
-		$text = PlanCsv::of( $this->importer->plan() );
+		$text = PlanCsv::of( $this->importer->plan(), ImportText::problem( ... ) );
 		$file = tmpfile();
 		fwrite( $file, substr( $text, 3 ) );
 		rewind( $file );
@@ -114,8 +114,8 @@ final class ImportScreenTest extends StoreTestCase {
 		$this->assertSame( array( 21 ), array_values( array_unique( array_map( count( ... ), $rows ) ) ) );
 		$this->assertSame( array( "'=1+1", "'+2", "'-3", "'@SUM(A1)", "'\t=4", "' =5", 'Five, "six"' ), array_column( array_slice( $rows, 1, 7 ), 9 ) );
 		$this->assertSame( "'=cmd", $rows[1][6] );
-		$this->assertSame( array( 'id:' . self::FIELD, 'unmapped_component/undecided' ), array( $rows[1][5], $rows[1][19] ) );
-		$this->assertSame( array( '850', 'malformed_source/not_serialized' ), array( $rows[8][0], $rows[8][19] ) );
+		$this->assertSame( array( 'id:' . self::FIELD, 'Say what this option is.' ), array( $rows[1][5], $rows[1][19] ) );
+		$this->assertSame( array( '850', 'The stored dropdowns do not have the expected form. Save them again in the other plugin.' ), array( $rows[8][0], $rows[8][19] ) );
 	}
 
 	/** Every reason in the code has words of its own, except those about data that no plugin has written. */

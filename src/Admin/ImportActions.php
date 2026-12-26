@@ -184,7 +184,7 @@ final readonly class ImportActions {
 		wc_set_time_limit( 0 );
 		$plan   = $this->importer->plan();
 		$is_csv = 'csv' === self::text( 'as' );
-		$text   = $is_csv ? PlanCsv::of( $plan ) : $plan->to_json();
+		$text   = $is_csv ? PlanCsv::of( $plan, ImportText::problem( ... ) ) : $plan->to_json();
 
 		nocache_headers();
 		header( 'Content-Type: ' . ( $is_csv ? 'text/csv' : 'application/json' ) . '; charset=utf-8' );
@@ -423,10 +423,24 @@ final readonly class ImportActions {
 	}
 
 	/**
+	 * Where the screen speaks of a fault in the plugin, the log says which.
+	 *
+	 * @param list<Problem> $problems
+	 */
+	public static function log_faults( array $problems, int $host_id ): void {
+		foreach ( $problems as $problem ) {
+			if ( in_array( $problem->reason, array( Problem::FAULT, 'other_definition' ), true ) ) {
+				wc_get_logger()->error( "Import of product $host_id: {$problem->error->value} at \"$problem->property\" of the definition.", array( 'source' => 'casoware-custom-choices' ) );
+			}
+		}
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private static function refusal( ImportRefused $refused, int $host_id ): array {
 		$lines = array( __( 'Nothing was changed.', 'casoware-custom-choices' ) );
+		self::log_faults( $refused->problems, $host_id );
 
 		foreach ( ImportText::lines( $refused->problems ) as list( $text, $problem ) ) {
 			$id      = (int) $problem->path;

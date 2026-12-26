@@ -9,6 +9,12 @@ use Casoware\CustomChoices\Engine\IssueCode;
 
 /** Something that keeps a host from being imported, or that the reviewer has to know. */
 final readonly class Problem {
+	/** The import wrote a definition that is not valid. Nothing that the user did explains it. */
+	public const FAULT = 'plugin_fault';
+
+	/** Parts of a definition that the import writes, and the empty ones. */
+	private const PARTS = array( 'schemaVersion', 'id', 'revision', 'title', 'preset', 'priority', 'placement', 'targets', 'package', 'nodes', 'rules', 'replaces', 'example', 'translations' );
+
 	/**
 	 * @param string    $path        `800/local/123` for a group of a host, `800` for the host, empty for the source.
 	 * @param string    $reason      Short name for texts, see Admin\ImportText.
@@ -33,8 +39,25 @@ final readonly class Problem {
 		return new self( $error->error, $path, $error->reason, $error->property, $error->row );
 	}
 
-	public static function of_issue( Issue $issue, string $path ): self {
-		return new self( $issue->error, $path, 'document', $issue->path );
+	/**
+	 * What speaks against the definition that the import wrote, at the dropdown and option that it was written from. Its
+	 * place in the document is for the log.
+	 *
+	 * @param list<SourceGroup> $groups Of the host, as the document has them.
+	 */
+	public static function of_issue( Issue $issue, int $host_id, array $groups ): self {
+		$at     = 1 === preg_match( '~^nodes/([0-9]+)(?:/options/([0-9]+))?~', $issue->path, $found ) ? $groups[ (int) $found[1] ] ?? null : null;
+		$option = isset( $found[2] ) ? $at?->options[ (int) $found[2] ] ?? null : null;
+		$reason = match ( true ) {
+			// Issues between several definitions begin with the ID of one of them, or name the product.
+			'' !== $issue->path && ! in_array( explode( '/', $issue->path )[0], self::PARTS, true )                              => 'other_definition',
+			IssueCode::Unreachable === $issue->error && null !== $at && array() === array_filter( $at->options, static fn( SourceOption $one ): bool => $one->is_visible ) => 'no_visible_options',
+			IssueCode::LimitExceeded === $issue->error && 'nodes' === $issue->path                                               => 'too_many_dropdowns',
+			IssueCode::LimitExceeded === $issue->error && str_ends_with( $issue->path, '/amount' )                              => 'amount_too_large',
+			default                                                                                                              => self::FAULT,
+		};
+
+		return new self( $issue->error, $at->key ?? (string) $host_id, $reason, $issue->path, options: null === $option ? array() : array( $option->index ) );
 	}
 
 	/**

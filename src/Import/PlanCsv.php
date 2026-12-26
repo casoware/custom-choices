@@ -4,14 +4,22 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Import;
 
-/** A plan as a table for a spreadsheet: one row for each option. Names of columns and states stay the same in every language. */
+use Closure;
+
+/**
+ * A plan as a table for a spreadsheet: one row for each option. Names of columns and states stay the same in every
+ * language; problems are in words.
+ */
 final class PlanCsv {
 	private const COLUMNS = array( 'Product ID', 'SKU', 'Name', 'Visibility', 'State', 'Dropdown ID', 'Dropdown', 'Required', 'Option', 'Label', 'Visible', 'Price type', 'Price', 'Decision', 'Part ID', 'Part SKU', 'Supplied', 'Compared prices', 'Different prices', 'Problems', 'New price' );
 
 	/** Characters with which a spreadsheet starts a formula. */
 	private const FORMULA = '/^[\s\x00-\x1F]*[=+\-@|%]/u';
 
-	public static function of( ImportPlan $plan ): string {
+	/**
+	 * @param Closure(Problem): string $say What a problem is, in words for staff.
+	 */
+	public static function of( ImportPlan $plan, Closure $say ): string {
 		$lines = array( self::COLUMNS );
 
 		foreach ( $plan->hosts as $host ) {
@@ -20,7 +28,7 @@ final class PlanCsv {
 
 			// Metadata that cannot be read has no options, and has to be seen all the same.
 			if ( array() === $host->source->groups ) {
-				$lines[] = array( ...$product, ...array_fill( 0, 12, '' ), ...$prices, self::problems( $host, null, null ), '' );
+				$lines[] = array( ...$product, ...array_fill( 0, 12, '' ), ...$prices, self::problems( $host, null, null, $say ), '' );
 			}
 
 			foreach ( $host->source->groups as $group ) {
@@ -42,7 +50,7 @@ final class PlanCsv {
 						null === $part_id ? '' : ( $host->parts[ $part_id ]->sku ?? '' ),
 						$decision->fulfillment ?? '',
 						...$prices,
-						self::problems( $host, $group, $option ),
+						self::problems( $host, $group, $option, $say ),
 						$host->new_price( $group, $option ),
 					);
 				}
@@ -52,15 +60,19 @@ final class PlanCsv {
 		return "\u{FEFF}" . implode( '', array_map( self::line( ... ), $lines ) );
 	}
 
-	/** Problems of the option, and of everything around it. */
-	private static function problems( PlannedHost $host, ?SourceGroup $group, ?SourceOption $option ): string {
+	/**
+	 * Problems of the option, and of everything around it.
+	 *
+	 * @param Closure(Problem): string $say
+	 */
+	private static function problems( PlannedHost $host, ?SourceGroup $group, ?SourceOption $option, Closure $say ): string {
 		$found = array();
 
 		foreach ( $host->problems as $problem ) {
 			$is_here = array() === $problem->options || ( null !== $option && in_array( $option->index, $problem->options, true ) );
 
 			if ( $is_here && in_array( $problem->path, array( (string) $host->id, $group?->key ), true ) ) {
-				$found[] = "{$problem->error->value}/$problem->reason";
+				$found[] = $say( $problem );
 			}
 		}
 

@@ -63,7 +63,8 @@ These stop the product, and the screen says why:
 
 - amounts that are a percentage, a flat fee or a discount, and amounts with more decimals than the currency
 - other fields than lists of options, for example text fields
-- products that are not published, or neither simple nor variable. They are listed and left alone.
+- products that are not published, for example private ones, or neither simple nor variable. They are listed and left alone: their old dropdowns stay. Publish one to import it.
+- a dropdown that customers have to answer although all its options are hidden
 - data that does not have the expected form
 
 Other settings of the dropdown that a customer would notice, such as a name that was shown as a heading, are listed at it. They do not stop the product.

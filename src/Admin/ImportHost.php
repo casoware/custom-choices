@@ -27,6 +27,7 @@ final readonly class ImportHost {
 		$plan  = $this->importer->plan( array( $id ) );
 		$host  = $plan->host( $id );
 		$state = $this->importer->states( array( $id ) )[ $id ];
+		ImportActions::log_faults( $host->problems ?? array(), $id );
 
 		printf( '<h1>%s</h1><p class="cwchoice-lead"><a href="%s">%s</a></p>', esc_html( ImportList::name( $id, $host ) ), esc_url( ImportPage::url() ), esc_html__( 'Back to all products', 'casoware-custom-choices' ) );
 		ImportForm::message();
@@ -48,7 +49,7 @@ final readonly class ImportHost {
 
 		echo '</p>';
 
-		if ( null !== $host && ! $state->is_switched() ) {
+		if ( null !== $host && PlannedHost::REPORT_ONLY !== $host->state && ! $state->is_switched() ) {
 			$this->render_options( $host, ImportActions::refused( $id ) );
 			self::render_prices( $host );
 		}
@@ -67,7 +68,7 @@ final readonly class ImportHost {
 		printf( '<h2>%s</h2>', esc_html__( 'What the options are', 'casoware-custom-choices' ) );
 		ImportForm::problems( $others, array_column( $host->source->groups, 'name', 'key' ) );
 
-		if ( array() === $groups || PlannedHost::REPORT_ONLY === $host->state || null === $host->facts ) {
+		if ( array() === $groups || null === $host->facts ) {
 			return;
 		}
 
@@ -99,7 +100,7 @@ final readonly class ImportHost {
 				),
 		);
 
-		printf( '<section class="cwchoice-group"><h3>%s <span class="cwchoice-quiet">%s</span></h3>', esc_html( $group->name ), esc_html( implode( ' · ', $facts ) ) );
+		printf( '<section class="cwchoice-group"><h3>%s <span class="cwchoice-quiet">%s</span></h3>', esc_html( '' === trim( $group->name ) ? __( '(no name)', 'casoware-custom-choices' ) : $group->name ), esc_html( implode( ' · ', $facts ) ) );
 
 		if ( array() !== $group->dropped ) {
 			printf( '<div class="cwchoice-quiet">%s<ul class="cwchoice-dropped">', esc_html__( 'Settings of the other plugin that are not taken over:', 'casoware-custom-choices' ) );
@@ -139,7 +140,7 @@ final readonly class ImportHost {
 		printf(
 			'<fieldset id="%s" class="cwchoice-option" data-cwchoice-option><legend>%s <span class="cwchoice-price">%s</span></legend><input type="hidden" name="seen%s" value="%s"><div class="cwchoice-fields">',
 			esc_attr( $id ),
-			esc_html( $option->label ),
+			esc_html( '' === trim( $option->label ) ? __( '(no text)', 'casoware-custom-choices' ) : $option->label ),
 			esc_html( $option->is_paid() ? '+ ' . self::amount( $option->price ) : __( 'free', 'casoware-custom-choices' ) ),
 			esc_attr( $name ),
 			esc_attr( ImportActions::seen( $option ) )

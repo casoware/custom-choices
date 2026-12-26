@@ -114,6 +114,16 @@ final class GroupReader {
 			$problems[] = new Problem( IssueCode::UnsupportedField, $key, 'no_options', 'options' );
 		}
 
+		if ( '' === DocumentBuilder::plain( self::text( $data, 'name', $at ) ) ) {
+			$problems[] = new Problem( IssueCode::UnsupportedField, $key, 'empty_name', 'name', is_blocking: false );
+		}
+
+		$unnamed = array_column( array_filter( $options, static fn( SourceOption $option ): bool => $option->is_visible && '' === DocumentBuilder::plain( $option->label ) ), 'index' );
+
+		if ( array() !== $unnamed ) {
+			$problems[] = new Problem( IssueCode::UnsupportedField, $key, 'empty_label', 'options', options: $unnamed, is_blocking: false );
+		}
+
 		if ( '' !== $default && true !== $chosen?->is_visible ) {
 			$problems[] = new Problem( IssueCode::InvalidDefault, $key, null === $chosen ? 'default_missing' : 'default_hidden', 'default', options: null === $chosen ? array() : array( $chosen->index ), is_blocking: false );
 			$chosen     = null;
