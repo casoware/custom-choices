@@ -11,6 +11,7 @@ use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\StorageFailure;
 use Throwable;
 use WC_Order;
+use WC_Order_Item;
 use WC_Order_Item_Product;
 use WC_Product;
 
@@ -64,17 +65,18 @@ final class Restocking {
 		return $is_allowed;
 	}
 
-	/** A refund may have given some units of our lines back since somebody read the order. */
+	/**
+	 * Somebody may have given units of the order back since it was read, with a refund or because staff deleted a line.
+	 * That goes for every line, also those of ordinary products: WooCommerce gives all of them back now.
+	 */
 	private function read_again( WC_Order $order ): void {
-		$stored = $this->snapshots->items( StoredOrder::read( $order->get_id() ) );
+		// Of a line that is gone, nothing is taken. Not a whole number: shops can sell a part of a unit.
+		$taken  = static fn( ?WC_Order_Item $item ): float => (float) $item?->get_meta( Restock::TAKEN );
+		$stored = StoredOrder::read( $order->get_id() )->get_items();
 
-		foreach ( $this->snapshots->items( $order ) as $group => $items ) {
-			foreach ( $items as $path => $item ) {
-				$now = $stored[ $group ][ $path ] ?? null;
-
-				if ( null === $now || Restock::taken_of( $now ) !== Restock::taken_of( $item ) ) {
-					$item->read_meta_data( true );
-				}
+		foreach ( $order->get_items() as $item ) {
+			if ( $taken( $stored[ $item->get_id() ] ?? null ) !== $taken( $item ) ) {
+				$item->read_meta_data( true );
 			}
 		}
 	}

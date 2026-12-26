@@ -32,6 +32,9 @@ final class RestockTest extends StoreTestCase {
 		601 => 2,
 	);
 
+	/** Products without choices, each with stock of its own. */
+	private const ORDINARY = array( 400, 500 );
+
 	protected function setUp(): void {
 		parent::setUp();
 		DefinitionStore::publish( 'cable@7' );
@@ -101,6 +104,45 @@ final class RestockTest extends StoreTestCase {
 	}
 
 	/**
+	 * While a cancellation waits for its turn, WooCommerce refunds one of two ordinary units in another request, and staff
+	 * delete another ordinary line. The cancellation has read all lines before that.
+	 */
+	public function test_a_cancellation_returns_of_ordinary_lines_what_is_left_after_its_wait(): void {
+		$before = $this->stock_of( self::ORDINARY );
+		array_map( static fn( int $id ): mixed => WC()->cart->add_to_cart( $id, 2 ), self::ORDINARY );
+		$order = $this->place( 'classic checkout' );
+		$this->assertSame( array_map( static fn( int $units ): int => $units - 2, $before ), $this->stock_of( self::ORDINARY ), 'Ordered' );
+
+		$others = function ( bool $is_allowed, WC_Order $cancelled ) use ( &$others ): bool {
+			remove_filter( 'woocommerce_can_restore_order_stock', $others, PHP_INT_MIN );
+			$cancelled->get_items();
+			$cache = clone $GLOBALS['wp_object_cache'];
+			wp_cache_flush();
+			list( $refunded, $deleted ) = self::ORDINARY;
+			$other                      = wc_get_order( $cancelled->get_id() );
+			$this->refund( $other, static fn( WC_Order_Item_Product $item ): int => $refunded === $item->get_product_id() ? 1 : 0, false );
+
+			foreach ( $other->get_items() as $item ) {
+				if ( $item instanceof WC_Order_Item_Product && $deleted === $item->get_product_id() ) {
+					wc_maybe_adjust_line_item_product_stock( $item, 0 );
+					$item->delete();
+				}
+			}
+
+			$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- As in another process.
+
+			return $is_allowed;
+		};
+		add_filter( 'woocommerce_can_restore_order_stock', $others, PHP_INT_MIN, 2 );
+		require_once WC()->plugin_path() . '/includes/admin/wc-admin-functions.php';
+		$order->update_status( 'cancelled' );
+
+		wp_cache_flush();
+		$this->assertSame( $before, $this->stock_of( self::ORDINARY ), 'Cancelled' );
+		$this->assert_stock( self::ON_THE_SHELF, 'The configured products' );
+	}
+
+	/**
 	 * Refund units of every row and put them back into stock, as staff does.
 	 *
 	 * @param callable(WC_Order_Item_Product): int $units Of a row.
@@ -135,12 +177,14 @@ final class RestockTest extends StoreTestCase {
 	 * @param array<int, int> $expected Units by product.
 	 */
 	private function assert_stock( array $expected, string $when ): void {
-		$actual = array();
+		$this->assertSame( $expected, $this->stock_of( array_keys( $expected ) ), $when );
+	}
 
-		foreach ( array_keys( $expected ) as $id ) {
-			$actual[ $id ] = wc_get_product( $id )->get_stock_quantity();
-		}
-
-		$this->assertSame( $expected, $actual, $when );
+	/**
+	 * @param list<int> $ids
+	 * @return array<int, int> Units by product.
+	 */
+	private function stock_of( array $ids ): array {
+		return array_combine( $ids, array_map( static fn( int $id ): int => (int) wc_get_product( $id )->get_stock_quantity(), $ids ) );
 	}
 }
