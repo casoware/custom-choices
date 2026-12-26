@@ -79,13 +79,14 @@ final readonly class PublicationCheck {
 	 * unfinished products, which nobody buys on their own anyway. Of such a host only that counts what keeps a product
 	 * from being sold that is sold now.
 	 *
-	 * @param int  $after           `next` of the page before, 0 for the first page.
-	 * @param bool $has_other_owner Whether to leave that out. Only for Publisher::take_over(), which asks owned() later.
+	 * @param int  $after        `next` of the page before, 0 for the first page.
+	 * @param bool $is_take_over Only for Publisher::take_over(). It asks owned() later, so that is left out. And a host
+	 *                           that is not published counts as if it was: nobody looks at it again when it is.
 	 */
-	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE, bool $has_other_owner = false ): ProblemsPage {
+	public function check( Definition $definition, int $after = 0, int $limit = self::PAGE, bool $is_take_over = false ): ProblemsPage {
 		$page = ( new TargetsChange( $this->database, $definition->id, $definition ) )->page( $after, $limit );
 
-		return new ProblemsPage( self::once( array( ...$this->on( $page, $definition, $has_other_owner ), ...( 0 === $after ? $this->of( $definition ) : array() ) ) ), $page->next );
+		return new ProblemsPage( self::once( array( ...$this->on( $page, $definition, $is_take_over ), ...( 0 === $after ? $this->of( $definition ) : array() ) ) ), $page->next );
 	}
 
 	/**
@@ -105,7 +106,7 @@ final readonly class PublicationCheck {
 	 * @param TargetsPage $page Of the change that puts the definition in force.
 	 * @return list<ProductProblem>
 	 */
-	public function on( TargetsPage $page, Definition $definition, bool $has_other_owner = false ): array {
+	public function on( TargetsPage $page, Definition $definition, bool $is_take_over = false ): array {
 		$hosts = array_filter( $page->hosts, static fn( HostChange $host ): bool => isset( $host->after->revisions[ $definition->id ] ) || array() !== $host->after->issues );
 		$named = array_fill_keys( array_filter( array( ...array_column( $definition->include, 'product_id' ), ...array_column( $definition->include, 'variation_id' ) ) ), true );
 		$own   = array();
@@ -119,11 +120,11 @@ final readonly class PublicationCheck {
 		$product_ids = array_values( array_unique( array_column( $hosts, 'product_id' ) ) );
 
 		$problems = array_filter(
-			$this->hosts( $ids, $definition ),
+			$this->hosts( $ids, $definition, $is_take_over ? $product_ids : array() ),
 			static fn( ProductProblem $problem ): bool => isset( $own[ $problem->product_id ] ) && ( isset( $named[ $problem->product_id ] ) || ! in_array( $problem->issue->error, self::NOT_SOLD_YET, true ) || $problem->is_unclear )
 		);
 
-		return self::once( array( ...array_values( $problems ), ...( $has_other_owner ? array() : $this->conflicts_with_owners( $product_ids ) ), ...$this->needed_elsewhere( $product_ids, $definition ) ) );
+		return self::once( array( ...array_values( $problems ), ...( $is_take_over ? array() : $this->conflicts_with_owners( $product_ids ) ), ...$this->needed_elsewhere( $product_ids, $definition ) ) );
 	}
 
 	/**
@@ -166,9 +167,10 @@ final readonly class PublicationCheck {
 	 *
 	 * @param list<int>       $ids
 	 * @param Definition|null $upcoming What is about to be published. Its own damaged revision then does not count.
+	 * @param list<int>       $as_published Products that count as published.
 	 * @return list<ProductProblem> With the path `host`, or the definition that has to be corrected.
 	 */
-	public function hosts( array $ids, ?Definition $upcoming = null ): array {
+	public function hosts( array $ids, ?Definition $upcoming = null, array $as_published = array() ): array {
 		if ( array() === $ids ) {
 			return array();
 		}
@@ -176,6 +178,7 @@ final readonly class PublicationCheck {
 		$parents    = $this->catalog->build( $ids )->catalog;
 		$variations = array_merge( ...array_map( static fn( int $id ): array => array_keys( $parents->product( $id )->variations ?? array() ), $ids ) );
 		$catalog    = array() === $variations ? $parents : $this->catalog->build( array( ...$ids, ...$variations ) )->catalog;
+		$catalog    = array() === $as_published ? $catalog : $catalog->with_published( $as_published );
 		$problems   = array();
 
 		foreach ( $ids as $id ) {

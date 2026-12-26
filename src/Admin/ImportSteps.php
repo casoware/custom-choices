@@ -73,7 +73,7 @@ final readonly class ImportSteps {
 			HostState::CONFLICT === $status   => new self( self::TWICE, 4, cause: new Problem( IssueCode::OwnerConflict, $path, 'dropdowns_again' ) ),
 			HostState::PAUSED === $status     => new self( self::PAUSED, 4, cause: new Problem( IssueCode::StaleRevision, $path, 'paused' ) ),
 			null === $host                    => self::unplanned( $state ),
-			PlannedHost::REPORT_ONLY === $host->state => new self( self::LEFT_OUT, 0, cause: new Problem( IssueCode::ProductUnavailable, $path, 'not_published' ) ),
+			PlannedHost::REPORT_ONLY === $host->state => new self( self::LEFT_OUT, 0, cause: new Problem( IssueCode::ProductUnavailable, $path, 'left_alone' ) ),
 			PlannedHost::BLOCKED === $host->state     => self::blocked( $state, $host ),
 			$state->has_edited_draft(), self::has_changed( $state, $host ) => new self( self::CHANGED, 2, next: __( 'look at what has changed, and approve it again', 'casoware-custom-choices' ) ),
 			HostState::APPLIED === $status    => new self( self::PREPARED, 4, next: array() === $hold ? __( 'go live with this product', 'casoware-custom-choices' ) : '', cause: $hold[0] ?? null ),
@@ -87,7 +87,7 @@ final readonly class ImportSteps {
 		return null !== $state->record->approval && $state->record->approval['digest'] !== $host?->digest;
 	}
 
-	/** Whether nothing on the import screen brings the product further: it is not published, or has something that cannot be imported. */
+	/** Whether nothing on the import screen brings the product further: it is in the trash, or has something that cannot be imported. */
 	public function is_left_out(): bool {
 		return self::LEFT_OUT === $this->status;
 	}
@@ -96,7 +96,7 @@ final readonly class ImportSteps {
 	private static function unplanned( HostState $state ): self {
 		return match ( true ) {
 			array() === $state->legacy                               => new self( self::GONE, 0 ),
-			'publish' !== get_post_status( $state->record->host_id ) => new self( self::LEFT_OUT, 0 ),
+			! PlannedHost::is_importable( (string) get_post_status( $state->record->host_id ) ) => new self( self::LEFT_OUT, 0 ),
 			HostState::APPLIED === $state->status()                  => new self( self::PREPARED, 4 ),
 			HostState::APPROVED === $state->status()                 => new self( self::APPROVED, 3 ),
 			default                                                  => new self( array() === $state->record->mapping ? self::FRESH : self::DECIDING, 0 ),

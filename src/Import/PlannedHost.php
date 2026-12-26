@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Import;
 
 use Casoware\CustomChoices\Catalog\FoundProduct;
+use Casoware\CustomChoices\Catalog\ProductStatus;
 use Casoware\CustomChoices\Catalog\ShopNumber;
 use Casoware\CustomChoices\Engine\Catalog\StockStatus;
 use Casoware\CustomChoices\Engine\Json;
@@ -20,7 +21,7 @@ final readonly class PlannedHost {
 	/** Something has to be decided or repaired first. */
 	public const BLOCKED = 'blocked';
 
-	/** Not published, so it is listed and left alone. */
+	/** In the trash or in a status that nobody knows, so it is listed and left alone. */
 	public const REPORT_ONLY = 'report_only';
 
 	public int $id;
@@ -65,7 +66,8 @@ final readonly class PlannedHost {
 				'stored'   => $stored_digest,
 				'mapping'  => self::plain( $mapping ),
 				'host'     => null === $facts ? null : self::identity( $facts ) + array(
-					'status' => $facts->status,
+					// Publishing it later changes nothing that somebody has approved.
+					'status' => self::is_importable( $facts->status ) ? 'publish' : $facts->status,
 					'hidden' => $facts->is_hidden,
 					'mode'   => $facts->mode->value,
 				),
@@ -75,6 +77,11 @@ final readonly class PlannedHost {
 				'shop'     => $shop,
 			)
 		);
+	}
+
+	/** An unpublished product is imported like a published one and keeps its status: shoppers see the new options once somebody publishes it. */
+	public static function is_importable( string $status ): bool {
+		return 'publish' === $status || ProductStatus::is_unpublished( $status );
 	}
 
 	/** Published, hidden, unavailable, unpublished or missing: how the shop treats the product now. */

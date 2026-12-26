@@ -29,6 +29,7 @@ use Casoware\CustomChoices\Tests\Support\Vectors;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use WC_Order;
 use WC_Order_Item_Product;
@@ -355,6 +356,57 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertInstanceOf( WC_Order_Item_Product::class, $item );
 		$this->assertSame( array( $plain, 'PLAIN-ENDS', '10' ), array( $item->get_variation_id(), $item->get_product()->get_sku(), $item->get_total() ) );
 		$this->assertSame( 3, wc_get_product( $plain )->get_stock_quantity() );
+	}
+
+	/** Somebody can build a product unpublished: its status never changes here, and publishing it needs no second step. */
+	#[TestWith( array( 'draft' ) )]
+	#[TestWith( array( 'private' ) )]
+	public function test_a_product_that_is_not_published_goes_live_like_any_other( string $status ): void {
+		$as      = static fn( string $status ): mixed => wp_update_post(
+			array(
+				'ID'          => 800,
+				'post_status' => $status,
+			)
+		);
+		$sku     = static fn( string $sku ): mixed => update_post_meta( 800, '_sku', $sku );
+		$prepare = function (): void {
+			$this->importer->approve( array( 800 => $this->importer->plan( array( 800 ) )->host( 800 )->digest ) );
+			$this->importer->apply( array( 800 ) );
+		};
+		$known   = get_post_meta( 800, '_sku', true );
+		$chosen  = static fn( int $revision ): string => ImportStore::selection( 800, 1, $revision, 1, 801, self::DESK );
+		$asked   = static fn(): array => LiveCart::quotes()->quote( $chosen( 1 ) )->plan->controls ?? array();
+
+		$as( $status );
+		$sku( '' );
+		$prepare();
+		$this->refused( fn() => $this->importer->activate( 800 ), 'missing_sku', 'product_not_ready', 801 );
+		$this->assertSame( $this->original, ImportStore::raw( 800, ImportStore::LEGACY ) );
+
+		$sku( $known );
+		$prepare();
+		$as( 'publish' );
+		$as( $status );
+		$this->assertTrue( $this->importer->activate( 800 ), 'Its status is nothing that was approved.' );
+		$this->assertSame( array( $status, null, true ), array( get_post_status( 800 ), ImportStore::raw( 800, ImportStore::LEGACY ), array() !== $asked() ) );
+		$this->be_customer();
+		$this->assertSame( array(), $asked(), 'Nobody else learns that it has options.' );
+
+		$this->be_manager();
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( array( $status, $this->original, array( false ) ), array( get_post_status( 800 ), ImportStore::raw( 800, ImportStore::LEGACY ), LiveCart::quotes()->need_configuration( array( array( 800, null ) ) ) ) );
+
+		$this->importer->activate( 800 );
+		$as( 'publish' );
+		$this->be_customer();
+		LiveCart::add( $chosen( (int) $this->stored()->published_revision ) );
+		$this->next_request();
+		$this->assertSame( array( 3000, 400 ), array_column( array_values( LiveCart::rows() )[0], 3 ) );
+		$this->place( 'Store API' );
+
+		$this->be_manager();
+		$this->assertTrue( $this->importer->roll_back( 800 ) );
+		$this->assertSame( array( 'publish', $this->original ), array( get_post_status( 800 ), ImportStore::raw( 800, ImportStore::LEGACY ) ) );
 	}
 
 	public function test_several_products_go_live_and_come_back_each_by_itself(): void {

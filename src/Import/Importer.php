@@ -430,7 +430,7 @@ final readonly class Importer {
 	private function against_approval( int $id, ?PlannedHost $host, string $digest, bool $accepts_incomplete ): array {
 		return match ( true ) {
 			null === $host                                             => array( new Problem( IssueCode::SourceChanged, (string) $id, 'gone' ) ),
-			PlannedHost::REPORT_ONLY === $host->state                  => array( new Problem( IssueCode::ProductUnavailable, (string) $id, 'not_published' ) ),
+			PlannedHost::REPORT_ONLY === $host->state                  => array( new Problem( IssueCode::ProductUnavailable, (string) $id, 'left_alone' ) ),
 			PlannedHost::MAPPED !== $host->state                       => $host->blocking(),
 			$digest !== $host->digest                                  => array( new Problem( IssueCode::SourceChanged, (string) $id, 'changed_since_seen' ) ),
 			$host->prices->is_incomplete() && ! $accepts_incomplete    => array( new Problem( IssueCode::LimitExceeded, (string) $id, 'incomplete' ) ),

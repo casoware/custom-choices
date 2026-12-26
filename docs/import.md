@@ -97,7 +97,8 @@ These stop the product, and the screen says why:
 
 - amounts that are a percentage, a flat fee or a discount, and amounts with more decimals than the currency
 - other fields than lists of options, for example text fields
-- products that are not published, for example private ones, or neither simple nor variable. They are listed and left alone: their old dropdowns stay. Publish one to import it.
+- products that are neither simple nor variable
+- products in the trash. Restore one to import it.
 - a dropdown that customers have to answer although all its options are hidden
 - data that does not have the expected form
 
@@ -142,11 +143,22 @@ The product does not go live, and nothing changes, when:
 
 If the server fails in the middle, shoppers see either the old dropdowns or the new options. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
 
+### Products that are not published yet
+
+You can import a product that is a draft, waiting for review, private or scheduled. Every step and every check is the same as for a published one, so a missing SKU or price shows now and not on the day you publish it. The import never changes the status of a product.
+
+After such a product has gone live, it has the new options in place of the old dropdowns, but shoppers see it only once you publish it. Nothing more has to be done here then. Publishing it, or taking it back to a draft, does not end the approval either.
+
+**Try it in the shop now**, on the page of the product here, opens it with the new options and their prices. Whoever may edit the product can choose and put it into the cart. Nobody else learns that it has options.
+
+- Do not remove the SKU or the price of the product between going live and publishing it. It is checked when it goes live, and not again when you publish it: without them nobody could buy it.
+- To change the new options in the editor and publish them again, publish the product first. The library refuses to publish options for a product that is not for sale.
+
 ### Several products together
 
 Go live with one product first, look at it in the shop and place an order. Then do the rest together:
 
-1. Tick the products in the list. The box at the top ticks all that the page shows, a click with the Shift key ticks a range, and *Tick all 12 prepared*, beside a count, ticks exactly those. The number beside the buttons says how many are ticked.
+1. Tick the products in the list, published or not. The box at the top ticks all that the page shows, a click with the Shift key ticks a range, and *Tick all 12 prepared*, beside a count, ticks exactly those. The number beside the buttons says how many are ticked.
 2. **Approve and prepare** does both steps for each product. There is a button for each step alone, too. A product whose prices could not all be compared has to be approved on its own page.
 3. **Go live with the chosen products** first shows what will happen to each: *goes live*, or *stays as it is* with the cause. Where open carts have some of the products, it names them with the number of carts and asks once. Nothing changes before you confirm.
 

@@ -718,7 +718,13 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		$plans      = array();
 
 		foreach ( $builds as $key => list( $selection, $definitions ) ) {
-			$catalog       = $views[ $key ]->catalog->with_unfinished( array_keys( array_intersect_key( $alone[ $key ], $unfinished ) ), $asking );
+			$catalog = $views[ $key ]->catalog->with_unfinished( array_keys( array_intersect_key( $alone[ $key ], $unfinished ) ), $asking );
+
+			// Whoever may edit the product can try it before it is published.
+			if ( false === $catalog->product( $selection->host_id )?->published && $this->has_page( $selection->host_id, null ) ) {
+				$catalog = $catalog->with_published( array( $selection->host_id ) );
+			}
+
 			$plans[ $key ] = $this->evaluate( $definitions, $selection, new ShopView( $catalog, $views[ $key ]->prices ) );
 		}
 

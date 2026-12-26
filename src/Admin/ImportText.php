@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Admin;
 
 use Casoware\CustomChoices\Catalog\FoundAttribute;
 use Casoware\CustomChoices\Catalog\FoundProduct;
+use Casoware\CustomChoices\Catalog\ProductStatus;
 use Casoware\CustomChoices\Engine\Catalog\Backorders;
 use Casoware\CustomChoices\Engine\Catalog\StockStatus;
 use Casoware\CustomChoices\Engine\IssueCode;
@@ -105,7 +106,7 @@ final class ImportText {
 			'price_differs'          => __( 'Some prices would change although nobody has decided it. See the comparison below.', 'casoware-custom-choices' ),
 			'nothing_to_compare'     => __( 'No price could be compared, because the product cannot be bought in any form.', 'casoware-custom-choices' ),
 			'incomplete'             => __( 'There are too many selections to compare every price.', 'casoware-custom-choices' ),
-			'not_published'          => __( 'Only published products are imported. If customers are to buy this one, publish it, then decide about its options here. If not, leave it as it is: its old dropdowns stay, and nothing changes.', 'casoware-custom-choices' ),
+			'left_alone'             => __( 'It is in the trash, or has a status that WordPress itself does not have. Its old dropdowns stay, and nothing changes. To import it, restore it first.', 'casoware-custom-choices' ),
 			'gone'                   => __( 'The product is not in the source any more.', 'casoware-custom-choices' ),
 			'changed_since_seen'     => __( 'Something has changed while you were reading. Look at it again.', 'casoware-custom-choices' ),
 			'changed_since_approval' => __( 'Something has changed since the approval. Look at it and approve it again.', 'casoware-custom-choices' ),
@@ -168,7 +169,7 @@ final class ImportText {
 		}
 
 		return match ( $error ) {
-			IssueCode::ProductUnavailable => implode( ' ', array_map( self::unavailable( ... ), $ids ) ),
+			IssueCode::ProductUnavailable => implode( ' ', array_map( static fn( int $id ): string => self::unavailable( $id, true ), $ids ) ),
 			IssueCode::MissingSku         => sprintf(
 				self::has_sku( $ids[0] )
 					/* translators: %s: names of products. */
@@ -213,17 +214,21 @@ final class ImportText {
 		};
 	}
 
-	/** Why nobody can buy a product, and the way out. */
-	private static function unavailable( int $id ): string {
+	/**
+	 * Why nobody can buy a product, and the way out.
+	 *
+	 * @param bool $is_host Whether it is the main product, or a variation of it. That one need not be published.
+	 */
+	private static function unavailable( int $id, bool $is_host = false ): string {
 		$name      = self::product( $id );
 		$parent_id = 'product_variation' === get_post_type( $id ) ? (int) wp_get_post_parent_id( $id ) : 0;
 		$texts     = array();
 
 		if ( 0 === $parent_id ) {
-			$texts[] = self::standing( $id );
+			$texts[] = $is_host && self::is_unpublished( $id ) ? null : self::standing( $id );
 		} else {
 			$own    = (string) get_post_status( $id );
-			$family = self::standing( $parent_id );
+			$family = $is_host && self::is_unpublished( $parent_id ) ? null : self::standing( $parent_id );
 
 			if ( 'publish' !== $own ) {
 				/* translators: %s: name of a variation. */
@@ -240,6 +245,11 @@ final class ImportText {
 
 		/* translators: %s: name of a product. */
 		return array() === $texts ? sprintf( __( 'The shop does not sell %s: another plugin closes it, or it has no variation that can be bought.', 'casoware-custom-choices' ), $name ) : implode( ' ', $texts );
+	}
+
+	/** Whether shoppers see a product only after somebody publishes it. */
+	public static function is_unpublished( int $id ): bool {
+		return ProductStatus::is_unpublished( get_post_status( $id ) );
 	}
 
 	/** What the status of a product says about buying it. Null when it is published. */
@@ -461,14 +471,9 @@ final class ImportText {
 	/** Why a product is left out, in a word. */
 	public static function left_out( int $id ): string {
 		return match ( get_post_status( $id ) ) {
-			'private'             => __( 'private', 'casoware-custom-choices' ),
-			'draft', 'auto-draft' => __( 'draft', 'casoware-custom-choices' ),
-			'pending'             => __( 'waiting for review', 'casoware-custom-choices' ),
-			'future'              => __( 'scheduled', 'casoware-custom-choices' ),
-			'trash'               => __( 'in the trash', 'casoware-custom-choices' ),
-			'publish'             => __( 'cannot be imported', 'casoware-custom-choices' ),
-			false                 => __( 'not in this store', 'casoware-custom-choices' ),
-			default               => __( 'not published', 'casoware-custom-choices' ),
+			'trash' => __( 'in the trash', 'casoware-custom-choices' ),
+			false   => __( 'not in this store', 'casoware-custom-choices' ),
+			default => __( 'cannot be imported', 'casoware-custom-choices' ),
 		};
 	}
 
@@ -498,12 +503,17 @@ final class ImportText {
 	}
 
 	public static function visibility( PlannedHost $plan ): string {
-		return match ( $plan->visibility() ) {
+		return match ( 'unpublished' === $plan->visibility() ? $plan->facts?->status : $plan->visibility() ) {
 			'missing'     => __( 'Not in this store', 'casoware-custom-choices' ),
-			'unpublished' => __( 'Not published', 'casoware-custom-choices' ),
+			'draft'       => __( 'Draft', 'casoware-custom-choices' ),
+			'pending'     => __( 'Waiting for review', 'casoware-custom-choices' ),
+			'private'     => __( 'Private', 'casoware-custom-choices' ),
+			'future'      => __( 'Scheduled', 'casoware-custom-choices' ),
+			'trash'       => __( 'In the trash', 'casoware-custom-choices' ),
 			'hidden'      => __( 'Hidden in the shop', 'casoware-custom-choices' ),
 			'unavailable' => __( 'Cannot be bought now', 'casoware-custom-choices' ),
-			default       => __( 'Published', 'casoware-custom-choices' ),
+			'published'   => __( 'Published', 'casoware-custom-choices' ),
+			default       => __( 'Not published', 'casoware-custom-choices' ),
 		};
 	}
 

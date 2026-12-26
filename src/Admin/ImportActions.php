@@ -442,7 +442,7 @@ final readonly class ImportActions {
 	private function apply( int $host_id ): array {
 		$stored = $this->importer->apply( array( $host_id ) );
 
-		return array( 'success', array( array() === $stored ? __( 'The new options were prepared before. Nothing has changed.', 'casoware-custom-choices' ) : __( 'The new options are prepared. Shoppers still see the old dropdowns.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( array() === $stored ? __( 'The new options were prepared before. Nothing has changed.', 'casoware-custom-choices' ) : __( 'The new options are prepared. The old dropdowns stay for now.', 'casoware-custom-choices' ) ) );
 	}
 
 	/** @return array{string, list<string>} */
@@ -450,7 +450,7 @@ final readonly class ImportActions {
 		$knows_carts = '1' === self::text( 'carts' );
 		$is_new      = $this->importer->activate( $host_id, $knows_carts );
 
-		return array( 'success', array( $is_new ? __( 'The product is live. Shoppers see the new options.', 'casoware-custom-choices' ) : __( 'The product was live already.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( $is_new ? ( ImportText::is_unpublished( $host_id ) ? __( 'The product is live. Shoppers see it once you publish it.', 'casoware-custom-choices' ) : __( 'The product is live. Shoppers see the new options.', 'casoware-custom-choices' ) ) : __( 'The product was live already.', 'casoware-custom-choices' ) ) );
 	}
 
 	/** @return array{string, list<string>} */

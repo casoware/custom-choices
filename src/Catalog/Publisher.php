@@ -245,7 +245,8 @@ final readonly class Publisher {
 	}
 
 	/**
-	 * What take_over() looks at before it begins: the definition, its products and every host at once. Nothing changes.
+	 * What take_over() looks at before it begins: the definition, its products and every host at once, those that are not
+	 * published as if they were. Nothing changes.
 	 *
 	 * @throws InvalidInput  When the definition does not fit.
 	 * @throws UnfitProducts With the issues as well, when products of the store do not fit.
@@ -258,7 +259,7 @@ final readonly class Publisher {
 		$after    = 0;
 
 		do {
-			$found    = $this->products->check( $definition, $after, has_other_owner: true );
+			$found    = $this->products->check( $definition, $after, is_take_over: true );
 			$problems = array( ...$problems, ...$found->problems );
 			$after    = count( $problems ) < PublicationRun::MAX_PROBLEMS ? $found->next : null;
 

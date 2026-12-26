@@ -88,7 +88,7 @@ final readonly class ImportMany {
 		self::keep( $kept, $said );
 		$done  = count( array_filter( array_column( $said, 'is_done' ) ) );
 		$stuck = count( $said ) - $done - $left;
-		$lines = array( $done > 0 ? self::success( $operation, $done ) : '' );
+		$lines = array( $done > 0 ? self::success( $operation, $done, array() === array_filter( array_keys( array_filter( $said, static fn( array $one ): bool => $one['is_done'] ) ), ImportText::is_unpublished( ... ) ) ) : '' );
 
 		if ( $stuck > 0 ) {
 			/* translators: %d: number of products. */
@@ -166,7 +166,9 @@ final readonly class ImportMany {
 	}
 
 	private function go_live( int $id, bool $knows_carts ): string {
-		return $this->importer->activate( $id, $knows_carts ) ? __( 'Live.', 'casoware-custom-choices' ) : __( 'Was live already.', 'casoware-custom-choices' );
+		$text = $this->importer->activate( $id, $knows_carts ) ? __( 'Live.', 'casoware-custom-choices' ) : __( 'Was live already.', 'casoware-custom-choices' );
+
+		return ImportText::is_unpublished( $id ) ? $text . ' ' . __( 'Shoppers see it once you publish the product.', 'casoware-custom-choices' ) : $text;
 	}
 
 	private function go_back( int $id, bool $knows_carts ): string {
@@ -201,16 +203,20 @@ final readonly class ImportMany {
 		return self::said( false, sprintf( $text, $cause ), $repair );
 	}
 
-	private static function success( string $operation, int $count ): string {
+	private static function success( string $operation, int $count, bool $all_seen ): string {
 		$text = match ( $operation ) {
 			/* translators: %d: number of products. */
 			self::APPROVE => _n( '%d product is approved. Shoppers see no change.', '%d products are approved. Shoppers see no change.', $count, 'casoware-custom-choices' ),
 			/* translators: %d: number of products. */
-			self::PREPARE => _n( 'The new options of %d product are prepared. Shoppers still see the old dropdowns.', 'The new options of %d products are prepared. Shoppers still see the old dropdowns.', $count, 'casoware-custom-choices' ),
+			self::PREPARE => _n( 'The new options of %d product are prepared. The old dropdowns stay for now.', 'The new options of %d products are prepared. The old dropdowns stay for now.', $count, 'casoware-custom-choices' ),
 			/* translators: %d: number of products. */
-			self::BOTH    => _n( '%d product is approved and prepared. Shoppers still see the old dropdowns.', '%d products are approved and prepared. Shoppers still see the old dropdowns.', $count, 'casoware-custom-choices' ),
+			self::BOTH    => _n( '%d product is approved and prepared. The old dropdowns stay for now.', '%d products are approved and prepared. The old dropdowns stay for now.', $count, 'casoware-custom-choices' ),
 			/* translators: %d: number of products. */
-			self::GO_LIVE => _n( '%d product is live. Shoppers see the new options.', '%d products are live. Shoppers see the new options.', $count, 'casoware-custom-choices' ),
+			self::GO_LIVE => $all_seen
+				/* translators: %d: number of products. */
+				? _n( '%d product is live. Shoppers see the new options.', '%d products are live. Shoppers see the new options.', $count, 'casoware-custom-choices' )
+				/* translators: %d: number of products. */
+				: _n( '%d product is live. Shoppers see it once you publish it.', '%d products are live. Shoppers see the unpublished ones once you publish them.', $count, 'casoware-custom-choices' ),
 			/* translators: %d: number of products. */
 			default       => _n( '%d product has its old dropdowns back, exactly as they were.', '%d products have their old dropdowns back, exactly as they were.', $count, 'casoware-custom-choices' ),
 		};
@@ -265,6 +271,7 @@ final readonly class ImportMany {
 
 		foreach ( $lines as $id => $stays ) {
 			$goes = $is_live ? __( 'goes live', 'casoware-custom-choices' ) : __( 'gets its old dropdowns back', 'casoware-custom-choices' );
+			$goes = $is_live && ImportText::is_unpublished( $id ) ? __( 'goes live. Shoppers see it once you publish the product.', 'casoware-custom-choices' ) : $goes;
 			printf(
 				'<li class="is-%s"><strong>%s</strong> %s</li>',
 				'' === $stays ? 'done' : 'note',

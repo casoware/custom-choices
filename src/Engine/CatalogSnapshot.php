@@ -52,6 +52,21 @@ final readonly class CatalogSnapshot {
 		return new self( array_map( static fn( Product $product ): Product => $product->untracked(), $this->products ), unfinished: $this->unfinished, asking: $this->asking );
 	}
 
+	/**
+	 * The same catalog as if some products were published. Variations that are switched off stay it.
+	 *
+	 * @param list<int> $ids No variations.
+	 */
+	public function with_published( array $ids ): self {
+		$products = $this->products;
+
+		foreach ( array_intersect_key( $products, array_flip( $ids ) ) as $id => $product ) {
+			$products[ $id ] = new Product( ...array( 'published' => true ) + get_object_vars( $product ) );
+		}
+
+		return new self( $products, $this->pools, $this->cart_demand, $this->cart_units, $this->unfinished, $this->asking );
+	}
+
 	public function product( int $id ): ?Product {
 		return $this->products[ $id ] ?? null;
 	}

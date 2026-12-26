@@ -147,7 +147,7 @@ final readonly class ImportList {
 			printf( '<p>%s</p><ul class="cwchoice-problems">', esc_html__( 'Left out:', 'casoware-custom-choices' ) );
 
 			foreach ( $left as $id => $step ) {
-				printf( '<li class="is-note"><strong>%s</strong> %s', esc_html( self::name( $id, $plan->host( $id ) ) ), esc_html( null === $step->cause || 'not_published' === $step->cause->reason ? ImportText::left_out( $id ) : ImportText::problem( $step->cause ) ) );
+				printf( '<li class="is-note"><strong>%s</strong> %s', esc_html( self::name( $id, $plan->host( $id ) ) ), esc_html( null === $step->cause || 'left_alone' === $step->cause->reason ? ImportText::left_out( $id ) : ImportText::problem( $step->cause ) ) );
 				$link = (string) get_edit_post_link( $id );
 
 				if ( '' !== $link ) {
@@ -317,7 +317,7 @@ final readonly class ImportList {
 			echo '</p>';
 		}
 
-		self::render_to_do( $host, $step, $url, null !== $said );
+		self::render_to_do( $id, $host, $step, $url, null !== $said );
 		echo '</td></tr>';
 	}
 
@@ -348,7 +348,7 @@ final readonly class ImportList {
 	}
 
 	/** The next step as a link to its place, and what is not as it should be. */
-	private static function render_to_do( ?PlannedHost $host, ImportSteps $step, string $url, bool $has_text ): void {
+	private static function render_to_do( int $id, ?PlannedHost $host, ImportSteps $step, string $url, bool $has_text ): void {
 		$problems = null === $host || in_array( $step->status, array( ImportSteps::LIVE, ImportSteps::PAUSED, ImportSteps::TWICE, ImportSteps::INTERRUPTED ), true ) ? array_filter( array( $step->cause ) ) : $host->problems;
 		$problems = array_values( array_filter( $problems, static fn( Problem $problem ): bool => ! in_array( $problem->reason, array( 'undecided', 'paid_without_part' ), true ) ) );
 		$text     = match ( $step->status ) {
@@ -362,6 +362,12 @@ final readonly class ImportList {
 
 		if ( '' !== $text ) {
 			printf( '<a href="%s">%s</a> ', esc_url( $url ), esc_html( $text ) );
+		}
+
+		if ( ImportSteps::LIVE === $step->status && ! $has_text && ImportText::is_unpublished( $id ) ) {
+			esc_html_e( 'Shoppers see it once you publish the product.', 'casoware-custom-choices' );
+
+			return;
 		}
 
 		echo esc_html( array() === $problems && '' === $text ? ( $has_text ? '' : '–' ) : implode( ' ', array_unique( array_map( ImportText::problem( ... ), $problems ) ) ) );

@@ -83,7 +83,11 @@ final readonly class ImportHost {
 		}
 
 		if ( ImportSteps::LIVE === $steps->status ) {
-			printf( '<p class="cwchoice-next">%s</p>', esc_html__( 'Live. Shoppers see the new options. Go back at any time.', 'casoware-custom-choices' ) );
+			printf( '<p class="cwchoice-next">%s</p>', ImportText::is_unpublished( $id ) ? esc_html__( 'Live. Shoppers see the new options once you publish the product. Go back at any time.', 'casoware-custom-choices' ) : esc_html__( 'Live. Shoppers see the new options. Go back at any time.', 'casoware-custom-choices' ) );
+
+			if ( ImportText::is_unpublished( $id ) ) {
+				printf( '<p><a href="%s">%s</a></p>', esc_url( (string) get_preview_post_link( $id ) ), esc_html__( 'Try it in the shop now. Only those who may edit the product can open it.', 'casoware-custom-choices' ) );
+			}
 		} elseif ( null !== $steps->cause ) {
 			printf( '<p class="cwchoice-next"><strong>%s</strong> %s', $steps->is_left_out() ? esc_html__( 'Left out:', 'casoware-custom-choices' ) : esc_html__( 'Waiting for:', 'casoware-custom-choices' ), esc_html( ImportText::problem( $steps->cause ) ) );
 			self::render_way_out( $id, $steps );
@@ -645,7 +649,7 @@ final readonly class ImportHost {
 		if ( null === $host || PlannedHost::MAPPED !== $host->state ) {
 			$is_open = null === $host || ImportSteps::of( $state, $host )->open > 0;
 			$text    = match ( true ) {
-				PlannedHost::REPORT_ONLY === $host?->state => ImportText::problem( new Problem( IssueCode::ProductUnavailable, '', 'not_published' ) ),
+				PlannedHost::REPORT_ONLY === $host?->state => ImportText::problem( new Problem( IssueCode::ProductUnavailable, '', 'left_alone' ) ),
 				$is_open                                   => __( 'First decide about every option and save.', 'casoware-custom-choices' ),
 				default                                    => __( 'First repair what is marked in red above.', 'casoware-custom-choices' ),
 			};
@@ -673,13 +677,13 @@ final readonly class ImportHost {
 			self::render_button( 'apply', $id, __( 'This gets the new options for this product ready. It makes no new product, and shoppers see no change yet.', 'casoware-custom-choices' ), __( 'Prepare the new options', 'casoware-custom-choices' ) );
 		} else {
 			echo '<p>';
-			esc_html_e( 'The new options are prepared. Shoppers still see the old dropdowns.', 'casoware-custom-choices' );
+			esc_html_e( 'The new options are prepared. The old dropdowns stay for now.', 'casoware-custom-choices' );
 			echo ' ';
 			self::render_definition( $state );
 			echo '</p>';
 			ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
 			$this->render_waiting( $host, true );
-			$this->render_way( 'activate', $id, __( 'Shoppers see the new options in place of the old dropdowns from now on. You can go back at any time.', 'casoware-custom-choices' ), __( 'Go live with this product', 'casoware-custom-choices' ) );
+			$this->render_way( 'activate', $id, ImportText::is_unpublished( $id ) ? __( 'The new options take the place of the old dropdowns. The product stays unpublished: shoppers see it once you publish it, and nothing more has to be done here. You can go back at any time.', 'casoware-custom-choices' ) : __( 'Shoppers see the new options in place of the old dropdowns from now on. You can go back at any time.', 'casoware-custom-choices' ), __( 'Go live with this product', 'casoware-custom-choices' ) );
 		}
 	}
 

@@ -84,7 +84,7 @@ final readonly class Planner {
 				$problems[] = new Problem( IssueCode::OwnerConflict, (string) $id, 'global_group', is_blocking: false );
 			}
 
-			if ( null !== $facts && 'publish' === $facts->status ) {
+			if ( null !== $facts && PlannedHost::is_importable( $facts->status ) ) {
 				$mapping  = self::current( $host, $mappings[ $id ] ?? array() );
 				$used     = array_intersect_key( $parts, array_flip( self::parts_of( $mapping ) ) );
 				$problems = array( ...$problems, ...self::mapping_problems( $host, $mapping, $parts, $views->catalog ) );
@@ -117,7 +117,7 @@ final readonly class Planner {
 				}
 			}
 
-			$state   = null !== $facts && 'publish' !== $facts->status ? PlannedHost::REPORT_ONLY : ( self::is_blocked( $problems ) ? PlannedHost::BLOCKED : PlannedHost::MAPPED );
+			$state   = null !== $facts && ! PlannedHost::is_importable( $facts->status ) ? PlannedHost::REPORT_ONLY : ( self::is_blocked( $problems ) ? PlannedHost::BLOCKED : PlannedHost::MAPPED );
 			$hosts[] = new PlannedHost(
 				$host,
 				$facts,

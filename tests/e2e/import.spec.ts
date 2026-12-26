@@ -142,7 +142,7 @@ test(
 		await enter( 'Approve', 'Shoppers see no change' );
 		await enter(
 			'Prepare the new options',
-			'Shoppers still see the old dropdowns'
+			'The old dropdowns stay for now'
 		);
 		await expect( status( page ) ).toHaveText( 'Prepared, not live' );
 
