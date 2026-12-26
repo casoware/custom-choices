@@ -5,11 +5,14 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Cart\GroupState;
+use Casoware\CustomChoices\Engine\Selection;
+use Casoware\CustomChoices\Import\Decision;
 use Casoware\CustomChoices\Import\DocumentBuilder;
 use Casoware\CustomChoices\Import\HostRecord;
 use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Import\ImportRefused;
+use Casoware\CustomChoices\Import\PlannedHost;
 use Casoware\CustomChoices\Import\Records;
 use Casoware\CustomChoices\Import\Switchover;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
@@ -22,6 +25,9 @@ use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use WC_Order;
+use WC_Product_Attribute;
+use WC_Product_Variable;
+use WC_Product_Variation;
 
 /** One product goes from its old dropdowns to its definition and back. */
 #[Group( 'Q13' )]
@@ -81,6 +87,114 @@ final class ImportSwitchTest extends StoreTestCase {
 
 		$events = array_column( $this->importer->states( array( 800 ) )[800]->record->history, 'event' );
 		$this->assertSame( array( 'decided', 'approved', 'applied', 'activated', 'rolled_back', 'activated', 'rolled_back', 'activated', 'rolled_back' ), $events );
+	}
+
+	/**
+	 * A published product with variations that has one attribute of its own.
+	 *
+	 * @param array<string, string> $prices By value of the attribute.
+	 * @return list<int> Its ID and those of its variations.
+	 */
+	private function family( string $name, string $attribute, array $prices, string $mode ): array {
+		$made = new WC_Product_Attribute();
+		$made->set_name( $attribute );
+		$made->set_options( array_map( strval( ... ), array_keys( $prices ) ) );
+		$made->set_variation( true );
+		$product = new WC_Product_Variable();
+		$product->set_name( $name );
+		$product->set_sku( strtoupper( $name ) );
+		$product->set_status( 'publish' );
+		$product->set_attributes( array( $made ) );
+		$product->update_meta_data( '_cwchoice_sales_mode', $mode );
+		$ids = array( $product->save() );
+
+		foreach ( $prices as $value => $price ) {
+			$variation = new WC_Product_Variation();
+			$variation->set_parent_id( $ids[0] );
+			$variation->set_attributes( array( strtolower( $attribute ) => (string) $value ) );
+			$variation->set_regular_price( $price );
+			$ids[] = $variation->save();
+		}
+
+		return $ids;
+	}
+
+	public function test_an_option_can_be_a_variation(): void {
+		$field              = '27';
+		list( $host, $one ) = $this->family(
+			'Cable',
+			'Length',
+			array(
+				'1 m' => '20.00',
+				'2 m' => '30.00',
+			),
+			'retail'
+		);
+		list( $kit, $part ) = $this->family(
+			'Assembly',
+			'Ends',
+			array(
+				'Stripped' => '6.99',
+				'Plain'    => '3.99',
+			),
+			'component_only'
+		);
+		ImportStore::put(
+			$host,
+			array(
+				ImportStore::group(
+					array(
+						'fieldId'   => $field,
+						'required'  => true,
+						'default'   => '',
+						'priceType' => 'quantity_based',
+						'options'   => array( array( 'Bare', '', 1 ), array( 'Stripped', '5.00', 1 ) ),
+					)
+				),
+			)
+		);
+		$this->importer->decide( $host, array( $field => array( Decision::base( 'Bare' ), Decision::part( 'Stripped', $kit, $part, 'loose' ) ) ) );
+		$plan    = fn(): PlannedHost => $this->importer->plan( array( $host ) )->host( $host );
+		$approve = function () use ( $host, $plan ): void {
+			$this->importer->approve( array( $host => $plan()->digest ) );
+			$this->importer->apply( array( $host ) );
+		};
+
+		$this->assertSame( array(), $plan()->problems );
+		$this->assertSame( array( array( 2000, 4000 ), array( 2500, 5000 ), array( 3000, 6000 ), array( 3500, 7000 ) ), array_column( $plan()->prices->selections, 'new' ) );
+		$this->assertSame( array(), $plan()->prices->differences );
+		$approve();
+
+		// The definition names the variation by its attributes, so another value is another product.
+		$this->change_ends( $part, 'Plain' );
+		$this->refused( fn() => $this->importer->activate( $host ), 'source_changed', 'changed_since_approval' );
+		$this->change_ends( $part, '' );
+		$this->assertSame( array( 'part_open_attributes' ), array_column( $plan()->blocking(), 'reason' ) );
+		$this->change_ends( $part, 'Stripped' );
+
+		$family = wc_get_product( $kit );
+		$family->set_status( 'draft' );
+		$family->save();
+		$this->refused( fn() => $this->importer->activate( $host ), 'product_unavailable', 'product_not_ready', $part );
+		$family->set_status( 'publish' );
+		$family->save();
+
+		$group = $plan()->source->groups[0];
+		$this->assertTrue( $this->importer->activate( $host ), 'The approval is still the one of these attributes.' );
+		$this->be_customer();
+		$chosen = array( DocumentBuilder::node_id( $group ) => DocumentBuilder::option_id( $group, $group->options[1] ) );
+		LiveCart::add( Selection::of( $host, $one, array( 'length' => '1 m' ), 1, DocumentBuilder::key( $host ) . '@1', $chosen, array(), array() )->canonical_json() );
+		$this->next_request();
+		$rows = array_values( LiveCart::rows() )[0];
+		$this->assertSame( array( array( $one, 2000 ), array( $part, 500 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
+	}
+
+	/** @param string $value Empty for any. */
+	private function change_ends( int $variation_id, string $value ): void {
+		$variation = new WC_Product_Variation( $variation_id );
+		$variation->set_attributes( array( 'ends' => $value ) );
+		$variation->save();
+		wp_cache_flush();
 	}
 
 	public function test_carts_and_orders_from_before_and_after(): void {

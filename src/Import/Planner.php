@@ -81,7 +81,7 @@ final readonly class Planner {
 				$problems = array( ...$problems, ...self::mapping_problems( $host, $mapping, $parts ) );
 
 				if ( ! self::is_blocked( $problems ) ) {
-					$document = DocumentBuilder::build( $host, $mapping, $views->prices->decimals );
+					$document = DocumentBuilder::build( $host, $mapping, $views->prices->decimals, array_map( static fn( FoundProduct $part ): array => $part->product->attributes, $used ) );
 					$checked  = self::definition( $document, $id );
 
 					if ( $checked instanceof Definition ) {

@@ -38,15 +38,16 @@ final class DocumentBuilder {
 	/**
 	 * A document for no product at all: a draft that somebody publishes by hand charges nobody. The switch adds the host.
 	 *
-	 * @param array<array-key, array<int, Decision>> $mapping By field ID and option index.
+	 * @param array<array-key, array<int, Decision>> $mapping    By field ID and option index.
+	 * @param array<int, array<string, string|null>>  $attributes Of the variations among the parts, by ID.
 	 */
-	public static function build( SourceHost $host, array $mapping, int $decimals ): stdClass {
+	public static function build( SourceHost $host, array $mapping, int $decimals, array $attributes ): stdClass {
 		return (object) array(
 			'schemaVersion' => DefinitionShapes::SCHEMA_VERSION,
 			'id'            => self::key( $host->id ),
 			'preset'        => 'fields',
 			'targets'       => self::targets( null ),
-			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $decimals ), $host->groups ),
+			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $decimals, $attributes ), $host->groups ),
 			'rules'         => array(),
 		);
 	}
@@ -74,9 +75,10 @@ final class DocumentBuilder {
 	}
 
 	/**
-	 * @param array<int, Decision> $decisions
+	 * @param array<int, Decision>                   $decisions
+	 * @param array<int, array<string, string|null>> $attributes See build().
 	 */
-	private static function node( SourceGroup $group, array $decisions, int $decimals ): stdClass {
+	private static function node( SourceGroup $group, array $decisions, int $decimals, array $attributes ): stdClass {
 		$images = array();
 
 		foreach ( 'select' === $group->display ? array() : $group->options as $option ) {
@@ -93,7 +95,7 @@ final class DocumentBuilder {
 			'type'     => 'swatch' === $type && count( $images ) < count( $group->options ) ? 'radio' : $type,
 			'label'    => self::plain( $group->name ),
 			'required' => $group->is_required,
-			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $images[ $option->index ] ?? null, $decimals ), $group->options ),
+			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $images[ $option->index ] ?? null, $decimals, $attributes ), $group->options ),
 		);
 
 		if ( $group->shows_description && '' !== self::plain( $group->description ) ) {
@@ -111,7 +113,10 @@ final class DocumentBuilder {
 		return (object) $node;
 	}
 
-	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, ?int $image_id, int $decimals ): stdClass {
+	/**
+	 * @param array<int, array<string, string|null>> $attributes See build().
+	 */
+	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, ?int $image_id, int $decimals, array $attributes ): stdClass {
 		$label = self::plain( $option->label );
 		$data  = array(
 			'id'      => self::option_id( $group, $option ),
@@ -150,7 +155,11 @@ final class DocumentBuilder {
 							'amount' => ShopNumber::amount( $option->price, $decimals ) ?? 0,
 						) : array( 'mode' => 'included' ) ),
 						'fulfillment' => $decision->fulfillment,
-					) + ( null === $decision->variation_id ? array() : array( 'variationId' => $decision->variation_id ) )
+					) + ( null === $decision->variation_id ? array() : array(
+						'variationId' => $decision->variation_id,
+						// Without them the shopper would be asked, and there is nothing to answer.
+						'attributes'  => (object) ( $attributes[ $decision->variation_id ] ?? array() ),
+					) )
 				),
 			);
 		}
