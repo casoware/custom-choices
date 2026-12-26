@@ -74,7 +74,7 @@ final class OwnItemsTest extends StoreTestCase {
 			$this->assertSame( array( 'Adapter', 'offer', 300 ), array( $refused['problems'][0]['name'], $refused['problems'][0]['path'], $refused['problems'][0]['productId'] ) );
 
 			foreach ( array( $refused['message'], $refused['issues'][0]['message'], $refused['problems'][0]['message'] ) as $text ) {
-				$this->assertSame( '"Adapter" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional.', $text );
+				$this->assertSame( '"Adapter" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional. If this definition is what asks for them, you can also exclude the product under "But never for".', $text );
 			}
 		}
 

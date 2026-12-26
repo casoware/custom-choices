@@ -150,7 +150,7 @@ final class DefinitionsAnswer {
 			/* translators: 1: name of a product, 2: title of a definition. */
 			null !== $problem->needed_by => sprintf( __( '"%1$s" belongs to the published definition "%2$s", where nobody is asked for the choices of a part. With required choices it could not be bought there. Take it out of that definition first, or make these choices optional.', 'casoware-custom-choices' ), self::name( $problem->product_id ), $problem->needed_by ),
 			/* translators: %s: name of a product. */
-			$problem->has_choices        => sprintf( __( '"%s" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional.', 'casoware-custom-choices' ), self::name( $problem->product_id ) ),
+			$problem->has_choices        => sprintf( __( '"%s" has required choices of its own. Nobody would be asked for them here, so it cannot be offered or added with another product. Take it out, or make its choices optional. If this definition is what asks for them, you can also exclude the product under "But never for".', 'casoware-custom-choices' ), self::name( $problem->product_id ) ),
 			default                      => DefinitionsText::issue( $problem->issue->error->value ),
 		};
 	}
