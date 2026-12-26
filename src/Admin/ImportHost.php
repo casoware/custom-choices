@@ -28,6 +28,8 @@ final readonly class ImportHost {
 		$plan  = $this->importer->plan( array( $id ) );
 		$host  = $plan->host( $id );
 		$state = $this->importer->states( array( $id ) )[ $id ];
+		$hold  = null === $host || HostState::APPLIED !== $state->status() ? array() : array( ...ImportPlan::scope_problems( $plan->scope, $plan->global_count ), ...array_filter( $host->problems, static fn( Problem $problem ): bool => in_array( $problem->reason, array( 'part_not_ready', 'global_group' ), true ) ), ...$this->importer->missing( $host ) );
+		$steps = ImportSteps::of( $state, $host, $hold );
 		ImportActions::log_faults( $host->problems ?? array(), $id );
 
 		printf( '<h1>%s</h1><p class="cwchoice-lead"><a href="%s">%s</a></p>', esc_html( ImportList::name( $id, $host ) ), esc_url( ImportPage::url() ), esc_html__( 'Back to all products', 'casoware-custom-choices' ) );
@@ -40,7 +42,7 @@ final readonly class ImportHost {
 		}
 
 		echo '<p class="cwchoice-facts">';
-		ImportForm::badge( ImportText::status( $state, $host ), ImportText::tone( $state, $host ) );
+		ImportForm::badge( ImportText::status( $steps, $id ), ImportText::tone( $steps ) );
 		printf( '<span>%s</span>', esc_html( implode( ' · ', array_filter( array( $host->facts->sku ?? '', "#$id", null === $host ? '' : ImportText::visibility( $host ) ) ) ) ) );
 		$link = (string) get_edit_post_link( $id );
 
@@ -49,6 +51,7 @@ final readonly class ImportHost {
 		}
 
 		echo '</p>';
+		self::render_steps( $id, $steps );
 
 		if ( null !== $host && PlannedHost::REPORT_ONLY !== $host->state && ! $state->is_switched() ) {
 			$this->render_options( $host, ImportActions::refused( $id ) );
@@ -59,6 +62,57 @@ final readonly class ImportHost {
 		self::render_history( $state );
 	}
 
+	/** The five steps, those that are done with a tick, and below them the one thing to do now. */
+	private static function render_steps( int $id, ImportSteps $steps ): void {
+		if ( ImportSteps::GONE !== $steps->status && ! $steps->is_left_out() ) {
+			printf( '<ol class="cwchoice-steps" aria-label="%s">', esc_attr__( 'Steps of the import', 'casoware-custom-choices' ) );
+
+			foreach ( ImportText::steps() as $at => $name ) {
+				$is_done = $at < $steps->done;
+				printf(
+					'<li class="%s"%s><span class="cwchoice-mark" aria-hidden="true">%s</span> %s%s</li>',
+					$is_done ? 'is-done' : ( $at === $steps->done ? 'is-now' : 'is-later' ),
+					$at === $steps->done ? ' aria-current="step"' : '',
+					$is_done ? '✓' : (int) ( $at + 1 ),
+					esc_html( $name ),
+					$is_done ? '<span class="screen-reader-text">, ' . esc_html__( 'done', 'casoware-custom-choices' ) . '</span>' : ''
+				);
+			}
+
+			echo '</ol>';
+		}
+
+		if ( ImportSteps::LIVE === $steps->status ) {
+			printf( '<p class="cwchoice-next">%s</p>', esc_html__( 'Live. Shoppers see the new options. Go back at any time.', 'casoware-custom-choices' ) );
+		} elseif ( null !== $steps->cause ) {
+			printf( '<p class="cwchoice-next"><strong>%s</strong> %s', $steps->is_left_out() ? esc_html__( 'Left out:', 'casoware-custom-choices' ) : esc_html__( 'Waiting for:', 'casoware-custom-choices' ), esc_html( ImportText::problem( $steps->cause ) ) );
+			self::render_way_out( $id, $steps );
+			echo '</p>';
+		} elseif ( '' !== $steps->next ) {
+			printf( '<p class="cwchoice-next"><strong>%s</strong> <a href="#%s">%s</a></p>', esc_html__( 'Next:', 'casoware-custom-choices' ), esc_attr( $steps->anchor ), esc_html( $steps->next ) );
+		}
+	}
+
+	/** The link to where a cause can be repaired. */
+	private static function render_way_out( int $id, ImportSteps $steps ): void {
+		$cause = $steps->cause;
+
+		if ( null !== $cause && in_array( $cause->reason, array( 'scope_unknown', 'scope_contradicted' ), true ) ) {
+			printf( ' <a href="%s#cwchoice-scope">%s</a>', esc_url( ImportPage::url() ), esc_html__( 'Answer it now', 'casoware-custom-choices' ) );
+		} elseif ( null !== $cause?->number && in_array( $cause->reason, array( 'part_not_ready', 'product_not_ready' ), true ) ) {
+			self::render_repair( $cause->number );
+		} elseif ( $steps->is_left_out() || 'global_group' === $cause?->reason ) {
+			self::render_repair( $id );
+		} else {
+			printf( ' <a href="#%s">%s</a>', esc_attr( $steps->anchor ), esc_html__( 'Show me', 'casoware-custom-choices' ) );
+		}
+	}
+
+	/** A heading to which a link can go, with the keyboard as well. */
+	private static function render_heading( string $id, string $text ): void {
+		printf( '<h2 id="%s" tabindex="-1">%s</h2>', esc_attr( $id ), esc_html( $text ) );
+	}
+
 	/**
 	 * @param array<string, array{message: string, use: string, part: string, supplied: string, price: string|null, alike: string, variations: list<int>|null, new: array<string, string>}> $refused See ImportActions::refused().
 	 */
@@ -66,14 +120,14 @@ final readonly class ImportHost {
 		$groups = array_column( $host->source->groups, null, 'key' );
 		$others = array_values( array_filter( $host->problems, static fn( Problem $problem ): bool => array() === $problem->options ) );
 
-		printf( '<h2>%s</h2>', esc_html__( 'What the options are', 'casoware-custom-choices' ) );
+		self::render_heading( ImportSteps::OPTIONS, __( 'What the options are', 'casoware-custom-choices' ) );
 		ImportForm::problems( $others, array_column( $host->source->groups, 'name', 'key' ) );
 
 		if ( array() === $groups || null === $host->facts ) {
 			return;
 		}
 
-		printf( '<p>%s</p>', esc_html__( 'When a product is chosen here, the customer pays its price as this option, whatever it costs on its own. That is the amount of the old dropdown until you change it. For a percentage or an amount off the price of the product, change the definition after the switch.', 'casoware-custom-choices' ) );
+		printf( '<p>%s</p>', esc_html__( 'When a product is chosen here, the customer pays its price as this option, whatever it costs on its own. That is the amount of the old dropdown until you change it. For a percentage or an amount off the price of the product, change the new options in the editor once they are prepared.', 'casoware-custom-choices' ) );
 		ImportForm::open( 'decide', $host->id );
 		// The first button of a form is the one that the Enter key presses.
 		printf( '<button class="screen-reader-text" tabindex="-1" aria-hidden="true">%s</button>', esc_html__( 'Save the decisions', 'casoware-custom-choices' ) );
@@ -104,7 +158,7 @@ final readonly class ImportHost {
 		printf( '<section class="cwchoice-group"><h3>%s <span class="cwchoice-quiet">%s</span></h3>', esc_html( '' === trim( $group->name ) ? __( '(no name)', 'casoware-custom-choices' ) : $group->name ), esc_html( implode( ' · ', $facts ) ) );
 
 		if ( array() !== $group->dropped ) {
-			printf( '<div class="cwchoice-quiet">%s<ul class="cwchoice-dropped">', esc_html__( 'Settings of the other plugin that are not taken over:', 'casoware-custom-choices' ) );
+			printf( '<div class="cwchoice-quiet">%s<ul class="cwchoice-dropped">', esc_html__( 'Settings of the old plugin that are not taken over:', 'casoware-custom-choices' ) );
 
 			foreach ( $group->dropped as $name => $value ) {
 				printf( '<li>%s</li>', esc_html( ImportText::dropped( $name, $value ) ) );
@@ -415,10 +469,10 @@ final readonly class ImportHost {
 
 		if ( array() !== $waiting || array() !== $others ) {
 			$text = match ( true ) {
-				$is_blocking => __( 'The switch is refused until this is done:', 'casoware-custom-choices' ),
+				$is_blocking => __( 'The product cannot go live until this is done:', 'casoware-custom-choices' ),
 				// It is part of what was approved.
-				in_array( IssueCode::MissingSku, array_column( array( ...$waiting, ...$others ), 'error' ), true ) => __( 'You can approve now, but a new SKU can end the approval. It is better to do this first. It has to be done before the switch:', 'casoware-custom-choices' ),
-				default      => __( 'You can approve now. Before the switch, this has to be done:', 'casoware-custom-choices' ),
+				in_array( IssueCode::MissingSku, array_column( array( ...$waiting, ...$others ), 'error' ), true ) => __( 'You can approve now, but a new SKU can end the approval. It is better to do this first. It has to be done before the product goes live:', 'casoware-custom-choices' ),
+				default      => __( 'You can approve now. Before the product goes live, this has to be done:', 'casoware-custom-choices' ),
 			};
 			printf( '<p>%s</p><ul class="cwchoice-problems">', esc_html( $text ) );
 			self::render_causes( $host, $waiting, $is_blocking );
@@ -474,7 +528,7 @@ final readonly class ImportHost {
 		$different = count( $prices->differences ) - $unknown;
 		$changed   = $prices->changed;
 
-		printf( '<h2>%s</h2>', esc_html__( 'Prices before and after', 'casoware-custom-choices' ) );
+		self::render_heading( ImportSteps::PRICES, __( 'Prices before and after', 'casoware-custom-choices' ) );
 
 		if ( $unknown > 0 ) {
 			self::render_unknown( $host );
@@ -585,10 +639,10 @@ final readonly class ImportHost {
 	private function render_switch( int $id, ImportPlan $plan, ?PlannedHost $host, HostState $state ): void {
 		$status = $state->status();
 
-		printf( '<h2>%s</h2>', esc_html__( 'From the dropdowns to the definition', 'casoware-custom-choices' ) );
+		self::render_heading( ImportSteps::GO, __( 'From the old dropdowns to the new options', 'casoware-custom-choices' ) );
 
 		if ( HostState::UNFINISHED === $status ) {
-			self::render_button( 'settle', $id, __( 'A switch was interrupted. The shop has either the old dropdowns or the definition, never both.', 'casoware-custom-choices' ), __( 'Finish or undo it now', 'casoware-custom-choices' ) );
+			self::render_button( 'settle', $id, __( 'Going live or going back was interrupted. Shoppers see either the old dropdowns or the new options, never both.', 'casoware-custom-choices' ), __( 'Finish or undo it now', 'casoware-custom-choices' ) );
 
 			return;
 		}
@@ -598,16 +652,16 @@ final readonly class ImportHost {
 				ImportForm::problems( array( new Problem( IssueCode::OwnerConflict, (string) $id, 'dropdowns_again' ) ) );
 			}
 
-			printf( '<p>%s ', esc_html__( 'The definition sells the options now. The old dropdowns are put aside, byte by byte. A percentage or an amount off the price of a product can be set in the definition:', 'casoware-custom-choices' ) );
+			printf( '<p>%s ', esc_html__( 'The old dropdowns are kept aside, exactly as they were. To change the new options, for example to a percentage or an amount off the price of a product:', 'casoware-custom-choices' ) );
 			self::render_definition( $state );
 			echo '</p>';
-			$this->render_way( 'roll_back', $id, __( 'Going back gives the product its old dropdowns exactly as they were. Orders stay as they are. A cart with choices of the definition has to be put together again.', 'casoware-custom-choices' ), __( 'Go back to the old dropdowns', 'casoware-custom-choices' ) );
+			$this->render_way( 'roll_back', $id, __( 'Going back gives the product its old dropdowns exactly as they were. Orders stay as they are. A cart with choices of the new options has to be put together again.', 'casoware-custom-choices' ), __( 'Go back to the old dropdowns', 'casoware-custom-choices' ) );
 
 			return;
 		}
 
 		if ( null === $host || PlannedHost::MAPPED !== $host->state ) {
-			$is_open = null === $host || array() !== array_intersect( array( 'undecided', 'paid_without_part' ), array_column( $host->blocking(), 'reason' ) );
+			$is_open = null === $host || ImportSteps::of( $state, $host )->open > 0;
 			$text    = match ( true ) {
 				PlannedHost::REPORT_ONLY === $host?->state => ImportText::problem( new Problem( IssueCode::ProductUnavailable, '', 'not_published' ) ),
 				$is_open                                   => __( 'First decide about every option and save.', 'casoware-custom-choices' ),
@@ -618,12 +672,12 @@ final readonly class ImportHost {
 			return;
 		}
 
-		$change = $state->has_edited_draft() ? 'draft_changed' : ( ImportText::has_changed( $state, $host ) ? 'changed_since_approval' : null );
+		$change = $state->has_edited_draft() ? 'draft_changed' : ( ImportSteps::has_changed( $state, $host ) ? 'changed_since_approval' : null );
 
 		if ( null === $state->record->approval || null !== $change ) {
 			ImportForm::problems( null === $change ? array() : array( new Problem( IssueCode::SourceChanged, '', $change ) ) );
 			ImportForm::open( 'approve', $id );
-			printf( '<input type="hidden" name="seen" value="%s"><p>%s</p>', esc_attr( $host->digest ), esc_html__( 'You approve the options, their products and the prices above. Should any of the options, their prices or the products change, the approval ends.', 'casoware-custom-choices' ) );
+			printf( '<input type="hidden" name="seen" value="%s">', esc_attr( $host->digest ) );
 
 			if ( $host->prices->is_incomplete() ) {
 				printf( '<p><label><input type="checkbox" name="incomplete" value="1" required> %s</label></p>', esc_html__( 'I know that not every price was compared.', 'casoware-custom-choices' ) );
@@ -631,19 +685,19 @@ final readonly class ImportHost {
 
 			self::render_changes( $host );
 			$this->render_waiting( $host, false );
-			printf( '<p><button class="button button-primary">%s</button></p>', esc_html__( 'Approve', 'casoware-custom-choices' ) );
+			self::render_submit( __( 'Approve', 'casoware-custom-choices' ), __( 'You confirm the options, their products and the prices. Shoppers see no change. Should any of this change later, the approval ends.', 'casoware-custom-choices' ) );
 			ImportForm::close();
 		} elseif ( HostState::APPLIED !== $status ) {
-			self::render_button( 'apply', $id, __( 'The definition is stored as a draft for no product. The shop does not change.', 'casoware-custom-choices' ), __( 'Store the draft', 'casoware-custom-choices' ) );
+			self::render_button( 'apply', $id, __( 'This gets the new options for this product ready. It makes no new product, and shoppers see no change yet.', 'casoware-custom-choices' ), __( 'Prepare the new options', 'casoware-custom-choices' ) );
 		} else {
 			echo '<p>';
-			esc_html_e( 'The draft is stored.', 'casoware-custom-choices' );
+			esc_html_e( 'The new options are prepared. Shoppers still see the old dropdowns.', 'casoware-custom-choices' );
 			echo ' ';
 			self::render_definition( $state );
 			echo '</p>';
 			ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
 			$this->render_waiting( $host, true );
-			$this->render_way( 'activate', $id, __( 'The definition starts to sell the options, and the old dropdowns are put aside. Both happen in one step.', 'casoware-custom-choices' ), __( 'Switch to the definition', 'casoware-custom-choices' ) );
+			$this->render_way( 'activate', $id, __( 'Shoppers see the new options in place of the old dropdowns from now on. You can go back at any time.', 'casoware-custom-choices' ), __( 'Go live with this product', 'casoware-custom-choices' ) );
 		}
 	}
 
@@ -670,14 +724,19 @@ final readonly class ImportHost {
 
 	private static function render_definition( HostState $state ): void {
 		if ( null !== $state->definition ) {
-			printf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=' . LibraryPage::SLUG . '&definition=' . rawurlencode( $state->definition->key ) ) ), esc_html__( 'Open the definition', 'casoware-custom-choices' ) );
+			printf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=' . LibraryPage::SLUG . '&definition=' . rawurlencode( $state->definition->key ) ) ), esc_html__( 'Open the new options in the editor', 'casoware-custom-choices' ) );
 		}
 	}
 
 	private static function render_button( string $operation, int $id, string $text, string $button ): void {
 		ImportForm::open( $operation, $id );
-		printf( '<p>%s</p><p><button class="button button-primary">%s</button></p>', esc_html( $text ), esc_html( $button ) );
+		self::render_submit( $button, $text );
 		ImportForm::close();
+	}
+
+	/** The button of a step, and what it does. */
+	private static function render_submit( string $button, string $text ): void {
+		printf( '<p><button class="button button-primary" aria-describedby="cwchoice-does">%s</button></p><p id="cwchoice-does">%s</p>', esc_html( $button ), esc_html( $text ) );
 	}
 
 	/** One of the two ways of the switch, with a word about open carts. */
@@ -685,7 +744,6 @@ final readonly class ImportHost {
 		$carts = $this->importer->open_carts( $id );
 
 		ImportForm::open( $operation, $id );
-		printf( '<p>%s</p>', esc_html( $text ) );
 
 		if ( $carts > 0 ) {
 			printf(
@@ -695,7 +753,7 @@ final readonly class ImportHost {
 			);
 		}
 
-		printf( '<p><button class="button button-primary">%s</button></p>', esc_html( $button ) );
+		self::render_submit( $button, $text );
 		ImportForm::close();
 	}
 

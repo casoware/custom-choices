@@ -47,8 +47,7 @@ const status = ( page: Page ) =>
 async function prepareMat( page: Page ): Promise< void > {
 	await dropdownsOf( page, 850, [ dropdown() ] );
 	await page.goto( IMPORT );
-	await page.getByLabel( 'There are none' ).check();
-	await press( page, 'Save the answer', 'The answer is saved' );
+	await press( page, 'Right, there are none', 'The answer is saved' );
 	await page.goto( `${ IMPORT }&host=850` );
 	await page.getByLabel( 'What it is' ).selectOption( 'base' );
 	await page
@@ -57,7 +56,11 @@ async function prepareMat( page: Page ): Promise< void > {
 		.fill( 'demo-clip' );
 	await press( page, 'Save the decisions', 'The decisions are saved.' );
 	await press( page, 'Approve', 'is approved' );
-	await press( page, 'Store the draft', 'The draft is stored' );
+	await press(
+		page,
+		'Prepare the new options',
+		'The new options are prepared'
+	);
 }
 
 test(
@@ -89,13 +92,13 @@ test(
 			page.locator( '#adminmenu .current' ).last()
 		).toContainText( 'Custom Choices' );
 		await check( page );
-		await page.getByLabel( 'I do not know yet' ).focus();
-		await page.keyboard.press( 'ArrowDown' );
-		await enter( 'Save the answer', 'The answer is saved' );
-		await expect( page.getByLabel( 'There are none' ) ).toBeChecked();
+		await enter( 'Right, there are none', 'The answer is saved' );
+		await expect( page.locator( '.cwchoice-import' ) ).toContainText(
+			'You have answered: Right, there are none'
+		);
 		await expect(
 			page.getByRole( 'row', { name: /Demo Mat/ } )
-		).toContainText( 'Decide about 2 options.' );
+		).toContainText( 'Not started' );
 
 		// The decisions about the mat, and the same for the lamp.
 		await page.getByRole( 'link', { name: 'Demo Mat' } ).focus();
@@ -136,9 +139,23 @@ test(
 			page.getByRole( 'row', { name: /Loose/ } )
 		).toContainText( '$13.00$13.00$26.00$26.00' );
 		await check( page );
-		await enter( 'Approve', 'The shop has not changed' );
-		await enter( 'Store the draft', 'The shop has not changed' );
-		await expect( status( page ) ).toHaveText( 'Ready to switch' );
+		await enter( 'Approve', 'Shoppers see no change' );
+		await enter(
+			'Prepare the new options',
+			'Shoppers still see the old dropdowns'
+		);
+		await expect( status( page ) ).toHaveText( 'Prepared, not live' );
+
+		// The list leads straight to the button that is next.
+		await page.goto( IMPORT );
+		await page.getByRole( 'link', { name: 'Go live' } ).focus();
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			page.getByRole( 'heading', { name: /^From the old dropdowns/ } )
+		).toBeFocused();
+		await expect( page.locator( '.cwchoice-steps .is-done' ) ).toHaveCount(
+			4
+		);
 
 		// A shopper, who sees no difference until the switch.
 		const visitor = await ( await browser.newContext() ).newPage();
@@ -146,8 +163,8 @@ test(
 		await visitor.goto( '/?post_type=product&p=850' );
 		await expect( field ).toHaveCount( 0 );
 		await check( page );
-		await enter( 'Switch to the definition', 'sells the options now' );
-		await expect( status( page ) ).toHaveText( 'Uses its definition' );
+		await enter( 'Go live with this product', 'The product is live' );
+		await expect( status( page ) ).toHaveText( 'Live' );
 		await check( page );
 		expect( await dropdownsOf( page, 850 ) ).toBeUndefined();
 		await visitor.reload();
@@ -168,8 +185,8 @@ test(
 		await enter( 'Approve the chosen products', '1 product is approved.' );
 		await page.getByLabel( 'Select Demo Lamp' ).check();
 		await enter(
-			'Store drafts of the chosen products',
-			'1 draft is stored.'
+			'Prepare the new options of the chosen products',
+			'The new options of 1 product are prepared.'
 		);
 		await check( page );
 		expect( await dropdownsOf( page, 800 ) ).toEqual( lamp );
@@ -294,17 +311,24 @@ test(
 		);
 		await expect( bracket ).toContainText( 'DEMO-BRACKET' );
 		await press( page, 'Approve', 'is approved' );
-		await press( page, 'Store the draft', 'The draft is stored' );
-		await expect( page.locator( '.cwchoice-import' ) ).toContainText(
-			'Nobody has said whether there are groups'
+		await press(
+			page,
+			'Prepare the new options',
+			'The new options are prepared'
 		);
-		await press( page, 'Switch to the definition', 'Nothing was changed.' );
+		await expect( page.locator( '.cwchoice-import' ) ).toContainText(
+			'Nobody has said yet whether there are global add-ons'
+		);
+		await press(
+			page,
+			'Go live with this product',
+			'Nothing was changed.'
+		);
 		await expect( page.locator( '.notice' ) ).toContainText(
-			'Nobody has said whether there are groups'
+			'Nobody has said yet whether there are global add-ons'
 		);
 		await page.goto( IMPORT );
-		await page.getByLabel( 'There are none' ).check();
-		await press( page, 'Save the answer', 'The answer is saved' );
+		await press( page, 'Right, there are none', 'The answer is saved' );
 
 		// The approval named another answer.
 		await page.goto( `${ IMPORT }&host=850` );
@@ -312,8 +336,12 @@ test(
 			'Changed since the approval'
 		);
 		await press( page, 'Approve', 'is approved' );
-		await press( page, 'Store the draft', 'The draft is stored' );
-		await press( page, 'Switch to the definition', 'is still a draft' );
+		await press(
+			page,
+			'Prepare the new options',
+			'The new options are prepared'
+		);
+		await press( page, 'Go live with this product', 'is still a draft' );
 		expect( await dropdownsOf( page, 850 ) ).toHaveLength( 1 );
 	}
 );
@@ -337,11 +365,7 @@ test(
 			.getByRole( 'checkbox', { name: /^I know that 1 open cart/ } )
 			.check();
 		await check( page );
-		await press(
-			page,
-			'Switch to the definition',
-			'sells the options now'
-		);
+		await press( page, 'Go live with this product', 'The product is live' );
 
 		const shopper = await ( await browser.newContext() ).newPage();
 		await shopper.goto( '/?post_type=product&p=850' );

@@ -76,6 +76,56 @@ $quiet: #50575e;
 	max-width: none;
 }
 
+// A link to a place ends below the bar of the admin.
+.cwchoice-import [id] {
+	scroll-margin-block-start: 60px;
+}
+
+.cwchoice-import .cwchoice-steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+	margin: 12px 0 6px;
+	list-style: none;
+
+	li {
+		margin: 0;
+		color: $quiet;
+	}
+
+	.is-done {
+		color: #00450c;
+	}
+
+	.is-now {
+		color: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+
+	.cwchoice-mark {
+		display: inline-block;
+		min-width: 20px;
+		border: 1px solid currentcolor;
+		border-radius: 10px;
+		font-weight: 600;
+		line-height: 18px;
+		text-align: center;
+		text-decoration: none;
+	}
+}
+
+.cwchoice-import .cwchoice-next {
+	padding: 8px 12px;
+	border-inline-start: 4px solid #2271b1;
+	background: #fff;
+}
+
+.cwchoice-import .cwchoice-status {
+	text-decoration: none;
+}
+
 .cwchoice-import .cwchoice-quiet {
 	color: $quiet;
 	font-size: 12px;
@@ -139,6 +189,10 @@ $quiet: #50575e;
 
 		&.is-blocking {
 			border-color: #d63638;
+		}
+
+		&.is-done {
+			border-color: #00a32a;
 		}
 	}
 }

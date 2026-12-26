@@ -45,4 +45,4 @@ Once releases exist, the plugin checks them through WordPress's own update syste
 
 [Take component-only products off sale](operate.md#before-you-deactivate-the-plugin) first, or everybody can buy them.
 
-Then deactivate and delete the plugin on the **Plugins** screen. Its database tables stay, and so do the two capabilities of the administrator and shop manager roles, so nothing is lost when you install it again. With the setting **Deletion**, definitions, revisions, the index, the settings and the capabilities go. The records in orders stay in both cases. If you [imported dropdowns](import.md#before-you-remove-the-plugin), go back to the old ones first.
+Then deactivate and delete the plugin on the **Plugins** screen. Its database tables stay, and so do the two capabilities of the administrator and shop manager roles, so nothing is lost when you install it again. With the setting **Deletion**, definitions, revisions, the index, the settings and the capabilities go. The records in orders stay in both cases. If you [imported dropdowns](import.md#before-you-remove-custom-choices), go back to the old ones first.

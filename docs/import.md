@@ -1,14 +1,26 @@
 # Import dropdowns
 
-Some shops have dropdowns on their products that are stored in the product field `_product_addons`: a name, some options, and an amount for each. The import turns them into definitions, one product at a time. Every option that costs something becomes a real product with its own SKU and stock.
+Some shops have dropdowns on their products that are stored in the product field `_product_addons` by another plugin, here called the old plugin: a name, some options, and an amount for each. The import turns them into options of Custom Choices, one product at a time. Every option that costs something becomes a real product with its own SKU and stock.
 
-Nothing changes in the shop until you switch a product. Every switch can be taken back, and the product then has its old dropdowns exactly as they were.
+Shoppers see no change until a product goes live. You can take every product back, and it then has its old dropdowns exactly as they were.
 
 Open **Casoware → Custom Choices → Import dropdowns**. You need the right to manage definitions, which administrators and shop managers have, and the right to edit the products.
 
+## The five steps
+
+| Step | What it means | What shoppers see |
+|---|---|---|
+| **Decide** | You say what each option is. | The old dropdowns |
+| **Check prices** | The import compares every price before and after. | The old dropdowns |
+| **Approve** | You confirm the options, their products and the prices. | The old dropdowns |
+| **Prepare** | The new options for the product are made ready. No new product is made. | The old dropdowns |
+| **Go live** | The new options take the place of the old dropdowns. | The new options |
+
+Do the products one at a time, in any order. Each goes live by itself. At the top of a product stand the five steps, with a tick at those that are done, and the one thing to do now: *Next*, with a link to its place, or *Waiting for*, with the cause and a link to repair it. In the list, the line above the products counts where they stand, and the status of each leads to its next step.
+
 ## 1. Say where the dropdowns are
 
-![The import screen with its source, the question about groups and the list of products](images/import-list.png)
+![The import screen with its source, the question about global add-ons and the list of products](images/import-list.png)
 
 | Source | When to use it |
 |---|---|
@@ -19,15 +31,17 @@ A file is checked as a whole. When any part of it is damaged, the screen names t
 
 A product from a file must have the same ID, SKU and dropdowns in this store. If it has others, the file is from another day, and the product cannot be imported from it.
 
-## 2. Answer the question about groups
+## 2. Answer the question about global add-ons
 
-The plugin that made the dropdowns can also have groups that apply to all products or to categories. Such a group would go on charging beside the new definition. The import does not convert these groups. It counts the ones in this store and shows which products they apply to: a published group for all products, or for a category that the product itself is in. A category above that one does not count, because the other plugin does not look there either.
+Under **Products → Add-ons**, the old plugin can also have add-ons for all products or for whole categories. Such an add-on would go on charging beside the new options, and the import does not take it over. The screen names those in this store and what they apply to: a published one for all products, or for a category that the product itself is in. A category above that one does not count, because the old plugin does not look there either.
 
 | Answer | Effect |
 |---|---|
-| **I do not know yet** | You can review and approve, but not switch. |
-| **There are none** | You can switch. If the store has such groups, the import contradicts and refuses. |
-| **There are some, and I know which products they are for** | You can switch every product to which none applies. |
+| **I have to check first** | You can decide, approve and prepare, but no product goes live. |
+| **Right, there are none** | Products can go live. If somebody adds a global add-on later, the import asks again. |
+| **I have seen them** | Every product to which none applies can go live. |
+
+Answer it once before the first product goes live. A product that was approved with another answer has to be approved again.
 
 ## 3. Decide what each option is
 
@@ -44,7 +58,7 @@ An option **without an amount** can be:
 An option **with an amount** always needs a product. Enter its SKU, or its ID as `#123`. While you type, products are suggested. A similar name does not prove that it is the same thing, so nothing is chosen for you.
 
 - If the product does not exist yet, **create it** below the field. It is a draft, [sold only as a part of others](component-only.md), and opens in a new tab, where you finish it. The option waits for it: publish the product and reload the import screen. You need not save the decisions again. Its own price does not change what the customer pays for the option.
-- When a product cannot be a part yet, the screen says why at the option, with a link to repair it: it or its variable product is a draft, private, scheduled or in the trash, it has no price or SKU, or it is not approved as a part. You can approve before that is done, but not switch. Above both buttons stands what is still missing, also at the main product, for example variations without a SKU. A part without a price is the exception, because nothing can be compared.
+- When a product cannot be a part yet, the screen says why at the option, with a link to repair it: it or its variable product is a draft, private, scheduled or in the trash, it has no price or SKU, or it is not approved as a part. You can approve before that is done, but the product cannot go live. Above both buttons stands what is still missing, also at the main product, for example variations without a SKU. A part without a price is the exception, because nothing can be compared.
 - **Price as this option** is what the customer pays when the option is chosen here. It starts with the amount of the old option, 0 for a free one, and you can change it. Beside it stands what the product costs on its own now, a sale included. Selling it on its own at that price goes on as before.
 - The old option was only a text. From now on every sale takes one from the stock of the product, if its stock is counted.
 - **The same for every undecided option with this name and amount** saves work when many products have the same option. You still approve each product.
@@ -53,7 +67,7 @@ Enter a price with the decimal separator of your shop and without one for thousa
 
 A price that you have not touched follows the old dropdown: when somebody changes the amount there, the import takes the new one. A price that you have set stays as you set it. In both cases the approval ends, and the screen shows the old and the new price again.
 
-The import does not ask for a percentage or an amount off the price of the product. Change the definition after the switch for that.
+The import does not ask for a percentage or an amount off the price of the product. Change the new options in the editor for that.
 
 Hidden options stay hidden. The text, the order, the preselected option and whether an answer is required are taken over.
 
@@ -91,7 +105,7 @@ Other settings of the dropdown that a customer would notice, such as a name that
 
 ## 4. Compare the prices
 
-When every option has a decision, the import calculates the price of every selection, for one and for two units: once from the old dropdowns and once from the new definition. The two calculations share no code. If a single price differs, the product cannot be approved.
+When every option has a decision, the import calculates the price of every selection, for one and for two units: once from the old dropdowns and once from the new options. The two calculations share no code. If a single price differs, the product cannot be approved.
 
 A price that you have changed on purpose is expected to differ, by exactly that change. The table shows the price of today beside the new one and says *Changed by you*. Any other difference still stops the product.
 
@@ -101,65 +115,77 @@ Of a product with very many combinations, up to 1,000 selections are compared, a
 
 Taxes, coupons and shipping are not part of the comparison. If a part has another tax class than the main product, the screen warns you.
 
-You can download the plan of all products, as a table for a spreadsheet or as JSON with every detail. *Price* is the amount of the old option, and *New price*, the last column, the one of the definition.
+You can download the plan of all products, as a table for a spreadsheet or as JSON with every detail. *Price* is the amount of the old option, and *New price*, the last column, the one of the new option.
 
-## 5. Approve and store the draft
+## 5. Approve and prepare
 
-**Approve** records that you have seen the options, the products behind them and the prices. Above the button is a list of every option whose price you have changed, with the old and the new amount. The approval ends by itself when any of this changes, for example the old dropdowns, a price as an option, the SKU of a part or your answer about the groups.
+**Approve** records that you have seen the options, the products behind them and the prices. Above the button is a list of every option whose price you have changed, with the old and the new amount. The approval ends by itself when any of this changes, for example the old dropdowns, a price as an option, the SKU of a part or your answer about global add-ons.
 
-**Store the draft** creates the definition. It is for no product yet, so the shop does not change. You can open it in the editor and look at the preview. If you change it there, approve the import and store the draft again; this replaces your changes.
+**Prepare the new options** gets the new options for this product ready. It makes no new product, and shoppers see no change yet. You can open the new options in the editor and look at the preview. If you change them there, approve and prepare again; this replaces your changes.
 
-In the list you can approve and store several products together. The column *Prices* says where you have changed some.
+In the list you can approve and prepare several products together. The column *Prices* says where you have changed some.
 
-## 6. Switch
+## 6. Go live
 
-![The last part of the screen, ready to switch](images/import-switch.png)
+![The last part of the screen, ready to go live](images/import-switch.png)
 
-**Switch to the definition** publishes the definition for the product and puts the old dropdowns aside. Both happen in one step, so shoppers always have one or the other and never pay twice.
+**Go live with this product** shows shoppers the new options in place of the old dropdowns from now on. Both changes happen in one step, so shoppers always have one or the other and never pay twice.
 
-The switch is refused, and nothing changes, when:
+The product does not go live, and nothing changes, when:
 
 - anything differs from what you approved
 - a part is not published, has no price or is not approved as a part
-- a group for many products applies to the product, or you have not answered the question about groups
+- a global add-on applies to the product, or you have not answered the question about them
 - another plugin still offers the old dropdowns after they were put aside
-- somebody has published the definition for other products, which would lose their choices
+- somebody has published the new options for other products too, which would lose their choices
 - the database of the store cannot make both changes in one step
 
-If the server fails in the middle, the shop has either the old dropdowns or the definition. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
+If the server fails in the middle, shoppers see either the old dropdowns or the new options. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
 
 ### Open carts
 
 The screen counts the carts that contain the product and asks you to confirm.
 
-- If an answer is required, a cart from before the switch can only be paid for after the shopper has chosen again.
+- If an answer is required, a cart from before can only be paid for after the shopper has chosen again.
 - If no answer is required, a cart from before keeps what was chosen in it, at the price that the shopper has seen. The stock of the new part does not change for it.
 
-If a page cache or a delivery network holds your product pages, empty it for the product after the switch. A shopper with an old page would otherwise add the product without the option.
+If a page cache or a delivery network holds your product pages, empty it for the product after it has gone live. A shopper with an old page would otherwise add the product without the option.
 
 ## 7. Go back
 
-**Go back to the old dropdowns** takes the definition out of force for the product and gives it the old dropdowns back, byte by byte. This works at any time, also when a part has been deleted in the meantime.
+**Go back to the old dropdowns** takes the new options away from the product and gives it the old dropdowns back, byte by byte. This works at any time, also when a part has been deleted in the meantime.
 
 - Orders stay as they are and show what was chosen.
-- A cart with choices of the definition cannot be paid for. The shopper reads that these choices are no longer offered, removes the product and can choose it anew on its page, with the old dropdowns.
-- The definition stays in the library, paused and for no product. It does not keep the product from being sold. Other products that you have put into its draft stay there. You can switch again later.
-- An earlier revision of it was for the product. While the other plugin is active, the library refuses to publish that revision again, because both would then offer options. Use the switch, which puts the dropdowns aside in the same step.
+- A cart with choices of the new options cannot be paid for. The shopper reads that these choices are no longer offered, removes the product and can choose it anew on its page, with the old dropdowns.
+- The new options stay in the library as a [definition](first-configuration.md) that is paused and for no product. It does not keep the product from being sold. Other products that you have put into its draft stay there. You can go live again later.
+- An earlier revision of it was for the product. While the old plugin is active, the library refuses to publish that revision again, because both would then offer options. Use **Go live with this product**, which puts the dropdowns aside in the same step.
 
-Going back is refused when the product has got new dropdowns in the other plugin since the switch. Remove those first. While the product has both, its status is *Dropdowns twice*, and [nobody can buy it](product-screen.md#options-of-two-plugins) as long as the other plugin is active.
+Going back is refused when the product has got new dropdowns in the old plugin since it went live. Remove those first. While the product has both, its status is *Dropdowns twice*, and [nobody can buy it](product-screen.md#options-of-two-plugins) as long as the old plugin is active.
 
-It is refused as well while the last published revision of the definition is also for other products, even if it is paused or in the trash, because those would lose their choices. Take them out of it first.
+It is refused as well while the last published revision of the new options is also for other products, even if it is paused or in the trash, because those would lose their choices. Take them out of it first.
 
 ## A definition of your own instead
 
 You can also write a definition by hand for a product that has old dropdowns, or for a category that contains such products. While the plugin that made the dropdowns is active, it cannot be published, rolled back or resumed for them, and the editor names each product. There are three ways out:
 
 - import the dropdowns, as above
-- remove the dropdowns of the product in the other plugin. If a group for many products applies to it, exclude the product from the group there.
+- remove the dropdowns of the product in the old plugin. If a global add-on applies to it, exclude the product from it there.
 - exclude the product from the definition, under **Where it applies**
 
 When the dropdowns come after the definition, [the product cannot be bought](product-screen.md#options-of-two-plugins) until you take one of these ways.
 
-## Before you remove the plugin
+## Before you deactivate the old plugin
 
-Go back to the old dropdowns on every product before you deactivate Custom Choices. Without the plugin, a switched product has neither the definition nor the dropdowns, and is sold without options. If the setting to delete the configuration on uninstall is on, deleting the plugin also gives the products their old dropdowns back.
+When every product that can be imported is live, the end of the list says so. It names the products that were left out, with the cause, and what to look at before you deactivate the old plugin:
+
+- products that were left out still use its dropdowns and other fields, such as texts, files and dates, and would lose them
+- global add-ons would end as well
+- open carts with choices of the old dropdowns, with their number
+- order one of the live products as a shopper would, and look at the order
+- to go back to old dropdowns later, the old plugin has to be active again
+
+Custom Choices never deactivates it by itself.
+
+## Before you remove Custom Choices
+
+Go back to the old dropdowns on every product before you deactivate Custom Choices. Without it, a live product has neither the new options nor the dropdowns, and is sold without options. If the setting to delete the configuration on uninstall is on, deleting the plugin also gives the products their old dropdowns back.

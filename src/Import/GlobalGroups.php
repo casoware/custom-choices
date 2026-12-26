@@ -22,7 +22,7 @@ final readonly class GlobalGroups {
 	/**
 	 * @param array<int, list<int>|null> $groups Categories by the ID of the group; null for all products.
 	 */
-	private function __construct( private Database $database, private array $groups ) {}
+	private function __construct( private Database $database, public array $groups ) {}
 
 	/** Two statements, however many groups there are. A group for nobody is left out. */
 	public static function read( Database $database ): self {

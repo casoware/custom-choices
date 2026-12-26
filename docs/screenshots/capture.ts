@@ -221,8 +221,7 @@ test( 'images of the import of dropdowns', async ( { page } ) => {
 	const heading = ( name: string ) => screen.getByRole( 'heading', { name } );
 
 	await page.goto( IMPORT );
-	await page.getByLabel( 'There are none' ).check();
-	await press( page, 'Save the answer', 'The answer is saved' );
+	await press( page, 'Right, there are none', 'The answer is saved' );
 	await page.goto( IMPORT );
 	await shoot(
 		page,
@@ -249,14 +248,18 @@ test( 'images of the import of dropdowns', async ( { page } ) => {
 	);
 
 	await press( page, 'Approve', 'is approved' );
-	await press( page, 'Store the draft', 'The draft is stored' );
+	await press(
+		page,
+		'Prepare the new options',
+		'The new options are prepared'
+	);
 	await page.getByText( 'Show the prices' ).click();
 	await shoot(
 		page,
 		'import-switch',
 		heading( 'Prices before and after' ),
 		screen.getByRole( 'table' ),
-		screen.getByRole( 'button', { name: 'Switch to the definition' } )
+		screen.getByRole( 'button', { name: 'Go live with this product' } )
 	);
 } );
 

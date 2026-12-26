@@ -23,11 +23,15 @@ final readonly class ImportList {
 		$pages  = max( 1, (int) ceil( count( $ids ) / self::PER_PAGE ) );
 		$page   = min( $page, $pages );
 		$some   = array_slice( $ids, ( $page - 1 ) * self::PER_PAGE, self::PER_PAGE );
-		$plan   = $this->importer->plan( $some );
-		$states = $this->importer->states( $some );
+		$states = $this->importer->states( $ids );
+		// A plan takes time. Of the products on other pages it is made only while there are few that are not live.
+		$others = array_diff( array_keys( array_filter( $states, static fn( HostState $state ): bool => ! $state->is_switched() ) ), $some );
+		$plan   = $this->importer->plan( count( $others ) > self::PER_PAGE ? $some : array( ...$some, ...$others ) );
+		$hold   = ImportPlan::scope_problems( $plan->scope, $plan->global_count );
+		$steps  = array_map( static fn( HostState $state ): ImportSteps => ImportSteps::of( $state, $plan->host( $state->record->host_id ), $hold ), $states );
 
 		printf( '<h1>%s</h1><p class="cwchoice-lead"><a href="%s">%s</a></p>', esc_html__( 'Import dropdowns', 'casoware-custom-choices' ), esc_url( admin_url( 'admin.php?page=' . LibraryPage::SLUG ) ), esc_html__( 'Back to Custom Choices', 'casoware-custom-choices' ) );
-		printf( '<p>%s</p>', esc_html__( 'Dropdowns that products keep in the field _product_addons become definitions. Nothing changes in the shop until you switch a product, and every switch can be taken back.', 'casoware-custom-choices' ) );
+		printf( '<p>%s</p>', esc_html__( 'Dropdowns that products keep in the field _product_addons become new options in Custom Choices.', 'casoware-custom-choices' ) );
 		ImportForm::message();
 
 		echo '<div class="cwchoice-columns">';
@@ -43,12 +47,14 @@ final readonly class ImportList {
 			return;
 		}
 
+		self::render_counts( $steps );
+		printf( '<p>%s</p>', esc_html__( 'Do the products one at a time, in any order. Each goes live by itself, and you can take each one back.', 'casoware-custom-choices' ) );
 		ImportForm::open( 'many' );
-		$this->render_products( $plan, $states );
+		$this->render_products( $plan, array_intersect_key( $steps, array_flip( $some ) ) );
 		printf(
 			'<p class="cwchoice-buttons"><button class="button" name="many" value="approve">%s</button> <button class="button" name="many" value="apply">%s</button></p>',
 			esc_html__( 'Approve the chosen products', 'casoware-custom-choices' ),
-			esc_html__( 'Store drafts of the chosen products', 'casoware-custom-choices' )
+			esc_html__( 'Prepare the new options of the chosen products', 'casoware-custom-choices' )
 		);
 		ImportForm::close();
 		self::render_pages( $page, $pages );
@@ -61,6 +67,79 @@ final readonly class ImportList {
 			esc_html__( 'Download everything (JSON)', 'casoware-custom-choices' )
 		);
 		ImportForm::close();
+
+		// A file says nothing about what else is in the store.
+		if ( Source::STORE === $plan->source_format ) {
+			$this->render_end( $plan, $steps );
+		}
+	}
+
+	/**
+	 * How many products stand where.
+	 *
+	 * @param array<int, ImportSteps> $steps
+	 */
+	private static function render_counts( array $steps ): void {
+		$order  = array( ImportSteps::LIVE, ImportSteps::PREPARED, ImportSteps::APPROVED, ImportSteps::READY, ImportSteps::CHANGED, ImportSteps::MISSING, ImportSteps::DECIDING, ImportSteps::FRESH, ImportSteps::LEFT_OUT );
+		$counts = array_count_values( array_map( static fn( ImportSteps $step ): string => in_array( $step->status, $order, true ) ? $step->status : ImportSteps::MISSING, array_filter( $steps, static fn( ImportSteps $step ): bool => ImportSteps::GONE !== $step->status ) ) );
+		$counts = array_replace( array_intersect_key( array_flip( $order ), $counts ), $counts );
+
+		printf( '<p class="cwchoice-counts"><strong>%s</strong></p>', esc_html( implode( ' · ', array_map( ImportText::count( ... ), array_keys( $counts ), $counts ) ) ) );
+	}
+
+	/**
+	 * Once every product that can be imported is live: what is left before somebody deactivates the old plugin.
+	 *
+	 * @param array<int, ImportSteps> $steps
+	 */
+	private function render_end( ImportPlan $plan, array $steps ): void {
+		$live = count( array_filter( $steps, static fn( ImportSteps $step ): bool => ImportSteps::LIVE === $step->status ) );
+		$left = array_filter( $steps, static fn( ImportSteps $step ): bool => $step->is_left_out() );
+		$gone = count( array_filter( $steps, static fn( ImportSteps $step ): bool => ImportSteps::GONE === $step->status ) );
+
+		if ( 0 === $live || count( $steps ) !== $live + count( $left ) + $gone ) {
+			return;
+		}
+
+		/* translators: %d: number of products. */
+		printf( '<section class="cwchoice-end" aria-labelledby="cwchoice-end"><h2 id="cwchoice-end">%s</h2>', esc_html( sprintf( _n( '%d product that can be imported is live.', 'All %d products that can be imported are live.', $live, 'casoware-custom-choices' ), $live ) ) );
+
+		if ( array() !== $left ) {
+			printf( '<p>%s</p><ul class="cwchoice-problems">', esc_html__( 'Left out:', 'casoware-custom-choices' ) );
+
+			foreach ( $left as $id => $step ) {
+				printf( '<li class="is-note"><strong>%s</strong> %s', esc_html( self::name( $id, $plan->host( $id ) ) ), esc_html( null === $step->cause || 'not_published' === $step->cause->reason ? ImportText::left_out( $id ) : ImportText::problem( $step->cause ) ) );
+				$link = (string) get_edit_post_link( $id );
+
+				if ( '' !== $link ) {
+					printf( ' <a href="%s">%s</a>', esc_url( $link ), esc_html__( 'Edit the product', 'casoware-custom-choices' ) );
+				}
+
+				echo '</li>';
+			}
+
+			echo '</ul>';
+		}
+
+		$carts  = $this->importer->old_carts();
+		$checks = array(
+			/* translators: %d: number of products. */
+			array( array() === $left, array() === $left ? __( 'No product uses its dropdowns any more, nor its other fields such as texts, files and dates.', 'casoware-custom-choices' ) : sprintf( _n( '%d product that is left out still uses its dropdowns or other fields, such as texts, files and dates, and would lose them.', '%d products that are left out still use its dropdowns or other fields, such as texts, files and dates, and would lose them.', count( $left ), 'casoware-custom-choices' ), count( $left ) ) ),
+			/* translators: %d: number of global add-ons. */
+			array( 0 === $plan->global_count, 0 === $plan->global_count ? __( 'There are no global add-ons.', 'casoware-custom-choices' ) : sprintf( _n( '%d global add-on would end as well.', '%d global add-ons would end as well.', $plan->global_count, 'casoware-custom-choices' ), $plan->global_count ) ),
+			/* translators: %d: number of carts. */
+			array( 0 === $carts, 0 === $carts ? __( 'No open cart has choices of its dropdowns.', 'casoware-custom-choices' ) : sprintf( _n( '%d open cart has choices of its dropdowns. Wait until it is ordered or has expired.', '%d open carts have choices of its dropdowns. Wait until they are ordered or have expired.', $carts, 'casoware-custom-choices' ), $carts ) ),
+			array( false, __( 'Order one of the live products as a shopper would, and look at its price and its parts in the order.', 'casoware-custom-choices' ) ),
+			array( false, __( 'To go back to old dropdowns later, the old plugin has to be active again.', 'casoware-custom-choices' ) ),
+		);
+
+		printf( '<h3>%s</h3><ul class="cwchoice-problems">', esc_html__( 'Before you deactivate the old plugin', 'casoware-custom-choices' ) );
+
+		foreach ( $checks as list( $is_done, $text ) ) {
+			printf( '<li class="%s">%s%s</li>', $is_done ? 'is-done' : 'is-note', $is_done ? '<span aria-hidden="true">✓</span> ' : '', esc_html( $text ) );
+		}
+
+		printf( '</ul><p>%s</p></section>', esc_html__( 'Custom Choices never deactivates it by itself.', 'casoware-custom-choices' ) );
 	}
 
 	private function render_source( ImportPlan $plan ): void {
@@ -89,33 +168,58 @@ final readonly class ImportList {
 	}
 
 	private function render_scope( ImportPlan $plan ): void {
-		printf( '<section aria-labelledby="cwchoice-scope"><h2 id="cwchoice-scope">%s</h2>', esc_html__( 'Groups for many products', 'casoware-custom-choices' ) );
-		ImportForm::open( 'scope' );
-		printf( '<fieldset><legend>%s</legend>', esc_html__( 'Does the other plugin also have groups that apply to all products or to categories? They would go on charging beside the definition.', 'casoware-custom-choices' ) );
+		$groups  = $this->importer->global_groups();
+		$answers = ImportText::scopes( array() !== $groups );
+		$is_open = array() !== ImportPlan::scope_problems( $plan->scope, $plan->global_count );
 
-		foreach ( ImportText::scopes() as $scope => $text ) {
-			printf( '<label><input type="radio" name="scope" value="%s"%s> %s</label>', esc_attr( $scope ), checked( $scope, $plan->scope, false ), esc_html( $text ) );
+		printf( '<section aria-labelledby="cwchoice-scope"><h2 id="cwchoice-scope" tabindex="-1">%s</h2>', esc_html__( 'Global add-ons', 'casoware-custom-choices' ) );
+
+		if ( $is_open ) {
+			printf( '<p><strong>%s</strong></p>', esc_html__( 'Answer this once before the first product goes live:', 'casoware-custom-choices' ) );
 		}
 
-		echo '</fieldset>';
-		$count = 0 === $plan->global_count
-			? __( 'This store has none stored.', 'casoware-custom-choices' )
-			: sprintf(
-				/* translators: %d: number of groups that apply to all products or to categories. */
-				_n( 'This store has %d such group.', 'This store has %d such groups.', $plan->global_count, 'casoware-custom-choices' ),
-				$plan->global_count
-			);
-		printf( '<p>%s</p>', esc_html( $count ) );
-		ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
-		printf( '<p><button class="button">%s</button></p>', esc_html__( 'Save the answer', 'casoware-custom-choices' ) );
+		printf( '<p>%s</p>', esc_html__( 'Under Products → Add-ons, the old plugin can also have add-ons for all products or for whole categories. The import does not take those over.', 'casoware-custom-choices' ) );
+
+		if ( array() === $groups ) {
+			printf( '<p>%s</p>', esc_html__( 'This store has none.', 'casoware-custom-choices' ) );
+		} else {
+			/* translators: %d: number of global add-ons. */
+			printf( '<p>%s</p><ul class="cwchoice-dropped">', esc_html( sprintf( _n( 'This store has %d:', 'This store has %d:', count( $groups ), 'casoware-custom-choices' ), count( $groups ) ) ) );
+
+			foreach ( $groups as $id => $categories ) {
+				$name = get_the_title( $id );
+				printf( '<li>%s: %s</li>', esc_html( '' === $name ? "#$id" : $name ), esc_html( null === $categories ? __( 'all products', 'casoware-custom-choices' ) : implode( ', ', array_map( static fn( int $term ): string => html_entity_decode( (string) get_term_field( 'name', $term, 'product_cat', 'raw' ), ENT_QUOTES, 'UTF-8' ), $categories ) ) ) );
+			}
+
+			echo '</ul>';
+		}
+
+		if ( ImportPlan::UNKNOWN !== $plan->scope ) {
+			ImportForm::problems( ImportPlan::scope_problems( $plan->scope, $plan->global_count ) );
+		}
+
+		if ( ! $is_open ) {
+			/* translators: %s: what somebody has answered. */
+			printf( '<p>%s</p>', esc_html( sprintf( __( 'You have answered: %s', 'casoware-custom-choices' ), ImportText::scopes( ImportPlan::SUPPLIED === $plan->scope )[ $plan->scope ] ) ) );
+			$answers = array_intersect_key( $answers, array( ImportPlan::UNKNOWN => true ) );
+		}
+
+		ImportForm::open( 'scope' );
+		echo '<p class="cwchoice-buttons">';
+
+		foreach ( $answers as $scope => $text ) {
+			printf( '<button class="button" name="scope" value="%s">%s</button> ', esc_attr( $scope ), esc_html( $text ) );
+		}
+
+		echo '</p>';
 		ImportForm::close();
 		echo '</section>';
 	}
 
 	/**
-	 * @param array<int, HostState> $states
+	 * @param array<int, ImportSteps> $steps
 	 */
-	private function render_products( ImportPlan $plan, array $states ): void {
+	private function render_products( ImportPlan $plan, array $steps ): void {
 		$columns = array(
 			'product'   => __( 'Product', 'casoware-custom-choices' ),
 			'status'    => __( 'Status', 'casoware-custom-choices' ),
@@ -132,8 +236,8 @@ final readonly class ImportList {
 
 		echo '</tr></thead><tbody>';
 
-		foreach ( $states as $id => $state ) {
-			$this->render_product( $id, $plan->host( $id ), $state, $columns );
+		foreach ( $steps as $id => $step ) {
+			self::render_product( $id, $plan->host( $id ), $step, $columns );
 		}
 
 		echo '</tbody></table>';
@@ -142,13 +246,13 @@ final readonly class ImportList {
 	/**
 	 * @param array<string, string> $columns
 	 */
-	private function render_product( int $id, ?PlannedHost $host, HostState $state, array $columns ): void {
+	private static function render_product( int $id, ?PlannedHost $host, ImportSteps $step, array $columns ): void {
 		$name = self::name( $id, $host );
 		$sku  = $host->facts->sku ?? '';
 
 		echo '<tr><td class="cwchoice-check">';
 
-		if ( null !== $host && PlannedHost::MAPPED === $host->state && ! $state->is_switched() ) {
+		if ( null !== $host && in_array( $step->status, array( ImportSteps::READY, ImportSteps::CHANGED, ImportSteps::APPROVED, ImportSteps::PREPARED ), true ) ) {
 			printf(
 				'<input type="checkbox" name="seen[%d]" value="%s" aria-label="%s">',
 				(int) $id,
@@ -159,11 +263,14 @@ final readonly class ImportList {
 		}
 
 		printf( '</td><th scope="row"><a href="%s">%s</a><span class="cwchoice-quiet">%s</span></th>', esc_url( ImportPage::url( $id ) ), esc_html( $name ), esc_html( implode( ' · ', array_filter( array( $sku, "#$id", null === $host ? '' : ImportText::visibility( $host ) ) ) ) ) );
-		printf( '<td data-label="%s">', esc_attr( $columns['status'] ) );
-		ImportForm::badge( ImportText::status( $state, $host ), ImportText::tone( $state, $host ) );
-		printf( '</td><td data-label="%s">%s</td>', esc_attr( $columns['dropdowns'] ), esc_html( null === $host ? '–' : implode( ', ', array_map( static fn( SourceGroup $group ): string => $group->name . ' (' . count( $group->options ) . ')', $host->source->groups ) ) ) );
+		$url = ImportPage::url( $id ) . "#$step->anchor";
+		printf( '<td data-label="%s"><a class="cwchoice-status" href="%s">', esc_attr( $columns['status'] ), esc_url( $url ) );
+		ImportForm::badge( ImportText::status( $step, $id ), ImportText::tone( $step ) );
+		printf( '</a></td><td data-label="%s">%s</td>', esc_attr( $columns['dropdowns'] ), esc_html( null === $host ? '–' : implode( ', ', array_map( static fn( SourceGroup $group ): string => $group->name . ' (' . count( $group->options ) . ')', $host->source->groups ) ) ) );
 		printf( '<td data-label="%s">%s</td>', esc_attr( $columns['prices'] ), esc_html( self::prices( $host ) ) );
-		printf( '<td data-label="%s">%s</td></tr>', esc_attr( $columns['problems'] ), esc_html( null === $host ? '–' : self::to_do( $host, $state ) ) );
+		printf( '<td data-label="%s">', esc_attr( $columns['problems'] ) );
+		self::render_to_do( $host, $step, $url );
+		echo '</td></tr>';
 	}
 
 	public static function name( int $id, ?PlannedHost $host ): string {
@@ -192,21 +299,24 @@ final readonly class ImportList {
 		};
 	}
 
-	private static function to_do( PlannedHost $host, HostState $state ): string {
-		if ( $state->is_switched() ) {
-			return '–';
-		}
-
-		$options  = array_sum( array_map( static fn( Problem $problem ): int => count( $problem->options ), array_filter( $host->blocking(), static fn( Problem $problem ): bool => in_array( $problem->reason, array( 'undecided', 'paid_without_part' ), true ) ) ) );
-		$problems = array_values( array_filter( $host->problems, static fn( Problem $problem ): bool => ! in_array( $problem->reason, array( 'undecided', 'paid_without_part' ), true ) ) );
-		$texts    = array_unique( array_map( ImportText::problem( ... ), $problems ) );
-
-		if ( $options > 0 ) {
+	/** The next step as a link to its place, and what is not as it should be. */
+	private static function render_to_do( ?PlannedHost $host, ImportSteps $step, string $url ): void {
+		$problems = null === $host || in_array( $step->status, array( ImportSteps::LIVE, ImportSteps::PAUSED, ImportSteps::TWICE, ImportSteps::INTERRUPTED ), true ) ? array_filter( array( $step->cause ) ) : $host->problems;
+		$problems = array_values( array_filter( $problems, static fn( Problem $problem ): bool => ! in_array( $problem->reason, array( 'undecided', 'paid_without_part' ), true ) ) );
+		$text     = match ( $step->status ) {
+			ImportSteps::PREPARED                         => __( 'Go live', 'casoware-custom-choices' ),
+			ImportSteps::APPROVED                         => __( 'Prepare the new options', 'casoware-custom-choices' ),
+			ImportSteps::READY, ImportSteps::CHANGED      => __( 'Look at the prices, and approve', 'casoware-custom-choices' ),
+			ImportSteps::INTERRUPTED                      => __( 'Finish or undo it', 'casoware-custom-choices' ),
 			/* translators: %d: number of options. */
-			array_unshift( $texts, sprintf( _n( 'Decide about %d option.', 'Decide about %d options.', $options, 'casoware-custom-choices' ), $options ) );
+			default                                       => $step->open > 0 ? sprintf( _n( 'Decide about %d option', 'Decide about %d options', $step->open, 'casoware-custom-choices' ), $step->open ) : '',
+		};
+
+		if ( '' !== $text ) {
+			printf( '<a href="%s">%s</a> ', esc_url( $url ), esc_html( $text ) );
 		}
 
-		return array() === $texts ? '–' : implode( ' ', $texts );
+		echo esc_html( array() === $problems && '' === $text ? '–' : implode( ' ', array_unique( array_map( ImportText::problem( ... ), $problems ) ) ) );
 	}
 
 	private static function render_pages( int $page, int $pages ): void {

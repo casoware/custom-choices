@@ -30,6 +30,11 @@ final readonly class OpenCarts {
 		return $this->holding( '%"cwchoice";a:%' );
 	}
 
+	/** How many such sessions hold a product with choices of the other plugin, which writes an empty list to all others. */
+	public function with_old_choices(): int {
+		return $this->holding( '%"addons";a:_:{i:%' );
+	}
+
 	private function holding( string $pattern ): int {
 		$table = Database::store_table( 'woocommerce_sessions' );
 		$count = 0;

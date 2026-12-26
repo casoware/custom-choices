@@ -166,6 +166,20 @@ final readonly class Importer {
 		return $this->switch->missing( $host );
 	}
 
+	/**
+	 * Groups that the other plugin keeps for many products.
+	 *
+	 * @return array<int, list<int>|null> Categories by the ID of the group; null for all products.
+	 */
+	public function global_groups(): array {
+		return GlobalGroups::read( $this->database )->groups;
+	}
+
+	/** Open carts with choices of the old dropdowns. */
+	public function old_carts(): int {
+		return $this->carts->with_old_choices();
+	}
+
 	/** Open carts with a product. */
 	public function open_carts( int $host_id ): int {
 		return $this->carts->with_product( $host_id );

@@ -70,10 +70,10 @@ final readonly class ImportActions {
 		} catch ( ImportRefused $refused ) {
 			ImportForm::say( 'error', self::refusal( $refused, $host_id ) );
 		} catch ( Refused ) {
-			ImportForm::say( 'error', array( __( 'Somebody else is working on this product, or has just changed its definition. Look at it again.', 'casoware-custom-choices' ) ) );
+			ImportForm::say( 'error', array( __( 'Somebody else is working on this product, or has just changed its new options. Look at it again.', 'casoware-custom-choices' ) ) );
 		} catch ( Throwable $error ) {
 			wc_get_logger()->error( $error->getMessage(), array( 'source' => 'casoware-custom-choices' ) );
-			ImportForm::say( 'error', array( __( 'That did not work. What the shop sells is as the status says; the log of WooCommerce has the reason.', 'casoware-custom-choices' ) ) );
+			ImportForm::say( 'error', array( __( 'That did not work. What shoppers see is as the status says; the log of WooCommerce has the reason.', 'casoware-custom-choices' ) ) );
 		}
 
 		self::go( $to );
@@ -167,16 +167,16 @@ final readonly class ImportActions {
 			$this->importer->approve( $seen );
 
 			/* translators: %d: number of products. */
-			return array( 'success', array( sprintf( _n( '%d product is approved.', '%d products are approved.', count( $seen ), 'casoware-custom-choices' ), count( $seen ) ) ) );
+			return array( 'success', array( sprintf( _n( '%d product is approved. Shoppers see no change.', '%d products are approved. Shoppers see no change.', count( $seen ), 'casoware-custom-choices' ), count( $seen ) ) ) );
 		}
 
 		$stored = count( $this->importer->apply( array_keys( $seen ) ) );
 
 		$text = 0 === $stored
-			? __( 'The drafts were stored before. Nothing has changed.', 'casoware-custom-choices' )
+			? __( 'The new options were prepared before. Nothing has changed.', 'casoware-custom-choices' )
 			: sprintf(
-				/* translators: %d: number of drafts. */
-				_n( '%d draft is stored. The shop has not changed.', '%d drafts are stored. The shop has not changed.', $stored, 'casoware-custom-choices' ),
+				/* translators: %d: number of products. */
+				_n( 'The new options of %d product are prepared. Shoppers still see the old dropdowns.', 'The new options of %d products are prepared. Shoppers still see the old dropdowns.', $stored, 'casoware-custom-choices' ),
 				$stored
 			);
 
@@ -418,14 +418,14 @@ final readonly class ImportActions {
 	private function approve( int $host_id ): array {
 		$this->importer->approve( array( $host_id => self::text( 'seen' ) ), '1' === self::text( 'incomplete' ) );
 
-		return array( 'success', array( __( 'The import of this product is approved. The shop has not changed.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( __( 'The product is approved. Shoppers see no change.', 'casoware-custom-choices' ) ) );
 	}
 
 	/** @return array{string, list<string>} */
 	private function apply( int $host_id ): array {
 		$stored = $this->importer->apply( array( $host_id ) );
 
-		return array( 'success', array( array() === $stored ? __( 'The draft was stored before. Nothing has changed.', 'casoware-custom-choices' ) : __( 'The draft is stored. The shop has not changed.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( array() === $stored ? __( 'The new options were prepared before. Nothing has changed.', 'casoware-custom-choices' ) : __( 'The new options are prepared. Shoppers still see the old dropdowns.', 'casoware-custom-choices' ) ) );
 	}
 
 	/** @return array{string, list<string>} */
@@ -433,7 +433,7 @@ final readonly class ImportActions {
 		$knows_carts = '1' === self::text( 'carts' );
 		$is_new      = $this->importer->activate( $host_id, $knows_carts );
 
-		return array( 'success', array( $is_new ? __( 'The definition sells the options now, and the old dropdowns are put aside.', 'casoware-custom-choices' ) : __( 'The product uses its definition already.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( $is_new ? __( 'The product is live. Shoppers see the new options.', 'casoware-custom-choices' ) : __( 'The product was live already.', 'casoware-custom-choices' ) ) );
 	}
 
 	/** @return array{string, list<string>} */
@@ -449,7 +449,7 @@ final readonly class ImportActions {
 		NotAllowed::check( $host_id );
 		$this->importer->settle( $host_id );
 
-		return array( 'success', array( __( 'Done. The status says what the shop sells now.', 'casoware-custom-choices' ) ) );
+		return array( 'success', array( __( 'Done. The status says what shoppers see now.', 'casoware-custom-choices' ) ) );
 	}
 
 	/**

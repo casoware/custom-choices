@@ -115,7 +115,7 @@ final class ImportScreenTest extends StoreTestCase {
 		$this->assertSame( array( "'=1+1", "'+2", "'-3", "'@SUM(A1)", "'\t=4", "' =5", 'Five, "six"' ), array_column( array_slice( $rows, 1, 7 ), 9 ) );
 		$this->assertSame( "'=cmd", $rows[1][6] );
 		$this->assertSame( array( 'id:' . self::FIELD, 'Say what this option is.' ), array( $rows[1][5], $rows[1][19] ) );
-		$this->assertSame( array( '850', 'The stored dropdowns do not have the expected form. Save them again in the other plugin.' ), array( $rows[8][0], $rows[8][19] ) );
+		$this->assertSame( array( '850', 'The stored dropdowns do not have the expected form. Save them again in the old plugin.' ), array( $rows[8][0], $rows[8][19] ) );
 	}
 
 	/** Every reason in the code has words of its own, except those about data that no plugin has written. */
