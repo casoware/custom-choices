@@ -74,6 +74,7 @@ final class RefundText {
 			Problem::Failed      => sprintf( __( 'The refund failed and was not noted in the order. The message was: %s', 'casoware-custom-choices' ), $refused->detail ),
 			Problem::NotStored   => __( 'The shop could not note down the refund, so the payment provider was not asked. Nothing was refunded.', 'casoware-custom-choices' ),
 			Problem::Lost        => __( 'The payment provider was asked, but the refund could not be completed. Do not refund it again before you have looked it up and answered below.', 'casoware-custom-choices' ),
+			Problem::Gone        => __( 'The payment provider was asked and may have returned the money, but the order was deleted for good in the meantime, so the shop has no record of the refund. Look the payment up in your account with the payment provider.', 'casoware-custom-choices' ),
 			Problem::Unsettled   => __( 'Nothing was refunded now, because an earlier refund of this product is still open. Look it up and answer below first.', 'casoware-custom-choices' ),
 			Problem::Settled     => __( 'Nothing was changed. This was answered already, or something else is known now.', 'casoware-custom-choices' ),
 			Problem::NoRoom      => __( 'The refund cannot be recorded, because the order has changed since: it does not have these units and amounts left. Nothing was changed.', 'casoware-custom-choices' ),

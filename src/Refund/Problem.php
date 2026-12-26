@@ -36,6 +36,9 @@ enum Problem: string {
 	/** The payment provider was asked, and the refund was not completed. The money may have been returned. */
 	case Lost = 'lost';
 
+	/** The same, and the order was deleted for good meanwhile. Nobody can settle the attempt any more. */
+	case Gone = 'gone';
+
 	/** That happened earlier, and nobody has said yet whether the money was returned. */
 	case Unsettled = 'unsettled';
 

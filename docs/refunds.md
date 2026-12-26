@@ -71,7 +71,7 @@ If a note is left, the button says **Refund configured product (answer needed)**
 | Complete the refund | Shown instead of both when the shop knows that the provider returned the money. Records it, too. |
 | The money was returned, and the order has a refund for it | Only closes the question. It is shown when the order does not have those units and amounts left, because somebody refunded them in another way. |
 
-The question stays when items of the product were deleted or changed since, even when none is left. **The money was returned** then records all of the money, but units and stock only for items that are still there. If the order has less left to refund than that, because its total was lowered with the items, or if it has another currency now, WooCommerce cannot record it. The button closes the question then, and the note on the order is the only record.
+The question stays when items of the product were deleted or changed since, even when none is left. **The money was returned** then records all of the money, but units and stock only for items that are still there. If the order has less left to refund than that, because its total was lowered with the items, or if it has another currency now, WooCommerce cannot record it. The button closes the question then, and the note on the order is the only record. If the order itself was deleted for good, the question is gone with it: the panel says so, and only your account with the payment provider shows whether the money was returned.
 
 On the order screen, items of a product with an open refund cannot be deleted; answer first. The REST API and other extensions can still delete them.
 

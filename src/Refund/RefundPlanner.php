@@ -262,25 +262,40 @@ final readonly class RefundPlanner {
 		if ( $refund instanceof WP_Error ) {
 			$is_open = $failed( $refund->get_error_message() );
 			$problem = $watch->is_stale() ? Problem::Changed : Problem::Failed;
-			RefundRefused::because( $is_open ? Problem::Lost : $problem, $refund->get_error_message() );
+			$is_open ? self::lose( $order_id, $refund->get_error_message() ) : RefundRefused::because( $problem, $refund->get_error_message() );
 		}
 
 		if ( ! $this->leases->extend( $lease, self::LEASE ) ) {
 			// The provider took so long that somebody else may have settled the attempt already.
 			$failed( '' );
-			RefundRefused::because( Problem::Lost );
+			self::lose( $order_id );
 		}
 
 		$receipt = self::finish( $order_id, $refund, $attempt->note(), $stock );
 
 		if ( null === $receipt ) {
 			$failed( self::deleted() );
-			RefundRefused::because( Problem::Lost );
+			self::lose( $order_id );
 		}
 
 		self::complete( $order_id, $attempt );
 
 		return $receipt;
+	}
+
+	/**
+	 * The payment provider was asked, and the refund is not complete. With the order, the question about it is gone.
+	 *
+	 * @throws RefundRefused Always.
+	 */
+	private static function lose( int $order_id, string $detail = '' ): never {
+		try {
+			StoredOrder::read( $order_id );
+		} catch ( RefundRefused ) {
+			RefundRefused::because( Problem::Gone, $detail );
+		}
+
+		RefundRefused::because( Problem::Lost, $detail );
 	}
 
 	/**
