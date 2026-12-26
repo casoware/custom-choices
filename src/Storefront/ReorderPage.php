@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Storefront;
 
+use Casoware\CustomChoices\Cart\EarlierBuild;
 use Casoware\CustomChoices\Cart\HostForm;
 use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Quote\QuoteLimit;
@@ -135,11 +136,13 @@ final readonly class ReorderPage {
 				HostForm::is_plain( $this->quotes, $reorder['product'] ) => array( __( 'This product no longer has the choices that you made.', 'casoware-custom-choices' ), __( 'View product', 'casoware-custom-choices' ), (string) get_permalink( $reorder['product'] ) ),
 				default                                                   => array( __( 'This product is not available at the moment.', 'casoware-custom-choices' ), '', '' ),
 			};
+			$apart = $has_form ? array() : self::apart( $build );
 
 			$builds[] = array(
 				'name'    => $reorder['name'],
 				'order'   => $build->order ?? '',
-				'problem' => $problem,
+				/* translators: %s: list of products with their numbers of units. */
+				'problem' => array() === $apart ? $problem : $problem . ' ' . sprintf( __( 'Ordered together with it, and not added to your cart either: %s', 'casoware-custom-choices' ), implode( ', ', $apart ) ),
 				'link'    => $link,
 				'url'     => $url,
 				'drop'    => self::link( self::DROP, $id ),
@@ -147,6 +150,19 @@ final readonly class ReorderPage {
 		}
 
 		return $builds;
+	}
+
+	/**
+	 * Accessories that were chosen in the form and bought as items of their own. Order again leaves them to the review,
+	 * so without one somebody has to say that they are missing.
+	 *
+	 * @return list<string>
+	 */
+	private static function apart( ?EarlierBuild $build ): array {
+		$apart = array_filter( $build->lines ?? array(), static fn( array $line ): bool => $line['independent'] );
+
+		/* translators: 1: name of a product, 2: number of units. */
+		return array_values( array_map( static fn( array $line ): string => sprintf( __( '%1$s × %2$s', 'casoware-custom-choices' ), $line['name'], number_format_i18n( $line['units'] ) ), $apart ) );
 	}
 
 	private function form_url( int $product_id ): string {

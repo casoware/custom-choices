@@ -45,7 +45,8 @@ The button **Order again** of WooCommerce puts the ordinary items of the order i
    A number that only you decide, such as exactly 3 of a part for each main product, is taken over as it is today, and so is the quantity of a product that can only be bought once. A number that the customer chose and that is not possible any more stays in its field, for the customer to correct.
 3. The customer changes what is needed and adds the product. The price and the stock of that moment count, never those of the old order.
 
-- When the product no longer has choices, or when it is not for sale now, the list says so.
+- When the product no longer has choices, or when it is not for sale now, the list says so. It then also names [accessories](accessories.md) that were ordered with it as items of their own and that only the review would have added.
+- A private answer that was [removed from the order](operate.md#personal-data) is named as missing. The customer has to enter it again.
 - Only the customer who placed the order can repeat it, after logging in. Staff cannot do it for them.
 - An order with nothing but configured products leaves the cart as it is. Otherwise WooCommerce replaces the cart with the items of the order, as always.
 - WooCommerce shows the button for completed orders.

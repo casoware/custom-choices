@@ -63,8 +63,22 @@ final class ReorderChanges {
 	private static function answers( EarlierBuild $build, Offer $offer, array &$gone ): array {
 		$texts   = array();
 		$current = array_column( $offer->plan->answers ?? array(), null, 'path' );
+		$asked   = array_column( array_filter( $offer->plan?->form() ?? array(), static fn( array $control ): bool => $control['visible'] && $control['enabled'] ), 'path' );
 
 		foreach ( $build->answers as $before ) {
+			// The order only knows that there was one.
+			if ( true === ( $before['erased'] ?? false ) ) {
+				$texts[] = sprintf(
+					in_array( $before['path'], $asked, true )
+						/* translators: %s: a question. */
+						? __( '%s: your answer is no longer stored with the order. Please enter it again.', 'casoware-custom-choices' )
+						/* translators: %s: a question. */
+						: __( '%s: your answer could not be taken over.', 'casoware-custom-choices' ),
+					$before['label']
+				);
+				continue;
+			}
+
 			$old = AnswerText::of( $before, $build->currency, $build->decimals );
 			$new = isset( $current[ $before['path'] ] ) ? AnswerText::of( $current[ $before['path'] ]->to_array(), $build->currency, $build->decimals ) : '';
 
