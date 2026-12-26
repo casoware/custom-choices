@@ -106,7 +106,6 @@ final class ImportPlanTest extends StoreTestCase {
 			'a variation of another one' => array( Decision::part( 'Loose', 810, 831, 'loose' ), 'part_missing' ),
 			'a variation as a product'   => array( Decision::part( 'Loose', 831, null, 'loose' ), 'part_missing' ),
 			'a product with variations'  => array( Decision::part( 'Loose', 830, null, 'loose' ), 'part_needs_variation' ),
-			'a variation of any color'   => array( Decision::part( 'Loose', 830, 831, 'loose' ), 'part_open_attributes' ),
 			'the lamp itself'            => array( Decision::part( 'Loose', 800, 801, 'loose' ), 'part_is_host' ),
 		);
 	}

@@ -57,6 +57,16 @@ The import does not ask for a percentage or an amount off the price of the produ
 
 Hidden options stay hidden. The text, the order, the preselected option and whether an answer is required are taken over.
 
+### When the shopper has to choose more
+
+A variation can leave an attribute open: WooCommerce shows *Any color* for it. Enter it like any other product. When a shopper picks the option, a second list below it asks for the color, and nothing can be bought without an answer. The import screen names the values at the option.
+
+- **Price as this option** is one amount, whichever value the shopper chooses.
+- Such a variation has one SKU and one stock for all values. The value stands in the cart, in the order and on the pick list, so read it there when you pack. For a SKU or stock for each color, make a variation for each.
+- When the product has another variation with a value of its own, for example *Blue* beside *Any color*, the shop finds that one for *Blue*. The screen then names *Blue* as a value that customers cannot choose with this option. They see it in the list, but are asked to choose something else.
+- The comparison of prices has a line for each value.
+- An open cart from before does not know the value. It is treated like [any other open cart](#open-carts), and orders from before stay as they are.
+
 ### What cannot be imported
 
 These stop the product, and the screen says why:

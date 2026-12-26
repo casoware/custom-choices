@@ -18,7 +18,7 @@ use Casoware\CustomChoices\Engine\Selection;
 
 /**
  * Compares what shoppers pay today with what the new definition will charge: for every variation, every visible
- * answer, no answer where that is allowed, and one and two units. A price that the reviewer has changed is expected to
+ * answer with every value that its part leaves open, no answer where that is allowed, and one and two units. A price that the reviewer has changed is expected to
  * differ by exactly that change.
  *
  * Only prices are compared. Stock, publication and sales channels are left out here, because they say whether something
@@ -43,11 +43,17 @@ final readonly class PriceComparison {
 			return new HostPrices();
 		}
 
-		$answers = array_map( static fn( SourceGroup $group ): array => $group->answers(), $source->groups );
+		$roles   = DocumentBuilder::roles( $source, $mapping );
+		$answers = array();
+		$counts  = array();
+
+		foreach ( $source->groups as $group ) {
+			list( $answers[], $counts[] ) = self::answers( $group, $mapping[ $group->field_id ] ?? array(), $catalog );
+		}
 
 		list( $bases, $offered ) = self::bases( $host, $catalog );
 
-		$possible   = array_product( array( $offered, ...array_map( count( ... ), $answers ), count( HostPrices::QUANTITIES ) ) );
+		$possible   = array_product( array( $offered, ...$counts, count( HostPrices::QUANTITIES ) ) );
 		$old        = new LegacyPrices( $source->groups, $prices->decimals );
 		$expected   = new LegacyPrices( $source->groups, $prices->decimals, array_map( static fn( SourceGroup $group ): array => array_filter( array_map( static fn( Decision $decision ): ?string => $decision->price, $mapping[ $group->field_id ] ?? array() ), is_string( ... ) ), $source->groups ) );
 		$prices     = new PriceContext( $prices->currency, $prices->decimals, $prices->tax_included );
@@ -57,28 +63,64 @@ final readonly class PriceComparison {
 		foreach ( self::combinations( array( array_keys( $bases ), ...$answers ) ) as $combination ) {
 			$base   = $bases[ (int) array_shift( $combination ) ];
 			$chosen = array();
+			$open   = array();
+			$given  = array();
 
-			foreach ( $combination as $at => $index ) {
+			foreach ( $combination as $at => list( 'index' => $index, 'open' => $values ) ) {
 				if ( null !== $index ) {
 					$chosen[ DocumentBuilder::node_id( $source->groups[ $at ] ) ] = DocumentBuilder::option_id( $source->groups[ $at ], $source->groups[ $at ]->options[ $index ] );
 				}
+
+				if ( array() !== $values ) {
+					$open[ $at ]                                    = $values;
+					$given[ $roles[ $source->groups[ $at ]->key ] ] = $values;
+				}
 			}
+
+			$indexes = array_column( $combination, 'index' );
 
 			$price        = $old_prices[ $base['variationId'] ?? $host->id ] ?? '';
 			$selections[] = array(
 				'variationId' => $base['variationId'],
 				'attributes'  => $base['attributes'],
-				'answers'     => $combination,
-				'old'         => array_map( static fn( int $quantity ): ?int => $old->line( $price, $combination, $quantity ), HostPrices::QUANTITIES ),
-				'expected'    => array_map( static fn( int $quantity ): ?int => $expected->line( $price, $combination, $quantity ), HostPrices::QUANTITIES ),
+				'answers'     => $indexes,
+				'open'        => $open,
+				'old'         => array_map( static fn( int $quantity ): ?int => $old->line( $price, $indexes, $quantity ), HostPrices::QUANTITIES ),
+				'expected'    => array_map( static fn( int $quantity ): ?int => $expected->line( $price, $indexes, $quantity ), HostPrices::QUANTITIES ),
 				'new'         => array_map(
-					fn( int $quantity ): ?int => $this->evaluator->evaluate( array( $definition ), Selection::of( $host->id, $base['variationId'], $base['attributes'], $quantity, $definition->key(), $chosen, array(), array() ), $catalog, $prices, Clock::now()->setTimezone( wp_timezone() ) )->subtotal,
+					fn( int $quantity ): ?int => $this->evaluator->evaluate( array( $definition ), Selection::of( $host->id, $base['variationId'], $base['attributes'], $quantity, $definition->key(), $chosen, $given, array() ), $catalog, $prices, Clock::now()->setTimezone( wp_timezone() ) )->subtotal,
 					HostPrices::QUANTITIES
 				),
 			);
 		}
 
 		return new HostPrices( $selections, (int) $possible );
+	}
+
+	/**
+	 * What a shopper can answer to a dropdown. An option whose part leaves an attribute open is there once for each value.
+	 *
+	 * @param array<int, Decision> $decisions By option index.
+	 * @return array{list<array{index: int|null, open: array<string, string>}>, int} And how many there are.
+	 */
+	private static function answers( SourceGroup $group, array $decisions, CatalogSnapshot $catalog ): array {
+		$answers = array();
+		$count   = 0;
+
+		foreach ( $group->answers() as $index ) {
+			$part    = $catalog->product( ( $decisions[ $index ?? -1 ] ?? null )?->part_id() ?? 0 );
+			$choices = null === $part ? null : OpenChoices::of( $part, $catalog );
+			$count  += $choices->possible ?? 1;
+
+			foreach ( $choices->values ?? array( array() ) as $open ) {
+				$answers[] = array(
+					'index' => $index,
+					'open'  => $open,
+				);
+			}
+		}
+
+		return array( $answers, $count );
 	}
 
 	/**
@@ -128,7 +170,7 @@ final readonly class PriceComparison {
 	 * @param list<list<T>> $lists
 	 * @return list<list<T>>
 	 */
-	private static function combinations( array $lists ): array {
+	public static function combinations( array $lists ): array {
 		if ( in_array( array(), $lists, true ) ) {
 			return array();
 		}

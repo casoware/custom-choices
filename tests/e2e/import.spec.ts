@@ -198,10 +198,10 @@ test(
 		await upload( text.replace( `i:${ FIELD };`, 'd:9.0E+16;' ) );
 		await expect( notice ).toContainText( 'An ID has lost digits' );
 		await expect( notice ).toContainText(
-			'(row 2, _product_addons[0].id)'
+			'(row 2, Meta: _product_addons, dropdown 1)'
 		);
 		await upload( text.replace( 'i:0;a:10:', 'i:0;O:8:""stdClass"":10:' ) );
-		await expect( notice ).toContainText( 'an object in it' );
+		await expect( notice ).toContainText( 'program data' );
 		await expect( page.locator( '.cwchoice-import' ) ).toContainText(
 			'Now: the products of this store'
 		);

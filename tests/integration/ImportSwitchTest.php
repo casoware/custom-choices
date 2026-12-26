@@ -15,6 +15,7 @@ use Casoware\CustomChoices\Import\HostState;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Import\ImportRefused;
 use Casoware\CustomChoices\Import\PlannedHost;
+use Casoware\CustomChoices\Import\Problem;
 use Casoware\CustomChoices\Import\Records;
 use Casoware\CustomChoices\Import\Switchover;
 use Casoware\CustomChoices\Naming;
@@ -28,6 +29,7 @@ use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use WC_Order;
+use WC_Order_Item_Product;
 use WC_Product_Attribute;
 use WC_Product_Variable;
 use WC_Product_Variation;
@@ -172,7 +174,7 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->change_ends( $part, 'Plain' );
 		$this->refused( fn() => $this->importer->activate( $host ), 'source_changed', 'changed_since_approval' );
 		$this->change_ends( $part, '' );
-		$this->assertSame( array( 'part_open_attributes' ), array_column( $plan()->blocking(), 'reason' ) );
+		$this->refused( fn() => $this->importer->activate( $host ), 'source_changed', 'changed_since_approval' );
 		$this->change_ends( $part, 'Stripped' );
 
 		$family = wc_get_product( $kit );
@@ -233,6 +235,70 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->next_request();
 		$rows = array_values( LiveCart::rows() )[0];
 		$this->assertSame( array( array( $one, 2000 ), array( 810, 1000 ), array( $sync, 500 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
+	}
+
+	public function test_the_shopper_chooses_what_a_variation_leaves_open(): void {
+		list( $host, $one )         = $this->family( 'Cable', 'Length', array( '1 m' => '20.00' ), 'retail' );
+		list( $kit, $part, $spare ) = $this->family(
+			'Assembly',
+			'Ends',
+			array(
+				'Stripped' => '6.99',
+				'Plain'    => '3.99',
+			),
+			'component_only'
+		);
+		$this->change_ends( $part, '' );
+		$this->change_ends( $spare, 'Stripped' );
+		$variation = new WC_Product_Variation( $part );
+		$variation->set_sku( 'ANY-ENDS' );
+		$variation->set_manage_stock( true );
+		$variation->set_stock_quantity( 5 );
+		$variation->save();
+		$group = array(
+			'fieldId'   => '27',
+			'required'  => true,
+			'default'   => '',
+			'priceType' => 'quantity_based',
+			'options'   => array( array( 'None', '', 1 ), array( 'Ends', '5.00', 1 ) ),
+		);
+		ImportStore::put( $host, array( ImportStore::group( $group ) ) );
+		$this->importer->decide( $host, array( '27' => array( Decision::base( 'None' ), Decision::part( 'Ends', $kit, $part, 'loose' ) ) ) );
+		$plan   = fn(): PlannedHost => $this->importer->plan( array( $host ) )->host( $host );
+		$prices = static fn( PlannedHost $planned ): array => array_map( static fn( array $selection ): array => array( $selection['open'], $selection['new'][0] ), $planned->prices->selections );
+
+		// Another variation comes first for one of the values, so nobody can buy this one with it.
+		wp_update_post(
+			array(
+				'ID'         => $part,
+				'menu_order' => 2,
+			)
+		);
+		wp_cache_flush();
+		$this->assertSame( array( array( 'open_value_taken', 'Stripped', $spare, false ) ), array_map( static fn( Problem $problem ): array => array( $problem->reason, $problem->property, $problem->number, $problem->is_blocking ), $plan()->problems ) );
+		$this->assertSame( array( array( array(), 2000 ), array( array( array( 'ends' => 'Plain' ) ), 2500 ) ), $prices( $plan() ) );
+
+		wp_delete_post( $spare, true );
+		WC_Product_Variable::sync( $kit );
+		wp_cache_flush();
+		$this->assertSame( array(), $plan()->problems );
+		$this->assertSame( array( array( array(), 2000 ), array( array( array( 'ends' => 'Stripped' ) ), 2500 ), array( array( array( 'ends' => 'Plain' ) ), 2500 ) ), $prices( $plan() ) );
+		$source = $plan()->source->groups[0];
+		$this->importer->approve( array( $host => $plan()->digest ) );
+		$this->importer->apply( array( $host ) );
+		$this->assertTrue( $this->importer->activate( $host ) );
+
+		$this->be_customer();
+		LiveCart::add( Selection::of( $host, $one, array( 'length' => '1 m' ), 2, DocumentBuilder::key( $host ) . '@1', array( DocumentBuilder::node_id( $source ) => DocumentBuilder::option_id( $source, $source->options[1] ) ), array( 'part' => array( 'ends' => 'Plain' ) ), array() )->canonical_json() );
+		$this->next_request();
+		$rows = array_values( LiveCart::rows() )[0];
+		$this->assertSame( array( array( $one, 4000 ), array( $part, 1000 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
+
+		$order = $this->place( 'classic checkout' );
+		$item  = array_values( $order->get_items() )[1];
+		$this->assertInstanceOf( WC_Order_Item_Product::class, $item );
+		$this->assertSame( array( $part, 'ANY-ENDS', 'Plain', '10' ), array( $item->get_variation_id(), $item->get_product()->get_sku(), $item->get_meta( 'ends' ), $item->get_total() ) );
+		$this->assertSame( 3, wc_get_product( $part )->get_stock_quantity() );
 	}
 
 	/** @param string $value Empty for any. */

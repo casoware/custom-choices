@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Catalog\FoundAttribute;
 use Casoware\CustomChoices\Catalog\FoundProduct;
 use Casoware\CustomChoices\Engine\Catalog\Backorders;
 use Casoware\CustomChoices\Engine\Catalog\StockStatus;
@@ -51,6 +52,12 @@ final class ImportText {
 				_n( '%d open cart has this product. Confirm that you know about it.', '%d open carts have this product. Confirm that you know about them.', $problem->number ?? 0, 'casoware-custom-choices' ),
 				$problem->number ?? 0
 			),
+			'open_value_taken'  => sprintf(
+				/* translators: 1: values of attributes, such as "Blue, Red". 2: name of another variation. */
+				__( 'Customers cannot choose %1$s with this option, although the list shows it: the shop has a variation of its own for it, %2$s. Everything else can be chosen.', 'casoware-custom-choices' ),
+				$problem->property,
+				self::product( (int) $problem->number )
+			),
 			default             => self::plain( $problem->reason ) ?? self::source( $problem->reason ),
 		};
 
@@ -70,7 +77,6 @@ final class ImportText {
 			'repeated_sku'           => __( 'Several products have this SKU. Enter the ID of one, such as #123.', 'casoware-custom-choices' ),
 			'part_is_host'           => __( 'A product cannot be a part of itself.', 'casoware-custom-choices' ),
 			'part_needs_variation'   => __( 'This product has variations. Choose one of them.', 'casoware-custom-choices' ),
-			'part_open_attributes'   => __( 'This variation leaves an attribute open. Choose one with a value for every attribute.', 'casoware-custom-choices' ),
 			'part_type'              => __( 'Only a simple product or a variation can be a part.', 'casoware-custom-choices' ),
 			'price_type'             => __( 'Only amounts for each unit can be imported. This option has another type of price.', 'casoware-custom-choices' ),
 			'negative_price'         => __( 'An option with a discount cannot be imported.', 'casoware-custom-choices' ),
@@ -327,6 +333,15 @@ final class ImportText {
 			? __( 'No price of its own', 'casoware-custom-choices' )
 			/* translators: %s: price. */
 			: sprintf( __( '%s on its own', 'casoware-custom-choices' ), ImportForm::money( $minor ) );
+	}
+
+	/** What the shopper chooses about a part. */
+	public static function open( FoundAttribute $attribute ): string {
+		$more   = count( $attribute->values ) - self::MOST_NAMES;
+		$values = implode( ', ', array_slice( $attribute->values, 0, self::MOST_NAMES ) );
+
+		/* translators: 1: name of an attribute, such as Color. 2: its values. */
+		return sprintf( __( 'The shopper chooses %1$s: %2$s', 'casoware-custom-choices' ), $attribute->name, $more > 0 ? sprintf( /* translators: 1: values. 2: number of further ones. */ _n( '%1$s and %2$d more', '%1$s and %2$d more', $more, 'casoware-custom-choices' ), $values, $more ) : $values );
 	}
 
 	/** Reasons that are about the form of the data. */

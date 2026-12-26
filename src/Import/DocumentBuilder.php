@@ -42,7 +42,27 @@ final class DocumentBuilder {
 	 * @param array<int, array<string, string|null>>  $attributes Of the variations among the parts, by ID.
 	 */
 	public static function build( SourceHost $host, array $mapping, int $decimals, array $attributes ): stdClass {
+		$roles = self::roles( $host, $mapping );
+
+		return (object) array(
+			'schemaVersion' => DefinitionShapes::SCHEMA_VERSION,
+			'id'            => self::key( $host->id ),
+			'preset'        => 'fields',
+			'targets'       => self::targets( null ),
+			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $roles[ $group->key ], $decimals, $attributes ), $host->groups ),
+			'rules'         => array(),
+		);
+	}
+
+	/**
+	 * What the products of each dropdown are called in a build.
+	 *
+	 * @param array<array-key, array<int, Decision>> $mapping By field ID and option index.
+	 * @return array<string, string> By key of the group.
+	 */
+	public static function roles( SourceHost $host, array $mapping ): array {
 		$first = null;
+		$roles = array();
 
 		// A role is unique in a build, but only one option of a dropdown is in force, so its options can share one. The
 		// first dropdown keeps the word that every one had when only one could add a product.
@@ -50,16 +70,11 @@ final class DocumentBuilder {
 			if ( array() !== array_filter( $mapping[ $group->field_id ] ?? array(), static fn( Decision $decision ): bool => Decision::PART === $decision->use ) ) {
 				$first ??= $group->key;
 			}
+
+			$roles[ $group->key ] = $group->key === $first ? Naming::IMPORTED_ROLE : self::id( 'b', $group->key );
 		}
 
-		return (object) array(
-			'schemaVersion' => DefinitionShapes::SCHEMA_VERSION,
-			'id'            => self::key( $host->id ),
-			'preset'        => 'fields',
-			'targets'       => self::targets( null ),
-			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $group->key === $first ? Naming::IMPORTED_ROLE : self::id( 'b', $group->key ), $decimals, $attributes ), $host->groups ),
-			'rules'         => array(),
-		);
+		return $roles;
 	}
 
 	/**
@@ -168,8 +183,8 @@ final class DocumentBuilder {
 						'fulfillment' => $decision->fulfillment,
 					) + ( null === $decision->variation_id ? array() : array(
 						'variationId' => $decision->variation_id,
-						// Without them the shopper would be asked, and there is nothing to answer.
-						'attributes'  => (object) ( $attributes[ $decision->variation_id ] ?? array() ),
+						// What the variation says is settled. For the others it takes any value, and the shopper chooses one.
+						'attributes'  => (object) array_map( static fn( ?string $value ): string|stdClass => $value ?? (object) array( 'ask' => true ), $attributes[ $decision->variation_id ] ?? array() ),
 					) )
 				),
 			);

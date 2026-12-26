@@ -234,6 +234,12 @@ final readonly class ImportHost {
 		}
 
 		printf( '<p class="cwchoice-part"><a href="%s">%s</a> %s</p><p class="cwchoice-quiet">%s</p>', esc_url( (string) get_edit_post_link( $edited ) ), esc_html( $part->name ), esc_html( implode( ' · ', array_filter( array( $part->sku, "#$product->id" ) ) ) ), esc_html( implode( ' ', $notes ) ) );
+
+		foreach ( $part->attributes as $attribute ) {
+			if ( $attribute->is_open ) {
+				printf( '<p>%s</p>', esc_html( ImportText::open( $attribute ) ) );
+			}
+		}
 	}
 
 	/**
@@ -488,7 +494,7 @@ final readonly class ImportHost {
 	}
 
 	/**
-	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
+	 * @param array{variationId: int|null, attributes: array<string, string>, answers: list<int|null>, open: array<int, array<string, string>>, old: list<int|null>, expected: list<int|null>, new: list<int|null>} $selection
 	 */
 	private static function selection( PlannedHost $host, array $selection ): string {
 		$words = array();
@@ -501,6 +507,15 @@ final readonly class ImportHost {
 		foreach ( $host->source->groups as $at => $group ) {
 			$index   = $selection['answers'][ $at ] ?? null;
 			$words[] = $group->name . ': ' . ( null === $index ? __( 'nothing', 'casoware-custom-choices' ) : $group->options[ $index ]->label );
+			$part    = null === $index ? null : $host->parts[ $host->decision( $group, $group->options[ $index ] )?->part_id() ?? 0 ] ?? null;
+
+			foreach ( $part->attributes ?? array() as $attribute ) {
+				$value = $selection['open'][ $at ][ $attribute->axis ] ?? null;
+
+				if ( null !== $value ) {
+					$words[] = $attribute->name . ': ' . ( $attribute->values[ $value ] ?? $value );
+				}
+			}
 		}
 
 		return implode( ' · ', $words );

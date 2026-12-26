@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Catalog\ProductQuery;
 use Casoware\CustomChoices\Catalog\ProductSearch;
 use Casoware\CustomChoices\Catalog\SnapshotBuilder;
 use Casoware\CustomChoices\Engine\Catalog\ProductType;
+use Casoware\CustomChoices\Engine\CatalogSnapshot;
 use Casoware\CustomChoices\Engine\Definition;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\InvalidInput;
@@ -25,6 +26,9 @@ use WC_Product;
 final readonly class Planner {
 	/** Suggestions for one option. */
 	private const CANDIDATES = 3;
+
+	/** Values of an attribute that a problem names. */
+	private const MOST_VALUES = 5;
 
 	private ProductSearch $products;
 
@@ -78,7 +82,7 @@ final readonly class Planner {
 			if ( null !== $facts && 'publish' === $facts->status ) {
 				$mapping  = self::current( $host, $mappings[ $id ] ?? array() );
 				$used     = array_intersect_key( $parts, array_flip( self::parts_of( $mapping ) ) );
-				$problems = array( ...$problems, ...self::mapping_problems( $host, $mapping, $parts ) );
+				$problems = array( ...$problems, ...self::mapping_problems( $host, $mapping, $parts, $views->catalog ) );
 
 				if ( ! self::is_blocked( $problems ) ) {
 					$document = DocumentBuilder::build( $host, $mapping, $views->prices->decimals, array_map( static fn( FoundProduct $part ): array => $part->product->attributes, $used ) );
@@ -192,7 +196,7 @@ final readonly class Planner {
 	 * @param array<int, FoundProduct>            $parts
 	 * @return list<Problem>
 	 */
-	private static function mapping_problems( SourceHost $host, array $mapping, array $parts ): array {
+	private static function mapping_problems( SourceHost $host, array $mapping, array $parts, CatalogSnapshot $catalog ): array {
 		$problems = array();
 
 		foreach ( $host->groups as $group ) {
@@ -206,7 +210,9 @@ final readonly class Planner {
 					$problems[] = new Problem( IssueCode::UnmappedComponent, $group->key, $reason, 'options', options: array( $option->index ), number: $decision?->part_id() );
 				} elseif ( null !== $reason ) {
 					$found[ $reason ][] = $option->index;
-				} elseif ( Decision::PART === $decision?->use && array() !== $parts[ $decision->part_id() ]->problems ) {
+				} elseif ( Decision::PART === $decision?->use && array() === $parts[ $decision->part_id() ]->problems ) {
+					array_push( $problems, ...self::taken_values( $group, $option, $parts[ $decision->part_id() ], $catalog ) );
+				} elseif ( Decision::PART === $decision?->use ) {
 					// It can be repaired until the switch, which checks it again.
 					foreach ( $parts[ $decision->part_id() ]->problems as $code ) {
 						$problems[] = new Problem( $code, $group->key, 'part_not_ready', options: array( $option->index ), is_blocking: false, number: $decision->part_id() );
@@ -222,6 +228,23 @@ final readonly class Planner {
 		return $problems;
 	}
 
+	/**
+	 * Values that the parent of a variation has and that the shopper cannot choose, because another variation has them.
+	 *
+	 * @return list<Problem> One for each of the other variations.
+	 */
+	private static function taken_values( SourceGroup $group, SourceOption $option, FoundProduct $part, CatalogSnapshot $catalog ): array {
+		$names    = array_column( $part->attributes, 'values', 'axis' );
+		$problems = array();
+
+		foreach ( OpenChoices::of( $part->product, $catalog )->others as $id => $taken ) {
+			$words      = array_map( static fn( array $values ): string => implode( ' + ', array_map( static fn( string $axis, string $value ): string => (string) ( $names[ $axis ][ $value ] ?? $value ), array_keys( $values ), $values ) ), $taken );
+			$problems[] = new Problem( IssueCode::VariationMismatch, $group->key, 'open_value_taken', implode( ', ', array_slice( $words, 0, self::MOST_VALUES ) ) . ( count( $words ) > self::MOST_VALUES ? ' …' : '' ), options: array( $option->index ), is_blocking: false, number: $id );
+		}
+
+		return $problems;
+	}
+
 	/** Why an option cannot be imported with this decision. */
 	private static function refusal( int $host_id, SourceOption $option, ?Decision $decision, ?FoundProduct $part ): ?string {
 		return match ( true ) {
@@ -232,7 +255,6 @@ final readonly class Planner {
 			in_array( $host_id, array( $part->product->id, $part->product->parent_id ), true )                => 'part_is_host',
 			ProductType::Variable === $part->product->type                                                    => 'part_needs_variation',
 			ProductType::Other === $part->product->type                                                       => 'part_type',
-			in_array( null, $part->product->attributes, true )                                                => 'part_open_attributes',
 			default                                                                                           => null,
 		};
 	}
