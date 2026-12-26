@@ -96,14 +96,14 @@ async function suggest( list: HTMLElement, text: string ): Promise< void > {
 function followProduct( option: Element ): void {
 	const field = option.querySelector< HTMLInputElement >( 'input[list]' );
 	const own = option.querySelector< HTMLElement >( '[data-cwchoice-own]' );
-	const variations = option.querySelector< HTMLElement >(
-		'[data-cwchoice-family]'
-	);
 
 	if ( ! field || ! own ) {
 		return;
 	}
 
+	const variations = option.querySelector< HTMLElement >(
+		'[data-cwchoice-family]'
+	);
 	const saved = { product: field.value, text: own.textContent };
 	field.addEventListener( 'input', () => {
 		const price = Array.from(
