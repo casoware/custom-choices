@@ -563,6 +563,18 @@
 					"value": "2",
 					"display_key": "_reduced_stock",
 					"display_value": "2"
+				},
+				{
+					"key": "_cwchoice_stock",
+					"value": {
+						"owner": 100,
+						"units": 2
+					},
+					"display_key": "_cwchoice_stock",
+					"display_value": {
+						"owner": 100,
+						"units": 2
+					}
 				}
 			],
 			"sku": "CAB-BLK",
@@ -657,6 +669,18 @@
 					"value": "2",
 					"display_key": "_reduced_stock",
 					"display_value": "2"
+				},
+				{
+					"key": "_cwchoice_stock",
+					"value": {
+						"owner": 601,
+						"units": 2
+					},
+					"display_key": "_cwchoice_stock",
+					"display_value": {
+						"owner": 601,
+						"units": 2
+					}
 				}
 			],
 			"sku": "SLEEVE-BLK",
@@ -751,6 +775,18 @@
 					"value": "1",
 					"display_key": "_reduced_stock",
 					"display_value": "1"
+				},
+				{
+					"key": "_cwchoice_stock",
+					"value": {
+						"owner": 300,
+						"units": 1
+					},
+					"display_key": "_cwchoice_stock",
+					"display_value": {
+						"owner": 300,
+						"units": 1
+					}
 				}
 			],
 			"sku": "ADAPTER",

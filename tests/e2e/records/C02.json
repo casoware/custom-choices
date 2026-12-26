@@ -471,6 +471,18 @@
 					"value": "2",
 					"display_key": "_reduced_stock",
 					"display_value": "2"
+				},
+				{
+					"key": "_cwchoice_stock",
+					"value": {
+						"owner": 100,
+						"units": 2
+					},
+					"display_key": "_cwchoice_stock",
+					"display_value": {
+						"owner": 100,
+						"units": 2
+					}
 				}
 			],
 			"sku": "CAB-BLK",
@@ -565,6 +577,18 @@
 					"value": "2",
 					"display_key": "_reduced_stock",
 					"display_value": "2"
+				},
+				{
+					"key": "_cwchoice_stock",
+					"value": {
+						"owner": 601,
+						"units": 2
+					},
+					"display_key": "_cwchoice_stock",
+					"display_value": {
+						"owner": 601,
+						"units": 2
+					}
 				}
 			],
 			"sku": "SLEEVE-BLK",
