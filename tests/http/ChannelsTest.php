@@ -101,6 +101,42 @@ final class ChannelsTest extends HttpTestCase {
 		$this->assertSame( array( 409, 'insufficient_stock' ), array( $answer->status, $answer->json()['issues'][0]['error'] ) );
 	}
 
+	/** The page opens without options, because nobody has chosen the variation. The script then asks for its form. */
+	public function test_options_of_one_variation_come_with_it_and_can_be_bought(): void {
+		$target = (object) array(
+			'productId'   => 800,
+			'variationId' => 801,
+		);
+		DefinitionStore::publish(
+			'lamp@1',
+			array(
+				'targets' => (object) array(
+					'include' => array( $target ),
+					'exclude' => array(),
+				),
+			)
+		);
+		$shopper = $this->shopper();
+		$opened  = Form::read( $shopper->get( $this->path( 800 ) )->body )->fields();
+		$this->assertArrayNotHasKey( 'definitionRevision', $opened['cwchoice'] );
+
+		$chosen = array(
+			'attribute_pa_mount' => 'desk',
+			'variation_id'       => '801',
+		) + array_diff_key( $opened, array_flip( array( 'add-to-cart', 'product_id' ) ) );
+		$fields = Form::read( '<form class="cart">' . $shopper->post( '/?wc-ajax=cwchoice_form', $chosen )->body . '</form>' )->fields();
+		$this->assertSame( 'lamp@1', $fields['cwchoice']['definitionRevision'] ?? null );
+
+		$answer = $shopper->operate(
+			array(
+				'op'        => 'add',
+				'requestId' => 'request-lamp',
+			) + $shopper->offer( Selections::lamp() )
+		);
+		$this->assertSame( 200, $answer->status, $answer->body );
+		$this->assertSame( 4000, array_sum( $this->amounts( $shopper ) ) );
+	}
+
 	private function submit( Shopper $shopper, string $path, string $selection ): Response {
 		$fields = Form::fields_of( json_decode( $selection ) ) + Form::read( $shopper->get( $path )->body )->fields();
 		$answer = $shopper->post( $path, $fields );

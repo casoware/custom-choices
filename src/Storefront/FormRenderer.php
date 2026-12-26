@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
+use Casoware\CustomChoices\Quote\Preselection;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
@@ -18,6 +19,7 @@ use WC_Product_Variable;
 use WC_Product_Variation;
 use WP_Block;
 use WP_HTML_Tag_Processor;
+use stdClass;
 
 /**
  * Shows the choices of a product inside the add form of WooCommerce, in the classic template and in the block.
@@ -122,6 +124,7 @@ final class FormRenderer {
 		}
 
 		wc_nocache_headers();
+		$submission = $this->opened( $submission );
 		$this->show( $product, $this->submitted( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );
 		wp_die( '', '', array( 'response' => 200 ) );
 	}
@@ -204,7 +207,7 @@ final class FormRenderer {
 
 	private function show( WC_Product $product, FormState $state ): void {
 		$id     = $product->get_id();
-		$offer  = null === $state->offer->plan ? $this->quotes->form( $id ) : $state->offer;
+		$offer  = null === $state->offer->plan ? $this->form_of( $id, $state->submission ) : $state->offer;
 		$form   = new FormView( $id, $offer, $state->submission, $state->is_submitted() ? $state->refused ?? $state->offer : null );
 		$quote  = new OfferView( $state->offer );
 		$errors = $form->errors();
@@ -294,6 +297,39 @@ final class FormRenderer {
 		return $this->quotes->quote( $submission->json(), $group );
 	}
 
+	/**
+	 * Options can belong to only some variations of a product. The page then opened without any, and the choice of such a
+	 * variation comes without the revision. The form shows its options for the first time, with the defaults of the
+	 * merchant. Anything else stays as it was submitted.
+	 */
+	private function opened( Submission $submission ): Submission {
+		$selection = json_decode( $submission->json() );
+
+		if ( ! $selection instanceof stdClass || isset( $selection->definitionRevision ) || 0 === $submission->host_id() ) {
+			return $submission;
+		}
+
+		$plan = $this->form_of( $submission->host_id(), $submission )->plan;
+
+		if ( null === $plan || '' === $plan->revisions ) {
+			return $submission;
+		}
+
+		$controls                      = $plan->form();
+		$selection->definitionRevision = $plan->revisions;
+		$selection->answers            = (object) Preselection::answers( $controls );
+		$selection->choices            = Preselection::data( $controls );
+
+		return Submission::from_json( (string) wp_json_encode( $selection ) );
+	}
+
+	/** What the form shows for the chosen variation, whatever else was submitted. */
+	private function form_of( int $product_id, Submission $submission ): Offer {
+		$variation = $submission->variation_id();
+
+		return $this->quotes->has_page( $product_id, $variation ) ? $this->quotes->form( $product_id, $variation, $submission->attributes() ) : $this->quotes->form( $product_id );
+	}
+
 	/** The build that this page was asked to show, or null for an ordinary page. */
 	private function requested( mixed $product ): ?FormState {
 		return self::has_request() && $product instanceof WC_Product && ( $this->placement->is_placing( $product->get_id() ) || self::is_page_of( $product->get_id() ) ) ? $this->state( $product ) : null;
@@ -319,7 +355,7 @@ final class FormRenderer {
 			$review = $this->reviews->find( $token );
 
 			if ( $review && $product_id === $review['product'] ) {
-				list( $submission, $adjusted ) = self::with_possible_quantity( Submission::from_json( $review['selection'] ) );
+				list( $submission, $adjusted ) = self::with_possible_quantity( $this->opened( Submission::from_json( $review['selection'] ) ) );
 
 				$state = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'], $review['again'], $adjusted );
 

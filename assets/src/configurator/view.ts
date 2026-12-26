@@ -96,11 +96,17 @@ export class View {
 	 * Take over the controls that are not the same in newer markup of the form. The others stay as they are, with
 	 * whatever is being typed.
 	 *
-	 * @param html  Of the whole configurator.
-	 * @param quote That made it necessary.
+	 * @param html   Of the whole configurator.
+	 * @param quote  That made it necessary. Null when there was no price, because the form had no options.
+	 * @param isEdit Whether the form is about a build in the cart. That one cannot become a product without options, and
+	 *               the shop says so when the form keeps the revision.
 	 */
-	replaceControls( html: string, quote: Quote ): void {
-		this.signature = signatureOf( quote );
+	replaceControls(
+		html: string,
+		quote: Quote | null,
+		isEdit: boolean
+	): void {
+		this.signature = quote ? signatureOf( quote ) : '';
 		const page = new DOMParser().parseFromString( html, 'text/html' );
 		const fields = page.querySelector< HTMLElement >(
 			'[data-cwchoice-fields]'
@@ -151,6 +157,8 @@ export class View {
 			old.value = revision.value;
 		} else if ( revision ) {
 			this.part( 'hidden' ).append( document.adoptNode( revision ) );
+		} else if ( ! isEdit ) {
+			old?.remove();
 		}
 
 		if ( id !== '' && this.root.ownerDocument.activeElement !== active ) {
@@ -503,6 +511,14 @@ export class View {
 				? this.controlOf( path.slice( 0, path.lastIndexOf( '/' ) ) )
 				: null )
 		);
+	}
+
+	/**
+	 * Whether there is anything to choose. Options can belong to only some variations; until one of these is chosen, the
+	 * product is sold like any other.
+	 */
+	get hasOptions(): boolean {
+		return this.revision() !== null;
 	}
 
 	private revision(): HTMLInputElement | null {

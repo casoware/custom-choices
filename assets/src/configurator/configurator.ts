@@ -48,6 +48,13 @@ export class Configurator {
 	private isClosed = false;
 	private last = '';
 
+	/** The variation that has no options, as in host(); at first, that none is chosen. */
+	private plain = '';
+
+	/** While WooCommerce gets the form, to sell the product itself. */
+	private isPassing = false;
+	private submitter: HTMLElement | null = null;
+
 	/**
 	 * What the shopper wanted to buy before WooCommerce had found the variation of the chosen attributes. It looks for
 	 * it only after the page has opened, and may have to ask the shop. The press counts until the choices change.
@@ -146,6 +153,23 @@ export class Configurator {
 		return Boolean( this.selection().variationId );
 	}
 
+	/** What decides which options there are; empty while nothing of it is chosen. */
+	private host(): string {
+		const { variationId, attributes } = this.selection();
+		return variationId || attributes
+			? JSON.stringify( [ variationId, attributes ] )
+			: '';
+	}
+
+	/** Whether WooCommerce sells what is chosen now, because there are no options for it. */
+	private get isPlain(): boolean {
+		return (
+			! this.view.hasOptions &&
+			this.group === '' &&
+			this.host() === this.plain
+		);
+	}
+
 	private changed(): void {
 		this.view.openAsks();
 		const body = this.body();
@@ -189,7 +213,10 @@ export class Configurator {
 		this.sequence++;
 	}
 
-	/** The price of the choices in the form, asked for if necessary. Null when they changed in the meantime. */
+	/**
+	 * The price of the choices in the form, asked for if necessary. Null when they changed in the meantime, or when there
+	 * is nothing to choose: see isPlain.
+	 */
 	private settle(): Promise< Quote | null > {
 		const lifetime = ( this.quote?.ttlSeconds ?? 0 ) * 1000;
 
@@ -226,6 +253,19 @@ export class Configurator {
 			let quote: Quote;
 
 			try {
+				if ( ! this.view.hasOptions && this.host() !== this.plain ) {
+					await this.renew( null, sequence, signal );
+
+					if ( sequence !== this.sequence ) {
+						return null;
+					}
+				}
+
+				if ( this.isPlain ) {
+					this.showPlain();
+					return null;
+				}
+
 				quote = await this.server.quote(
 					this.selection(),
 					sequence,
@@ -238,19 +278,12 @@ export class Configurator {
 				}
 
 				if ( this.view.isOutdated( quote ) ) {
-					const html = await this.server.form(
-						new FormData( this.form ),
-						signal
-					);
+					const before = this.body();
+					await this.renew( quote, sequence, signal );
 
 					if ( sequence !== this.sequence ) {
 						return null;
 					}
-
-					const before = this.body();
-					this.view.replaceControls( html, quote );
-					this.view.openAsks();
-					this.last = this.body();
 
 					// An answer went away with its control, or the shop published other options.
 					if ( this.last !== before ) {
@@ -271,6 +304,49 @@ export class Configurator {
 		}
 
 		throw new Unavailable( 'network' );
+	}
+
+	/**
+	 * Take over the options that the shop has for what is chosen now, unless that changes in the meantime.
+	 *
+	 * @param quote    That made it necessary; null when the form had no options.
+	 * @param sequence Of the choices.
+	 * @param signal   Ends the request.
+	 */
+	private async renew(
+		quote: Quote | null,
+		sequence: number,
+		signal: AbortSignal
+	): Promise< void > {
+		const html = await this.server.form(
+			new FormData( this.form ),
+			signal
+		);
+
+		if ( sequence !== this.sequence ) {
+			return;
+		}
+
+		this.view.replaceControls( html, quote, this.group !== '' );
+		this.view.openAsks();
+		this.last = this.body();
+
+		if ( ! this.view.hasOptions ) {
+			this.plain = this.host();
+		}
+	}
+
+	/** Without options, the page looks like that of any other product. */
+	private showPlain(): void {
+		this.view.setBusy( false );
+		this.view.showSummary( null );
+		this.view.showIssues( [], false );
+		this.view.showStatus( '' );
+		this.closeButtons(
+			this.view.showSoldOut( this.hasVariation ) ||
+				this.view.isSaidByShop()
+		);
+		this.view.announce( '', this.view.settleRemoved() );
 	}
 
 	/**
@@ -342,9 +418,14 @@ export class Configurator {
 		}
 	}
 
-	private submit( event: Event ): void {
+	private submit( event: SubmitEvent ): void {
+		if ( this.isPassing ) {
+			return;
+		}
+
 		event.preventDefault();
 		event.stopImmediatePropagation();
+		this.submitter = event.submitter;
 
 		if ( ! this.isSubmitting ) {
 			this.buy();
@@ -355,17 +436,26 @@ export class Configurator {
 		this.isSubmitting = true;
 		this.wantsToBuy = true;
 		this.view.showStatus( this.config.texts.busy );
+		const hadOptions = this.view.hasOptions;
 
 		try {
 			this.early = this.hasVariation ? '' : this.choices();
 			let quote = await this.settle();
 
-			if ( ! quote && this.early !== '' ) {
+			if ( ! quote && this.early !== '' && ! this.isPlain ) {
 				this.early = '';
 				quote = await this.settle();
 			}
 
-			if ( ! quote ) {
+			if ( this.isPlain ) {
+				this.early = '';
+				await this.pass();
+			} else if ( quote?.valid && ! hadOptions ) {
+				// The options came with this press. The shopper sees them, and their price, before anything is bought.
+				this.early = '';
+				this.wantsToBuy = false;
+				this.show( quote );
+			} else if ( ! quote ) {
 				// The shopper went on choosing. The next price tells what is open.
 				this.view.showStatus( '' );
 			} else if ( quote.valid ) {
@@ -380,6 +470,41 @@ export class Configurator {
 			this.fail( error, () => this.buy() );
 		} finally {
 			this.isSubmitting = false;
+		}
+	}
+
+	/** Without options for what is chosen, WooCommerce sells the product itself, as if this script were not there. */
+	private async pass(): Promise< void > {
+		const plain = {
+			op: 'add' as const,
+			selection: this.body(),
+			quoteFingerprint: '',
+		};
+
+		if ( await this.hasArrived( plain ) ) {
+			return;
+		}
+
+		// A form does nothing when it is submitted again before the event of its button has ended.
+		await new Promise( ( resolve ) => window.setTimeout( resolve ) );
+
+		this.wantsToBuy = false;
+		this.view.showStatus( '' );
+
+		// With one of these fields, the plugin would take the form for a build.
+		const fields = [
+			...this.form.querySelectorAll< HTMLInputElement >(
+				'input[name^="cwchoice"]:enabled'
+			),
+		];
+		fields.forEach( ( field ) => ( field.disabled = true ) );
+		this.isPassing = true;
+
+		try {
+			this.form.requestSubmit( this.submitter );
+		} finally {
+			this.isPassing = false;
+			fields.forEach( ( field ) => ( field.disabled = false ) );
 		}
 	}
 
