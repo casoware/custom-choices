@@ -64,6 +64,67 @@ final class PurchaseGuardTest extends StoreTestCase {
 		$this->assertTrue( wc_get_product( 0 === $variation_id ? $product_id : $variation_id )->is_purchasable(), 'WooCommerce would drop the rows of a group' );
 	}
 
+	/**
+	 * One kit is complete without the spare adapter, and two are not. Whoever wants two plain ones, however, ends with
+	 * the cart that was there before, and no checkout takes one that got there nevertheless.
+	 */
+	public function test_a_part_that_only_some_numbers_of_units_need_is_never_missing(): void {
+		$add  = fn( int $units ): int => $this->rest( 'POST', '/wc/store/v1/cart/add-item', array( 'id' => 400, 'quantity' => $units ) )->get_status(); // phpcs:ignore WordPress.Arrays -- Short.
+		$form = function ( string $key, int $units ): void {
+			$_POST    = array( 'update_cart' => '1', 'cart' => array( $key => array( 'qty' => (string) $units ) ), 'woocommerce-cart-nonce' => wp_create_nonce( 'woocommerce-cart' ) ); // phpcs:ignore WordPress.Arrays -- Short.
+			$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification
+			$this->capture( static fn() => \WC_Form_Handler::update_cart_action() );
+			$this->next_request();
+		};
+
+		// Three were there before the rule was.
+		WC()->cart->add_to_cart( 400, 3 );
+		$kit = json_decode( DefinitionStore::fixture( 'kit@2' ) );
+		DefinitionStore::publish(
+			'kit@2',
+			array(
+				'nodes'   => array( $kit->nodes[2] ),
+				'package' => null,
+				'rules'   => json_decode( '[{"id":"pair","when":{"gte":[{"host":"quantity"},2]},"then":[{"require":{"slot":"spare"}}]}]' ),
+			)
+		);
+		$this->next_request();
+		$this->assertStringContainsString( 'With this many units', $this->submit_classic_checkout( 'cod' )['messages'] );
+		$this->next_request();
+		$this->assertSame( array( 409, 'cwchoice_required' ), array( $this->submit_block_checkout()->get_status(), $this->submit_block_checkout()->get_data()['code'] ) );
+
+		// Fewer are always possible, also when they still need it.
+		$key = array_key_first( WC()->cart->get_cart() );
+		$form( $key, 2 );
+		$this->assertSame( array( 400 => 2 ), LiveCart::retail() );
+		$form( $key, 1 );
+		$form( $key, 2 );
+		$this->assertStringContainsString( 'With this many units', wc_get_notices( 'error' )[0]['notice'] );
+		wc_clear_notices();
+		$this->assertSame( array( 400 => 1 ), LiveCart::retail() );
+		$this->assertSame( array(), $this->rest( 'GET', '/wc/store/v1/cart' )->get_data()['errors'] );
+
+		// More of what is there, and another number.
+		$this->assertSame( 422, $add( 1 ) );
+		$this->assertFalse( WC()->cart->add_to_cart( 400, 1 ) );
+		$this->assertSame( 422, $this->rest( 'POST', '/wc/store/v1/cart/update-item', array( 'key' => $key, 'quantity' => 2 ) )->get_status() ); // phpcs:ignore WordPress.Arrays -- Short.
+		$this->next_request();
+		WC()->cart->set_quantity( $key, 2 );
+		$this->assertSame( array( 400 => 1 ), LiveCart::retail() );
+
+		// Two at once.
+		WC()->cart->empty_cart();
+		$this->assertSame( 422, $add( 2 ) );
+		$this->assertFalse( WC()->cart->add_to_cart( 400, 2 ) );
+		$this->assertFalse( apply_filters( 'woocommerce_add_to_cart_validation', true, 400, 2 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- As a repeated order asks.
+		$this->assertSame( array(), WC()->cart->get_cart() );
+		wc_clear_notices();
+		$this->assertSame( array( 201, 200 ), array( $add( 1 ), $this->submit_block_checkout()->get_status() ) );
+
+		// Nobody knows how many another product takes.
+		$this->assertSame( array( array( true ), array( false ) ), array( LiveCart::quotes()->ask_as_parts( array( array( 400, null ) ) ), LiveCart::quotes()->need_configuration( array( array( 400, null ) ) ) ) );
+	}
+
 	public function test_a_disabled_product_is_not_for_sale(): void {
 		$this->patch_catalog( array( 300 => array( 'salesMode' => 'disabled' ) ) );
 

@@ -46,7 +46,7 @@ use Throwable;
  * for everything that is sold, and known from before for what a page only shows: see Targets::shown().
  */
 final readonly class QuoteService implements HostRules, RequiredChoices {
-	/** Combinations of open attributes that are tried before a host counts as one to configure. */
+	/** Combinations of open attributes, and numbers of units, that are tried before a host counts as one to configure. */
 	private const MAX_ATTEMPTS = 100;
 
 	private CartOwners $cart_owners;
@@ -257,7 +257,22 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 *
 	 * @param bool $is_shown Whether the answer is only for a page that is shown, see Targets::shown().
 	 */
-	public function need_configuration( array $hosts, ?Definition $upcoming = null, bool $is_owner_known = false, bool $is_shown = false ): array {
+	public function need_configuration( array $hosts, array $units = array(), bool $is_shown = false ): array {
+		return $this->ask( $hosts, $units, null, false, $is_shown );
+	}
+
+	/** {@inheritDoc} */
+	public function ask_as_parts( array $hosts, ?Definition $upcoming = null, bool $is_owner_known = false ): array {
+		return $this->ask( $hosts, null, $upcoming, $is_owner_known );
+	}
+
+	/**
+	 * @template K of array-key
+	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @param array<K, int|float>|null       $units By the same key; one piece where it is missing. Null for any number.
+	 * @return array<K, bool|Throwable> By the same key.
+	 */
+	private function ask( array $hosts, ?array $units, ?Definition $upcoming, bool $is_owner_known, bool $is_shown = false ): array {
 		try {
 			$definitions = $is_shown ? $this->targets->shown( $hosts ) : $this->targets->for_hosts( $hosts, $upcoming );
 			$definitions = null === $upcoming && ! $is_owner_known ? $this->with_one_owner( $hosts, $definitions ) : $definitions;
@@ -272,14 +287,20 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			$view = array() === $reachable ? null : $this->catalog->build( array_values( array_unique( $reachable ) ) );
 		} catch ( Throwable $error ) {
 			// One product that cannot be read is no reason to refuse the others.
-			return 1 === count( $hosts ) ? array_map( static fn(): Throwable => $error, $hosts ) : array_map( fn( array $host ): bool|Throwable => $this->need_configuration( array( $host ), $upcoming, $is_owner_known, $is_shown )[0], $hosts );
+			$answers = array_map( static fn(): Throwable => $error, $hosts );
+
+			foreach ( count( $hosts ) > 1 ? $hosts : array() as $key => $host ) {
+				$answers[ $key ] = $this->ask( array( $host ), null === $units ? null : array( $units[ $key ] ?? 1 ), $upcoming, $is_owner_known, $is_shown )[0];
+			}
+
+			return $answers;
 		}
 
 		$answers = array();
 
 		foreach ( $definitions as $key => $found ) {
 			try {
-				$answers[ $key ] = $found instanceof UnclearHost ? $found : self::always_asks( $found ) || ( null !== $view && array() !== $found && $this->needs_answers( $hosts[ $key ], $found, $view ) );
+				$answers[ $key ] = $found instanceof UnclearHost ? $found : self::always_asks( $found ) || ( null !== $view && array() !== $found && $this->needs_answers( $hosts[ $key ], $found, $view, null === $units ? HostUnits::cases( $found ) : array( HostUnits::of( $units[ $key ] ?? 1 ) ) ) );
 			} catch ( Throwable $error ) {
 				$answers[ $key ] = $error;
 			}
@@ -533,29 +554,37 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 *
 	 * @param array{int, int|null}       $host        Product and variation.
 	 * @param non-empty-list<Definition> $definitions
+	 * @param list<int>                  $units       Numbers of units to try. One that asks for something is enough.
 	 */
-	private function needs_answers( array $host, array $definitions, ShopView $view ): bool {
-		$empty      = self::unanswered( $host, $definitions );
-		$known      = array_filter( $view->catalog->product( $empty->concrete_host_id() )->attributes ?? array(), is_string( ... ) );
-		$candidates = array( $known );
-		$has_rules  = array() !== array_merge( ...array_map( static fn( Definition $definition ): array => $definition->rules, $definitions ) );
+	private function needs_answers( array $host, array $definitions, ShopView $view, array $units ): bool {
+		$empty     = self::unanswered( $host, $definitions );
+		$known     = array_filter( $view->catalog->product( $empty->concrete_host_id() )->attributes ?? array(), is_string( ... ) );
+		$has_rules = array() !== array_merge( ...array_map( static fn( Definition $definition ): array => $definition->rules, $definitions ) );
 
-		for ( $attempt = 0; array() !== $candidates; $attempt++ ) {
-			$attributes = array_pop( $candidates );
-			$plan       = $this->evaluate( $definitions, self::unanswered( $host, $definitions, $attributes ), $view );
+		if ( count( $units ) > self::MAX_ATTEMPTS ) {
+			return true;
+		}
 
-			if ( $attempt >= self::MAX_ATTEMPTS || self::asks_for_something( $plan ) ) {
-				return true;
-			}
+		foreach ( $units as $quantity ) {
+			$candidates = array( $known );
 
-			// Without rules it makes no difference what the shopper chooses.
-			foreach ( $has_rules ? $plan->issues : array() as $issue ) {
-				if ( IssueCode::MissingAttribute === $issue->error && null !== $issue->attribute ) {
-					foreach ( $issue->allowed ?? array() as $value ) {
-						$candidates[] = array( $issue->attribute => (string) $value ) + $attributes;
+			for ( $attempt = 0; array() !== $candidates; $attempt++ ) {
+				$attributes = array_pop( $candidates );
+				$plan       = $this->evaluate( $definitions, self::unanswered( $host, $definitions, $attributes )->with_quantity( $quantity ), $view );
+
+				if ( $attempt >= self::MAX_ATTEMPTS || self::asks_for_something( $plan ) ) {
+					return true;
+				}
+
+				// Without rules it makes no difference what the shopper chooses.
+				foreach ( $has_rules ? $plan->issues : array() as $issue ) {
+					if ( IssueCode::MissingAttribute === $issue->error && null !== $issue->attribute ) {
+						foreach ( $issue->allowed ?? array() as $value ) {
+							$candidates[] = array( $issue->attribute => (string) $value ) + $attributes;
+						}
+
+						break;
 					}
-
-					break;
 				}
 			}
 		}
@@ -709,7 +738,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	private function asking( array $definitions ): array {
 		$parts = ProductResolver::parts( $definitions );
 
-		return array() === $parts ? array() : array_keys( array_filter( $this->need_configuration( $parts, null, true ), static fn( bool|Throwable $answer ): bool => false !== $answer ) );
+		return array() === $parts ? array() : array_keys( array_filter( $this->ask_as_parts( $parts, null, true ), static fn( bool|Throwable $answer ): bool => false !== $answer ) );
 	}
 
 	/**

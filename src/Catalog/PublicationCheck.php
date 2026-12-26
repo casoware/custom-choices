@@ -266,7 +266,7 @@ final readonly class PublicationCheck {
 	 */
 	private function asking_parts( Definition $definition ): array {
 		$offered  = self::places( $definition );
-		$answers  = array() === $offered ? array() : $this->choices->need_configuration( array_replace( ...array_column( array_values( $offered ), 1 ) ), $definition );
+		$answers  = array() === $offered ? array() : $this->choices->ask_as_parts( array_replace( ...array_column( array_values( $offered ), 1 ) ), $definition );
 		$problems = array();
 
 		foreach ( $offered as $path => list( $link, $products ) ) {
@@ -298,8 +298,8 @@ final readonly class PublicationCheck {
 		}
 
 		$products = array() === $offered ? array() : array_replace( ...array_column( $offered, 3 ) );
-		$asking   = array() === $products ? array() : array_filter( $this->choices->need_configuration( $products, $definition ), static fn( bool|Throwable $answer ): bool => false !== $answer );
-		$before   = array() === $asking ? array() : $this->choices->need_configuration( array_intersect_key( $products, $asking ), null, true );
+		$asking   = array() === $products ? array() : array_filter( $this->choices->ask_as_parts( $products, $definition ), static fn( bool|Throwable $answer ): bool => false !== $answer );
+		$before   = array() === $asking ? array() : $this->choices->ask_as_parts( array_intersect_key( $products, $asking ), null, true );
 		$new      = array_filter( $asking, static fn( bool|Throwable $answer, int $id ): bool => false === $before[ $id ] || ( true === $answer && true !== $before[ $id ] ), ARRAY_FILTER_USE_BOTH );
 		$problems = array();
 

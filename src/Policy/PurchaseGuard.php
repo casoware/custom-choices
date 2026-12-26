@@ -17,11 +17,15 @@ use WP_Error;
  * `woocommerce_add_cart_item_data` runs for every add, also for the Store API and for code that calls the cart
  * directly. A repeated order fills the cart without it and asks the validation filter. Whether WooCommerce calls the
  * product purchasable is never changed: it would throw the rows of a group out of a loaded cart.
+ *
+ * A rule can ask for a part from some number of units on, so it is always asked for the units that the row has or would
+ * have. RowUnits knows them while a row is added or changed.
  */
 final readonly class PurchaseGuard {
 	private const COMPONENT_ONLY = 'component_only';
 	private const NOT_FOR_SALE   = 'not_for_sale';
 	private const REQUIRED       = 'required';
+	private const TOO_MANY       = 'required_units';
 	private const LINKED_ITEM    = 'linked_item';
 	private const OWNER_CONFLICT = 'owner_conflict';
 	private const ON_HOLD        = 'on_hold';
@@ -41,6 +45,9 @@ final readonly class PurchaseGuard {
 	}
 
 	/**
+	 * Whether a product may be added at all. Whether that many units may, RowUnits asks a moment later, when it is known
+	 * which row they go to.
+	 *
 	 * WooCommerce passes on what a client sent, such as no quantity at all.
 	 *
 	 * @param mixed $data Of the new row.
@@ -56,7 +63,8 @@ final readonly class PurchaseGuard {
 			throw self::denial( self::LINKED_ITEM ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
 		}
 
-		$refusal = $this->refusal( (int) $product_id, (int) $variation_id );
+		list( $product_id, $variation_id ) = self::exact( (int) $product_id, (int) $variation_id );
+		$refusal                           = self::sales_refusal( $product_id, $variation_id );
 
 		if ( null !== $refusal ) {
 			throw self::denial( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Carries data; whoever shows it escapes it.
@@ -66,16 +74,17 @@ final readonly class PurchaseGuard {
 	}
 
 	/**
-	 * The same for callers that only ask whether they may add.
+	 * The same for callers that only ask whether they may add, which includes a repeated order. With a row that the units
+	 * could join, the add itself has the answer.
 	 */
-	public function validate( mixed $passed, mixed $product_id, mixed $quantity = 1, mixed $variation_id = 0 ): mixed { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- The order is given.
-		$refusal = $passed ? $this->refusal( (int) $product_id, (int) $variation_id ) : null;
+	public function validate( mixed $passed, mixed $product_id, mixed $quantity = 1, mixed $variation_id = 0 ): mixed {
+		$refusal = $passed && ! self::is_in_cart( ...self::exact( (int) $product_id, (int) $variation_id ) ) ? $this->refuse_units( (int) $product_id, (int) $variation_id, is_numeric( $quantity ) ? (float) $quantity : 1 ) : null;
 
 		if ( null === $refusal ) {
 			return $passed;
 		}
 
-		wc_add_notice( self::message( $refusal ), 'error' );
+		wc_add_notice( $refusal->getMessage(), 'error' );
 
 		return false;
 	}
@@ -127,7 +136,7 @@ final readonly class PurchaseGuard {
 			return array();
 		}
 
-		$refusals = $this->refusals( array_map( static fn( array $row ): array => array( (int) $row['product_id'], (int) $row['variation_id'] ), $rows ) );
+		$refusals = $this->refusals( array_map( static fn( array $row ): array => array( (int) $row['product_id'], (int) $row['variation_id'], (float) $row['quantity'] ), $rows ) );
 
 		return array_map(
 			static fn( string $code ): Denial => match ( $code ) {
@@ -147,27 +156,38 @@ final readonly class PurchaseGuard {
 		return null === $refusal ? null : self::denial( $refusal );
 	}
 
-	private function refusal( int $product_id, int $variation_id ): ?string {
-		return $this->refusals( array( array( $product_id, $variation_id ) ) )[0];
+	/** Why a row may not have that many units of a product without its choices. */
+	public function refuse_units( int $product_id, int $variation_id, int|float $units ): ?Denial {
+		$refusal = $this->refusals( array( array( $product_id, $variation_id, $units ) ) )[0];
+
+		return null === $refusal ? null : self::denial( $refusal );
+	}
+
+	/**
+	 * Products of which it is certain that so many units are not sold without choices. That something cannot be found out,
+	 * or is on hold, does not count.
+	 *
+	 * @template K of array-key
+	 * @param array<K, array{int, int, int|float}> $hosts Product, variation or 0, and units.
+	 * @return list<K>
+	 */
+	public function incomplete( array $hosts ): array {
+		return array_keys( array_filter( $this->answers( $hosts ), static fn( bool|Throwable $answer ): bool => true === $answer ) );
 	}
 
 	/**
 	 * When it cannot be found out for a product, the answer is no for this one.
 	 *
 	 * @template K of array-key
-	 * @param array<K, array{int, int}> $hosts Product, and variation or 0.
+	 * @param array<K, array{int, int, int|float}> $hosts Product, variation or 0, and units.
 	 * @return array<K, string|null> By the same key.
 	 */
 	private function refusals( array $hosts ): array {
 		$refusals = array();
 		$open     = array();
 
-		foreach ( $hosts as $key => list( $product_id, $variation_id ) ) {
-			// The cart accepts the ID of a variation in place of its product.
-			if ( 0 === $variation_id && 'product_variation' === get_post_type( $product_id ) ) {
-				$variation_id = $product_id;
-				$product_id   = (int) wp_get_post_parent_id( $variation_id );
-			}
+		foreach ( $hosts as $key => list( $product_id, $variation_id, $units ) ) {
+			list( $product_id, $variation_id ) = self::exact( $product_id, $variation_id );
 
 			try {
 				$refusals[ $key ] = self::sales_refusal( $product_id, $variation_id );
@@ -176,22 +196,66 @@ final readonly class PurchaseGuard {
 			}
 
 			if ( null === $refusals[ $key ] ) {
-				$open[ $key ] = array( $product_id, 0 === $variation_id ? null : $variation_id );
+				$open[ $key ] = array( $product_id, $variation_id, $units );
 			}
 		}
 
-		foreach ( $this->hosts->need_configuration( $open ) as $key => $answer ) {
+		$answers = $this->answers( $open );
+		$fewer   = array_filter( $open, static fn( int|string $key ): bool => $open[ $key ][2] > 1 && true === $answers[ $key ], ARRAY_FILTER_USE_KEY );
+		$fewer   = $this->answers( array_map( static fn( array $host ): array => array( $host[0], $host[1], 1 ), $fewer ) );
+
+		foreach ( $answers as $key => $answer ) {
 			$refusals[ $key ] = match ( true ) {
-				false === $answer                       => null,
+				false === $answer                               => null,
 				$answer instanceof Throwable && ! ( $answer instanceof UnclearHost && ( $answer->is_owned() || $answer->is_on_hold() ) ) => self::refuse_unknown( $open[ $key ][0], $answer ),
 				// That it has choices is not told of a product whose page nobody can open.
-				! HostPage::is_open( ...$open[ $key ] ) => self::NOT_FOR_SALE,
-				true === $answer                        => self::REQUIRED,
-				default                                 => $answer->is_owned() ? self::OWNER_CONFLICT : self::ON_HOLD,
+				! HostPage::is_open( ...self::host( $open[ $key ] ) ) => self::NOT_FOR_SALE,
+				true === $answer                                => isset( $fewer[ $key ] ) && false === $fewer[ $key ] ? self::TOO_MANY : self::REQUIRED,
+				default                                         => $answer->is_owned() ? self::OWNER_CONFLICT : self::ON_HOLD,
 			};
 		}
 
 		return $refusals;
+	}
+
+	/**
+	 * @template K of array-key
+	 * @param array<K, array{int, int, int|float}> $hosts Product, variation or 0, and units.
+	 * @return array<K, bool|Throwable> By the same key. See HostRules::need_configuration().
+	 */
+	private function answers( array $hosts ): array {
+		return array() === $hosts ? array() : $this->hosts->need_configuration( array_map( self::host( ... ), $hosts ), array_map( static fn( array $host ): int|float => $host[2], $hosts ) );
+	}
+
+	/**
+	 * @param array{int, int, int|float} $host
+	 * @return array{int, int|null} Product and variation.
+	 */
+	private static function host( array $host ): array {
+		return array( $host[0], 0 === $host[1] ? null : $host[1] );
+	}
+
+	/**
+	 * The cart accepts the ID of a variation in place of its product.
+	 *
+	 * @return array{int, int} Product, and variation or 0.
+	 */
+	private static function exact( int $product_id, int $variation_id ): array {
+		return 0 === $variation_id && 'product_variation' === get_post_type( $product_id ) ? array( (int) wp_get_post_parent_id( $product_id ), $product_id ) : array( $product_id, $variation_id );
+	}
+
+	/** Whether the cart has the product as an ordinary row. */
+	private static function is_in_cart( int $product_id, int $variation_id ): bool {
+		/** @var \WC_Cart|null $cart The stubs leave out that it can be missing. */
+		$cart = WC()->cart;
+
+		foreach ( $cart->cart_contents ?? array() as $row ) {
+			if ( ! array_key_exists( 'cwchoice', $row ) && $row['product_id'] === $product_id && $row['variation_id'] === $variation_id ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private static function refuse_unknown( int $product_id, Throwable $error ): string {
@@ -211,12 +275,13 @@ final readonly class PurchaseGuard {
 	}
 
 	private static function denial( string $code ): Denial {
-		return Denial::because( $code, self::message( $code ), self::status( $code ) );
+		return Denial::because( self::TOO_MANY === $code ? self::REQUIRED : $code, self::message( $code ), self::status( $code ) );
 	}
 
 	private static function status( string $code ): int {
 		return match ( $code ) {
-			self::REQUIRED       => 422,
+			self::REQUIRED,
+			self::TOO_MANY       => 422,
 			self::LINKED_ITEM,
 			self::OWNER_CONFLICT,
 			self::ON_HOLD        => 409,
@@ -227,6 +292,7 @@ final readonly class PurchaseGuard {
 	private static function message( string $code ): string {
 		return match ( $code ) {
 			self::REQUIRED       => __( 'Please choose the options of this product on its page first.', 'casoware-custom-choices' ),
+			self::TOO_MANY       => __( 'With this many units in your cart, this product needs options that have to be chosen. Please choose them on its page, or take fewer units.', 'casoware-custom-choices' ),
 			self::COMPONENT_ONLY => __( 'This product is only available as part of another product.', 'casoware-custom-choices' ),
 			self::LINKED_ITEM    => __( 'This item belongs to a configured product and cannot be bought or changed on its own.', 'casoware-custom-choices' ),
 			self::OWNER_CONFLICT,

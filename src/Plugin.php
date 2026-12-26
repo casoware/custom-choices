@@ -63,6 +63,7 @@ use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
 use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\Events;
+use Casoware\CustomChoices\Order\ItemMeta;
 use Casoware\CustomChoices\Order\OrderView;
 use Casoware\CustomChoices\Order\RecordedGroupContext;
 use Casoware\CustomChoices\Order\Recorder;
@@ -73,11 +74,13 @@ use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
 use Casoware\CustomChoices\Policy\ClosedProducts;
 use Casoware\CustomChoices\Policy\ModeChange;
+use Casoware\CustomChoices\Policy\OrderPayment;
 use Casoware\CustomChoices\Policy\OwnedProducts;
 use Casoware\CustomChoices\Policy\PublicPages;
 use Casoware\CustomChoices\Policy\PublicQueries;
 use Casoware\CustomChoices\Policy\PurchaseGuard;
 use Casoware\CustomChoices\Policy\RestGate;
+use Casoware\CustomChoices\Policy\RowUnits;
 use Casoware\CustomChoices\Policy\SalesPolicy;
 use Casoware\CustomChoices\Privacy\PersonalData;
 use Casoware\CustomChoices\Privacy\Retention;
@@ -124,6 +127,7 @@ use Casoware\CustomChoices\Storefront\Reviews;
 use Casoware\CustomChoices\Storefront\Shortcode;
 use Closure;
 use Throwable;
+use WC_Order_Item;
 
 /**
  * The one place that creates and connects the objects of the plugin.
@@ -175,6 +179,8 @@ final class Plugin {
 		$groups  = new GroupCart( $quotes, $requests, $stored, $writer, $checks );
 
 		$guard->register();
+		( new RowUnits( $guard ) )->register();
+		( new OrderPayment( $guard, static fn( WC_Order_Item $item ): bool => null === ItemMeta::of( $item ) && ! Completeness::lacks_parts( $item ) ) )->register();
 		( new PublicQueries( new SalesPolicy( new SalesModes( $database ) ) ) )->register();
 		( new PublicPages() )->register();
 		( new ClosedProducts() )->register();

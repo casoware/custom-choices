@@ -133,7 +133,7 @@ final readonly class ProductSearch {
 			$hosts[ $product->id ] = null === $product->parent_id ? array( $product->id, null ) : array( $product->parent_id, $product->id );
 		}
 
-		return null === $this->choices || array() === $hosts ? array() : array_filter( $this->choices->need_configuration( $hosts, null, true ), static fn( bool|Throwable $answer ): bool => false !== $answer );
+		return null === $this->choices || array() === $hosts ? array() : array_filter( $this->choices->ask_as_parts( $hosts, null, true ), static fn( bool|Throwable $answer ): bool => false !== $answer );
 	}
 
 	/**

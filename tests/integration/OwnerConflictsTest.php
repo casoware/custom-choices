@@ -68,7 +68,7 @@ final class OwnerConflictsTest extends StoreTestCase {
 		$this->put_dropdowns( 800, 850 );
 		$hosts = array( array( 800, null ), array( 850, null ) );
 
-		$this->assertSame( array( true, false ), $this->quotes()->need_configuration( $hosts, null, true ) );
+		$this->assertSame( array( true, false ), $this->quotes()->ask_as_parts( $hosts, null, true ) );
 		$this->assertSame( array(), $this->asked );
 	}
 
