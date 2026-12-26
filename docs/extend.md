@@ -124,6 +124,7 @@ add_action(
 - An order that is cancelled, or gets another status that is not one for pick lists, has no event here. Listen to `woocommerce_order_status_changed` of WooCommerce to stop the work.
 - An order of ordinary products only has no event: the plugin leaves such purchases alone. Its revision is counted when somebody prints it or asks for it.
 - An order from before this version gets its first event the next time that it is changed.
+- When the server ends a request in the middle, for example during a refund, the change is stored and nobody has told of it yet. The daily job of the plugin looks at every order that was changed in the last two days, and sends the event that is missing. Until then, [the route](api.md#work-orders) and the pick list have the new revision already.
 
 `cwchoice_get_work_order( int $order_id )` returns the order as it is now, with the parts of the [route for work orders](api.md#work-orders), or `null` when it is not one to work on. When its revision is higher than the one of the event, another event follows. In a request, the user has to be staff who may edit the order. A scheduled action needs no user. Private answers are part of it.
 

@@ -110,7 +110,7 @@ From revision 2 on, a box at the top says **Correction: replaces revision 1** an
 - An order that is cancelled or refunded as a whole leaves the list. It gets no correction: the list names its status.
 - When a sheet says that the revision could not be stored, load the page again before you use it.
 
-Another system can fetch [the same as data](api.md#work-orders), and, for orders with a configured product, [hears of every new revision](extend.md#work-orders-cwchoice_work_order_v1). The plugin itself sends nothing.
+Another system can fetch [the same as data](api.md#work-orders), and, for orders with a configured product, [hears of every new revision](extend.md#work-orders-cwchoice_work_order_v1). After an interrupted request that can take up to a day; the pick list itself is always right. The plugin itself sends nothing.
 
 ### CSV file
 

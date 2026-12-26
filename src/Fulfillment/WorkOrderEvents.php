@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Fulfillment;
 
+use Casoware\CustomChoices\Clock;
 use Casoware\CustomChoices\ErrorText;
 use Casoware\CustomChoices\Order\Delivery;
+use Casoware\CustomChoices\Storage\Maintenance;
 use RuntimeException;
 use Throwable;
 use WC_Order;
@@ -16,7 +18,8 @@ use WC_Order_Refund;
  * revision of an order with a configured product. The plugin itself sends nothing to anybody.
  *
  * Whatever changes an order is noticed when it is stored, and looked at when the request ends. By then the order is
- * complete, and a payment that was repeated or a new status has changed nothing.
+ * complete, and a payment that was repeated or a new status has changed nothing. A request that ends before that tells
+ * nobody, so the daily job looks once more at every order that was changed lately.
  */
 final class WorkOrderEvents {
 	/** The hook for other plugins. */
@@ -24,6 +27,12 @@ final class WorkOrderEvents {
 
 	/** Action of Action Scheduler: order, revision, number of the attempt. */
 	public const DELIVER = 'cwchoice_deliver_work_order';
+
+	/** The daily job can be late. */
+	private const LATELY = 2 * DAY_IN_SECONDS;
+
+	/** After so many orders the cache of the request is emptied. */
+	private const CHUNK = 50;
 
 	/** @var array<int, true> IDs of the orders that were stored in this request. */
 	private array $changed = array();
@@ -44,6 +53,9 @@ final class WorkOrderEvents {
 		add_action( 'shutdown', array( $this, 'check' ), 5 );
 
 		add_action( self::DELIVER, array( $this, 'deliver' ), 10, 3 );
+
+		// Behind everything else, because it can take a while.
+		add_action( Maintenance::CLEANUP, array( $this, 'catch_up' ), 20 );
 	}
 
 	/** Look at this order at the end of the request. */
@@ -69,7 +81,36 @@ final class WorkOrderEvents {
 		$ids           = array_keys( $this->changed );
 		$this->changed = array();
 
-		foreach ( $ids as $id ) {
+		$this->announce( $ids );
+	}
+
+	/** What a request that was interrupted has left untold. Whatever was told already stays as it is. */
+	public function catch_up(): void {
+		$query   = array(
+			'date_modified' => '>' . ( Clock::now()->getTimestamp() - self::LATELY ),
+			'limit'         => -1,
+		);
+		$orders  = (array) wc_get_orders(
+			$query + array(
+				'type'   => PickOrders::TYPE,
+				'return' => 'ids',
+			)
+		);
+		$refunds = (array) wc_get_orders( $query + array( 'type' => 'shop_order_refund' ) );
+
+		wc_set_time_limit();
+		$this->announce( array_values( array_unique( array( ...array_map( intval( ... ), $orders ), ...array_map( static fn( WC_Order_Refund $refund ): int => $refund->get_parent_id(), $refunds ) ) ) ) );
+	}
+
+	/**
+	 * @param list<int> $ids Of orders.
+	 */
+	private function announce( array $ids ): void {
+		foreach ( $ids as $position => $id ) {
+			if ( 0 === ( $position + 1 ) % self::CHUNK && wp_cache_supports( 'flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+
 			try {
 				$this->work_orders->announce( $id, static fn( int $revision ): bool => 0 !== as_enqueue_async_action( self::DELIVER, array( $id, $revision, 1 ), Delivery::GROUP ) );
 			} catch ( Throwable $error ) {
