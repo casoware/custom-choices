@@ -13,6 +13,7 @@ use Closure;
 use DateTimeImmutable;
 use Fiber;
 use PHPUnit\Framework\TestCase;
+use WC_AJAX;
 use WC_Order;
 use WC_Session_Handler;
 use WP_REST_Request;
@@ -167,6 +168,28 @@ abstract class StoreTestCase extends TestCase {
 
 		wc_load_cart();
 		WC()->cart->get_cart_from_session();
+	}
+
+	/**
+	 * What the order screen of WooCommerce sends.
+	 *
+	 * @param array<string, mixed> $fields
+	 * @return array<string, mixed>
+	 */
+	protected function ajax( string $action, array $fields ): array {
+		$_POST    = $fields + array( 'security' => wp_create_nonce( 'order-item' ) );
+		$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification
+
+		if ( false === has_action( "wp_ajax_woocommerce_$action" ) || ! has_action( "wp_ajax_woocommerce_$action", array( WC_AJAX::class, $action ) ) ) {
+			add_action( "wp_ajax_woocommerce_$action", array( WC_AJAX::class, $action ) );
+		}
+
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$answer = $this->capture( static fn() => do_action( "wp_ajax_woocommerce_$action" ) );
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		$this->next_request();
+
+		return json_decode( $answer['output'], true, 512, JSON_THROW_ON_ERROR );
 	}
 
 	/**

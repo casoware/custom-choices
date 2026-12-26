@@ -744,6 +744,69 @@ final class RefundTest extends StoreTestCase {
 	}
 
 	/**
+	 * All lines of the product are gone while nobody knows whether its refund was paid. The question stays, and an answer
+	 * records the money when the order has that much left.
+	 */
+	#[DataProvider( 'totals' )]
+	public function test_an_open_refund_outlives_its_lines( bool $is_recalculated ): void {
+		list( $order, $group ) = $this->buy();
+		$items                 = ( new SnapshotRepository() )->items( $order )[ $group ];
+		$this->use_double( 'refund', 'lost_response' );
+		$this->assertSame( 'lost', $this->refusal_of( fn() => $this->confirm( $order, self::units( $group, self::ONE_CABLE, true ), true ) )[0] );
+		$this->use_double( 'refund', '' );
+
+		// On the order screen they cannot be deleted.
+		wp_set_current_user( (int) username_exists( 'manager' ) );
+		$answer = $this->ajax(
+			'remove_order_item',
+			array(
+				'order_id'       => $order->get_id(),
+				'order_item_ids' => array( $items['sleeve']->get_id() ),
+			)
+		);
+		$this->assertStringContainsString( 'Nothing was deleted.', $answer['data']['error'] ?? '' );
+		$this->assertCount( count( $order->get_items() ), wc_get_order( $order->get_id() )->get_items() );
+
+		$order = wc_get_order( $order->get_id() );
+		array_map( static fn( WC_Order_Item_Product $item ) => $order->remove_item( $item->get_id() ), $items );
+		$order->save();
+
+		if ( $is_recalculated ) {
+			$order->calculate_totals();
+		}
+
+		$sold  = $this->stock();
+		$order = $this->planner()->order( $order->get_id() );
+		ob_start();
+		( new RefundPanel( $this->planner() ) )->button( $order );
+		$this->assertStringContainsString( 'answer needed', (string) ob_get_clean() );
+		$account = $this->account( $order, $group );
+		$form    = RefundPanel::form( array( $group => $account ), $group );
+		$this->assertStringContainsString( 'Cab - Black × 1', $form );
+		$this->assertStringContainsString( $is_recalculated ? 'WooCommerce cannot record it' : 'This records the refund here', $form );
+
+		if ( $is_recalculated ) {
+			$this->assertSame( array( 'no_room', '' ), $this->refusal_of( fn() => $this->planner()->settle( $order->get_id(), $account->attempts[0]->id, Verdict::Paid ) ) );
+		}
+
+		$receipt = $this->planner()->settle( $order->get_id(), $account->attempts[0]->id, $is_recalculated ? Verdict::Noted : Verdict::Paid );
+		$order   = $this->planner()->order( $order->get_id() );
+		$this->assertSame( $is_recalculated ? null : 5500, $receipt?->gross );
+		$this->assertSame( $is_recalculated ? 0 : 5500, LiveCart::minor( $order->get_total_refunded() ) );
+		$this->assertSame( array( false, 1, $sold ), array( $this->planner()->has_attempts( $order ), count( $this->paid_back() ), $this->stock() ) );
+	}
+
+	/**
+	 * @return array<string, array{bool}>
+	 */
+	public static function totals(): array {
+		return array(
+			'the total is as it was' => array( false ),
+			'the total is lower'     => array( true ),
+		);
+	}
+
+	/**
 	 * The units are taken when the order is paid. Until then, and later, a variation can get a stock of its own or lose it.
 	 *
 	 * @param bool $has_own Whether the variation still counts its units itself when they come back.

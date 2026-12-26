@@ -7,7 +7,6 @@ namespace Casoware\CustomChoices\Tests\Integration;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
-use WC_AJAX;
 use WC_Order_Item_Product;
 
 /** Nothing that staff does sells a kit without its parts, or tears it apart without a word. */
@@ -196,28 +195,6 @@ final class IncompleteKitTest extends StoreTestCase {
 		);
 
 		return array( $answer->get_status(), $answer->get_data()['code'] ?? null );
-	}
-
-	/**
-	 * What the order screen of WooCommerce sends.
-	 *
-	 * @param array<string, mixed> $fields
-	 * @return array<string, mixed>
-	 */
-	private function ajax( string $action, array $fields ): array {
-		$_POST    = $fields + array( 'security' => wp_create_nonce( 'order-item' ) );
-		$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification
-
-		if ( false === has_action( "wp_ajax_woocommerce_$action" ) || ! has_action( "wp_ajax_woocommerce_$action", array( WC_AJAX::class, $action ) ) ) {
-			add_action( "wp_ajax_woocommerce_$action", array( WC_AJAX::class, $action ) );
-		}
-
-		add_filter( 'wp_doing_ajax', '__return_true' );
-		$answer = $this->capture( static fn() => do_action( "wp_ajax_woocommerce_$action" ) );
-		remove_filter( 'wp_doing_ajax', '__return_true' );
-		$this->next_request();
-
-		return json_decode( $answer['output'], true, 512, JSON_THROW_ON_ERROR );
 	}
 
 	/** Without what WordPress does then with the output. */

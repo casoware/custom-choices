@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Admin;
 
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Order\ItemMeta;
+use Casoware\CustomChoices\Refund\RefundPlanner;
 use WC_Admin_Meta_Boxes;
 use WC_Order;
 use WC_Order_Item_Product;
@@ -13,7 +14,7 @@ use WC_Order_Item_Product;
 /**
  * The lines of a configured product on the order screen while the order can be edited. What was bought is recorded for
  * its number of units, with prices, parts and refunds, so WooCommerce may not change the number of a single line. A
- * deleted main product takes its parts with it.
+ * deleted main product takes its parts with it. While a refund of the product is open, no line of it can be deleted.
  *
  * WooCommerce checks who asks, and does the work. This only changes what it is asked to do, before it reads it.
  *
@@ -21,6 +22,8 @@ use WC_Order_Item_Product;
  * phpcs:disable WordPress.Security.ValidatedSanitizedInput -- Compared as numbers, and handed on as they came.
  */
 final class OrderLines {
+	public function __construct( private readonly RefundPlanner $planner ) {}
+
 	public function register(): void {
 		add_action( 'woocommerce_before_save_order_items', array( $this, 'refuse' ), 10, 2 );
 		add_action( 'wp_ajax_woocommerce_calc_line_taxes', array( $this, 'recalculate' ), 1 );
@@ -89,9 +92,35 @@ final class OrderLines {
 			}
 		}
 
+		$this->refuse_while_open( absint( $_POST['order_id'] ), array_intersect_key( $lines, array_flip( $ids ) ) );
+
 		if ( array() !== $gone ) {
 			$parts                   = array_filter( $lines, static fn( WC_Order_Item_Product $item ): bool => in_array( ItemMeta::of( $item )?->group, $gone, true ) );
 			$_POST['order_item_ids'] = array_values( array_unique( array( ...$ids, ...array_keys( $parts ) ) ) );
+		}
+	}
+
+	/**
+	 * A refund that may have been paid can only be recorded with its units and stock as long as its lines are there.
+	 *
+	 * @param array<int, WC_Order_Item_Product> $lines That are to be deleted.
+	 */
+	private function refuse_while_open( int $order_id, array $lines ): void {
+		$order  = array() === $lines ? null : wc_get_order( $order_id );
+		$open   = $order instanceof WC_Order ? $this->planner->open_groups( $order ) : array();
+		$needed = array_filter( $lines, static fn( WC_Order_Item_Product $item ): bool => in_array( ItemMeta::of( $item )?->group, $open, true ) );
+
+		if ( array() !== $needed ) {
+			// WooCommerce shows it as plain text.
+			wp_send_json_error(
+				array(
+					'error' => sprintf(
+						/* translators: %s: names of products. */
+						__( 'Nothing was deleted. A refund of this product is not finished, and it can only be recorded completely with its items: %s. Open "Refund configured product (answer needed)" and answer first, or wait if somebody is refunding the order right now.', 'casoware-custom-choices' ),
+						self::names( $needed )
+					),
+				)
+			);
 		}
 	}
 
@@ -153,7 +182,14 @@ final class OrderLines {
 		return sprintf(
 			/* translators: %s: names of products. */
 			__( 'The quantity was not changed for: %s. These lines belong to a configured product, whose parts, price and refunds are recorded for the number that was bought. For another number, delete the main product here, which removes its parts as well, and order it again on its page in the shop. To take units of a paid order back, use "Refund configured product".', 'casoware-custom-choices' ),
-			implode( ', ', array_map( static fn( WC_Order_Item_Product $item ): string => $item->get_name(), $lines ) )
+			self::names( $lines )
 		);
+	}
+
+	/**
+	 * @param array<int, WC_Order_Item_Product> $lines
+	 */
+	private static function names( array $lines ): string {
+		return implode( ', ', array_map( static fn( WC_Order_Item_Product $item ): string => $item->get_name(), $lines ) );
 	}
 }

@@ -306,7 +306,7 @@ final class Plugin {
 		( new TakenFrom() )->register();
 		( new Restocking( $leases ) )->register();
 		( new RefundPanel( $planner ) )->register();
-		( new OrderLines() )->register();
+		( new OrderLines( $planner ) )->register();
 		( new RefundActions( $planner ) )->register();
 	}
 
