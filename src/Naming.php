@@ -8,13 +8,13 @@ use Casoware\CustomChoices\Storage\Database;
 
 /** What people read in place of an identifier. One that the plugin made up says nothing to them and is not shown. */
 final class Naming {
-	/** The role that the import gives to the product of an option. */
+	/** The role that the import gives to the product of the first dropdown that has one. */
 	public const IMPORTED_ROLE = 'part';
 
 	/**
 	 * Whether a role or an ID was made up by the plugin and not written by a merchant. The editor, and a copy of a
 	 * definition in the same way, write `b_` and 12 characters for a role (`n_`, `o_`, `r_` and `d_` for other IDs);
-	 * the import writes 11 characters, and one word for every role.
+	 * the import writes 11 characters, and one word for the first role of a product.
 	 */
 	public static function is_made_up( string $id ): bool {
 		return self::IMPORTED_ROLE === $id || 1 === preg_match( '/^[bdnor]_[0-9a-z]{11,12}$/D', $id );

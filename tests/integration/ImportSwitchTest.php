@@ -17,6 +17,7 @@ use Casoware\CustomChoices\Import\ImportRefused;
 use Casoware\CustomChoices\Import\PlannedHost;
 use Casoware\CustomChoices\Import\Records;
 use Casoware\CustomChoices\Import\Switchover;
+use Casoware\CustomChoices\Naming;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
 use Casoware\CustomChoices\Storage\StorageFailure;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
@@ -189,6 +190,49 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->next_request();
 		$rows = array_values( LiveCart::rows() )[0];
 		$this->assertSame( array( array( $one, 2000 ), array( $part, 500 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
+	}
+
+	public function test_two_dropdowns_can_each_add_a_product(): void {
+		list( $host, $one ) = $this->family( 'Cable', 'Length', array( '1 m' => '20.00' ), 'retail' );
+		list( $kit, $sync ) = $this->family( 'Assembly', 'Ends', array( 'Stripped' => '6.99' ), 'component_only' );
+		$row                = static fn( string $id, string $name, string $paid, string $price ): array => ImportStore::group(
+			array(
+				'fieldId'   => $id,
+				'required'  => true,
+				'default'   => '',
+				'priceType' => 'quantity_based',
+				'options'   => array( array( 'None', '', 1 ), array( $paid, $price, 1 ) ),
+			),
+			array( 'name' => $name )
+		);
+		ImportStore::put( $host, array( $row( '27', 'Clip', 'Add a clip', '10.00' ), $row( '28', 'Sync', 'Stripped', '5.00' ) ) );
+		$this->importer->decide(
+			$host,
+			array(
+				'27' => array( Decision::base( 'None' ), Decision::part( 'Add a clip', 810, null, 'loose' ) ),
+				'28' => array( Decision::base( 'None' ), Decision::part( 'Stripped', $kit, $sync, 'installed' ) ),
+			)
+		);
+		$plan = $this->importer->plan( array( $host ) )->host( $host );
+		$this->assertSame( array(), $plan->problems );
+		$this->assertSame( array( 2000, 2500, 3000, 3500 ), array_map( static fn( array $selection ): ?int => $selection['new'][0], $plan->prices->selections ) );
+		$this->assertSame( 'part', $plan->document->nodes[0]->options[1]->bindings[0]->role, 'As it was when only one dropdown could have a product.' );
+		$this->assertTrue( Naming::is_made_up( $plan->document->nodes[1]->options[1]->bindings[0]->role ) );
+
+		$this->importer->approve( array( $host => $plan->digest ) );
+		$this->importer->apply( array( $host ) );
+		$this->assertTrue( $this->importer->activate( $host ) );
+		$this->be_customer();
+		$chosen = array();
+
+		foreach ( $plan->source->groups as $group ) {
+			$chosen[ DocumentBuilder::node_id( $group ) ] = DocumentBuilder::option_id( $group, $group->options[1] );
+		}
+
+		LiveCart::add( Selection::of( $host, $one, array( 'length' => '1 m' ), 1, DocumentBuilder::key( $host ) . '@1', $chosen, array(), array() )->canonical_json() );
+		$this->next_request();
+		$rows = array_values( LiveCart::rows() )[0];
+		$this->assertSame( array( array( $one, 2000 ), array( 810, 1000 ), array( $sync, 500 ) ), array_map( null, array_column( $rows, 1 ), array_column( $rows, 3 ) ) );
 	}
 
 	/** @param string $value Empty for any. */

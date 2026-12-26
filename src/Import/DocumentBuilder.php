@@ -42,12 +42,22 @@ final class DocumentBuilder {
 	 * @param array<int, array<string, string|null>>  $attributes Of the variations among the parts, by ID.
 	 */
 	public static function build( SourceHost $host, array $mapping, int $decimals, array $attributes ): stdClass {
+		$first = null;
+
+		// A role is unique in a build, but only one option of a dropdown is in force, so its options can share one. The
+		// first dropdown keeps the word that every one had when only one could add a product.
+		foreach ( $host->groups as $group ) {
+			if ( array() !== array_filter( $mapping[ $group->field_id ] ?? array(), static fn( Decision $decision ): bool => Decision::PART === $decision->use ) ) {
+				$first ??= $group->key;
+			}
+		}
+
 		return (object) array(
 			'schemaVersion' => DefinitionShapes::SCHEMA_VERSION,
 			'id'            => self::key( $host->id ),
 			'preset'        => 'fields',
 			'targets'       => self::targets( null ),
-			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $decimals, $attributes ), $host->groups ),
+			'nodes'         => array_map( static fn( SourceGroup $group ): stdClass => self::node( $group, $mapping[ $group->field_id ] ?? array(), $group->key === $first ? Naming::IMPORTED_ROLE : self::id( 'b', $group->key ), $decimals, $attributes ), $host->groups ),
 			'rules'         => array(),
 		);
 	}
@@ -78,7 +88,7 @@ final class DocumentBuilder {
 	 * @param array<int, Decision>                   $decisions
 	 * @param array<int, array<string, string|null>> $attributes See build().
 	 */
-	private static function node( SourceGroup $group, array $decisions, int $decimals, array $attributes ): stdClass {
+	private static function node( SourceGroup $group, array $decisions, string $role, int $decimals, array $attributes ): stdClass {
 		$images = array();
 
 		foreach ( 'select' === $group->display ? array() : $group->options as $option ) {
@@ -95,7 +105,7 @@ final class DocumentBuilder {
 			'type'     => 'swatch' === $type && count( $images ) < count( $group->options ) ? 'radio' : $type,
 			'label'    => self::plain( $group->name ),
 			'required' => $group->is_required,
-			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $images[ $option->index ] ?? null, $decimals, $attributes ), $group->options ),
+			'options'  => array_map( static fn( SourceOption $option ): stdClass => self::option( $group, $option, $decisions[ $option->index ] ?? null, $role, $images[ $option->index ] ?? null, $decimals, $attributes ), $group->options ),
 		);
 
 		if ( $group->shows_description && '' !== self::plain( $group->description ) ) {
@@ -116,7 +126,7 @@ final class DocumentBuilder {
 	/**
 	 * @param array<int, array<string, string|null>> $attributes See build().
 	 */
-	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, ?int $image_id, int $decimals, array $attributes ): stdClass {
+	private static function option( SourceGroup $group, SourceOption $option, ?Decision $decision, string $role, ?int $image_id, int $decimals, array $attributes ): stdClass {
 		$label = self::plain( $option->label );
 		$data  = array(
 			'id'      => self::option_id( $group, $option ),
@@ -145,7 +155,7 @@ final class DocumentBuilder {
 			$data['bindings'] = array(
 				(object) (
 					array(
-						'role'        => Naming::IMPORTED_ROLE,
+						'role'        => $role,
 						'productId'   => $decision->product_id,
 						'units'       => (object) array(
 							'per'   => 'host',
