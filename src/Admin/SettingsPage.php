@@ -22,16 +22,11 @@ final class SettingsPage {
 	/** Where the products are that a lockdown takes off sale. */
 	public const SHUTDOWN = 'cwchoice-shutdown';
 
-	/** Name of the screen once it is registered. */
-	private string $screen = '';
-
 	public function __construct( private readonly Database $database ) {}
 
 	public function register(): void {
 		( new SettingsActions( new Lockdown( $this->database ) ) )->register();
 		add_action( 'admin_menu', array( $this, 'add' ), 100 );
-		add_action( 'admin_head', array( $this, 'hide_entry' ) );
-		add_filter( 'submenu_file', array( $this, 'mark_library' ) );
 	}
 
 	public static function url( string $part = '' ): string {
@@ -39,17 +34,7 @@ final class SettingsPage {
 	}
 
 	public function add(): void {
-		$title        = __( 'Settings of Custom Choices', 'casoware-custom-choices' );
-		$this->screen = (string) add_submenu_page( 'woocommerce', $title, $title, LibraryPage::CAPABILITY, self::SLUG, array( $this, 'render' ) );
-	}
-
-	/** WordPress knows the screen by now. The menu has one entry for everything of this plugin. */
-	public function hide_entry(): void {
-		remove_submenu_page( 'woocommerce', self::SLUG );
-	}
-
-	public function mark_library( mixed $file ): mixed {
-		return '' !== $this->screen && get_current_screen()?->id === $this->screen ? LibraryPage::SLUG : $file;
+		CasowareMenu::hidden( __( 'Settings of Custom Choices', 'casoware-custom-choices' ), LibraryPage::CAPABILITY, self::SLUG, array( $this, 'render' ) );
 	}
 
 	public function render(): void {

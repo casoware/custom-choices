@@ -10,8 +10,8 @@ use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\Unlisted;
 
 /**
- * The screen "Pick lists" below WooCommerce, which is also what is printed. It has an entry of its own in the menu,
- * because who packs is often not allowed to change definitions.
+ * The screen "Pick lists", which is also what is printed. Who packs is often not allowed to change definitions: for
+ * them it is what the entry of the plugin opens. Others reach it from the library.
  *
  * It only shows, so a link to it needs no nonce. WordPress sends every page of the admin with `no-store`.
  */
@@ -23,22 +23,22 @@ final class PickListPage {
 
 	private const HANDLE = 'cwchoice-pick-list';
 
-	/** Behind the library. */
-	private const PRIORITY = 61;
-
 	/** Name of the screen once it is in the menu. */
 	private string $screen = '';
 
 	public function __construct( private readonly PickOrders $orders ) {}
 
 	public function register(): void {
-		add_action( 'admin_menu', array( $this, 'add' ), self::PRIORITY );
+		add_action( 'admin_menu', array( $this, 'add' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 	}
 
 	public function add(): void {
 		$title        = __( 'Pick lists', 'casoware-custom-choices' );
-		$this->screen = (string) add_submenu_page( 'woocommerce', $title, $title, self::CAPABILITY, self::SLUG, array( $this, 'render' ) );
+		$render       = array( $this, 'render' );
+		$this->screen = current_user_can( LibraryPage::CAPABILITY )
+			? CasowareMenu::hidden( $title, self::CAPABILITY, self::SLUG, $render )
+			: CasowareMenu::entry( $title, self::CAPABILITY, self::SLUG, $render );
 	}
 
 	/**

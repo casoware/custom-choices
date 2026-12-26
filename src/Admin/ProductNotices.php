@@ -31,7 +31,7 @@ final readonly class ProductNotices {
 	}
 
 	public function render(): void {
-		$screens = array( 'edit-product', 'product', 'woocommerce_page_' . LibraryPage::SLUG );
+		$screens = array( 'edit-product', 'product', LibraryPage::SCREEN );
 
 		if ( ! in_array( get_current_screen()?->id, $screens, true ) || ! self::is_for_user() ) {
 			return;

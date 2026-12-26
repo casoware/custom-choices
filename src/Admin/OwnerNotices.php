@@ -80,7 +80,7 @@ final class OwnerNotices {
 	private function open(): array {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen()?->id : null;
 
-		if ( ! in_array( $screen, array( 'edit-product', 'product', 'woocommerce_page_' . LibraryPage::SLUG ), true ) || ! ( current_user_can( LibraryPage::CAPABILITY ) || current_user_can( 'edit_products' ) ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Of WooCommerce.
+		if ( ! in_array( $screen, array( 'edit-product', 'product', LibraryPage::SCREEN ), true ) || ! ( current_user_can( LibraryPage::CAPABILITY ) || current_user_can( 'edit_products' ) ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Of WooCommerce.
 			return array();
 		}
 

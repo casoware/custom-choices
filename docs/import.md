@@ -4,7 +4,7 @@ Some shops have dropdowns on their products that are stored in the product field
 
 Nothing changes in the shop until you switch a product. Every switch can be taken back, and the product then has its old dropdowns exactly as they were.
 
-Open **WooCommerce → Custom Choices → Import dropdowns**. You need the right to manage definitions, which administrators and shop managers have, and the right to edit the products.
+Open **Casoware → Custom Choices → Import dropdowns**. You need the right to manage definitions, which administrators and shop managers have, and the right to edit the products.
 
 ## 1. Say where the dropdowns are
 

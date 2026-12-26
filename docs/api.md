@@ -87,7 +87,7 @@ The cart lists its configured products in `extensions["casoware-custom-choices"]
 
 ## Definitions
 
-For staff with the capability `cwchoice_manage`, which administrators and shop managers have. The screen below WooCommerce uses the same routes. Without a login they answer 401, without the capability 403. A script in the browser sends `X-WP-Nonce`; other clients use an application password.
+For staff with the capability `cwchoice_manage`, which administrators and shop managers have. The screen below Casoware uses the same routes. Without a login they answer 401, without the capability 403. A script in the browser sends `X-WP-Nonce`; other clients use an application password.
 
 All routes begin with `/wp-json/casoware-custom-choices/v1/definitions`. A document travels as text in both directions: put the JSON of the definition into a string. It can have up to 1 MB.
 

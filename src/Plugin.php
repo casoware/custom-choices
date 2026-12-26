@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
+use Casoware\CustomChoices\Admin\CasowareMenu;
 use Casoware\CustomChoices\Admin\ImportPage;
 use Casoware\CustomChoices\Admin\LibraryPage;
 use Casoware\CustomChoices\Admin\OrderLines;
@@ -325,6 +326,7 @@ final class Plugin {
 
 		( new DefinitionsRoutes( $definitions, $revisions, $search, $publisher, new ImpactReport( $database, $catalog, new Evaluator() ), $quotes ) )->register();
 		( new ProductsRoutes( new ProductSearch( $database, $quotes ), $usage, $leases ) )->register();
+		( new CasowareMenu() )->register();
 		( new LibraryPage() )->register();
 		( new ProductTab( new ProductUses( $usage ) ) )->register();
 		( new ProductModes() )->register();

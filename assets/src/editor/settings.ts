@@ -10,6 +10,8 @@ interface Settings {
 	/** The screen that imports old dropdowns. */
 	importUrl: string;
 	settingsUrl: string;
+	/** Empty for who may not open the pick lists. */
+	pickListUrl: string;
 	decimals: number;
 	currency: {
 		symbol: string;

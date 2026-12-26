@@ -33,22 +33,11 @@ final class ImportPage {
 	public function register(): void {
 		$this->actions->register();
 		add_action( 'admin_menu', array( $this, 'add' ), 100 );
-		add_action( 'admin_head', array( $this, 'hide_entry' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
-		add_filter( 'submenu_file', array( $this, 'mark_library' ) );
 	}
 
 	public function add(): void {
-		$this->screen = (string) add_submenu_page( 'woocommerce', __( 'Import dropdowns', 'casoware-custom-choices' ), __( 'Import dropdowns', 'casoware-custom-choices' ), LibraryPage::CAPABILITY, self::SLUG, array( $this, 'render' ) );
-	}
-
-	/** WordPress knows the screen by now. The menu has one entry for everything of this plugin. */
-	public function hide_entry(): void {
-		remove_submenu_page( 'woocommerce', self::SLUG );
-	}
-
-	public function mark_library( mixed $file ): mixed {
-		return $this->is_open() ? LibraryPage::SLUG : $file;
+		$this->screen = CasowareMenu::hidden( __( 'Import dropdowns', 'casoware-custom-choices' ), LibraryPage::CAPABILITY, self::SLUG, array( $this, 'render' ) );
 	}
 
 	public function render(): void {

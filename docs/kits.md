@@ -7,7 +7,7 @@ Both are ordinary definitions that start with a template. Whatever [other choice
 ## Create a kit
 
 1. Create a simple product for the kit. Its price is what the kit costs with everything that is included.
-2. Open the tab **Choices** of the product and press **Create a kit**. Or go to **WooCommerce → Custom Choices**, choose **Kit** and pick the product yourself.
+2. Open the tab **Choices** of the product and press **Create a kit**. Or go to **Casoware → Custom Choices**, choose **Kit** and pick the product yourself.
 3. Open the first part, name it, and press **Add products**. With one product the part is fixed. With several, the shopper takes one of them.
 4. For every other part, open the first one, press **Duplicate** and exchange the product. Or press **Add** and choose **Products**. Such a choice starts as an optional extra at the catalog price, supplied separately and counted **for each main product**, so that three kits get three of it. For something that is there once, however many kits are bought, set **Counted** to **once per purchase**.
 5. Look at the kit in the preview and publish it. [What the kit weighs](#what-it-weighs) follows its parts.
@@ -27,7 +27,7 @@ A kit cannot be a part of another kit. Nobody would be asked for its choices, an
 ## Create a box
 
 1. Create a simple product for the box. Its price is what the empty box costs. It can be 0.
-2. Press **Fill a box** in the tab **Choices** of the product, or choose **Box** under **WooCommerce → Custom Choices**.
+2. Press **Fill a box** in the tab **Choices** of the product, or choose **Box** under **Casoware → Custom Choices**.
 3. Open the box, name it, and press **Add products** for everything that can go in.
 4. Under **Items in one box** enter how many items it takes. The same number twice is a box that has to be full.
 5. Choose the **Price** of the items. With "Included, no charge" the box always costs the same.

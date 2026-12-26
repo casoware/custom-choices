@@ -20,7 +20,7 @@ You can also skip this and create the parts later, where you need them: the sear
 
 ## 1. Create a definition
 
-Choices are kept in *definitions*. Go to **WooCommerce → Custom Choices** and choose **Fields**.
+Choices are kept in *definitions*. Go to **Casoware → Custom Choices** and choose **Fields**.
 
 ![The empty screen with the templates Fields, Accessories, Kit and Box, and the link to import dropdowns](images/first-library.png)
 
@@ -89,7 +89,7 @@ A definition for thousands of products takes a while, because each of them is ch
 
 When somebody else changed the same definition in the meantime, the editor says so before it saves anything. You then load the other version or save yours as a copy.
 
-Once you have a definition, **WooCommerce → Custom Choices** lists them all, with their status, what they apply to, the number of products, priority, owner and last change. You can search for a title or ID, the label of a choice or a SKU, and filter by status, product, offered product, category or tag.
+Once you have a definition, **Casoware → Custom Choices** lists them all, with their status, what they apply to, the number of products, priority, owner and last change. You can search for a title or ID, the label of a choice or a SKU, and filter by status, product, offered product, category or tag.
 
 ## Keys
 

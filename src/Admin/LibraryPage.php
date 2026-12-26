@@ -7,31 +7,30 @@ namespace Casoware\CustomChoices\Admin;
 use WP_Term;
 
 /**
- * The screen "Custom Choices" below WooCommerce: the library of definitions and their editor. The script draws it and
+ * The screen "Custom Choices" below Casoware: the library of definitions and their editor. The script draws it and
  * gets everything from the REST routes, which check the capability again.
  */
 final class LibraryPage {
 	public const SLUG = 'casoware-custom-choices';
+
+	/** Name of the screen, for those who add to it. */
+	public const SCREEN = CasowareMenu::SLUG . '_page_' . self::SLUG;
 
 	/** To write and publish definitions. */
 	public const CAPABILITY = 'cwchoice_manage';
 
 	private const HANDLE = 'cwchoice-editor';
 
-	/** After the entries of WooCommerce itself. */
-	private const PRIORITY = 60;
-
 	/** Name of the screen once it is in the menu. */
 	private string $screen = '';
 
 	public function register(): void {
-		add_action( 'admin_menu', array( $this, 'add' ), self::PRIORITY );
+		add_action( 'admin_menu', array( $this, 'add' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 	}
 
 	public function add(): void {
-		$title        = __( 'Custom Choices', 'casoware-custom-choices' );
-		$this->screen = (string) add_submenu_page( 'woocommerce', $title, $title, self::CAPABILITY, self::SLUG, array( $this, 'render' ) );
+		$this->screen = CasowareMenu::entry( __( 'Custom Choices', 'casoware-custom-choices' ), self::CAPABILITY, self::SLUG, array( $this, 'render' ) );
 	}
 
 	public function render(): void {
@@ -100,6 +99,8 @@ final class LibraryPage {
 			'pageUrl'         => admin_url( 'admin.php?page=' . self::SLUG ),
 			'importUrl'       => ImportPage::url(),
 			'settingsUrl'     => SettingsPage::url(),
+			// Empty for who may not open them.
+			'pickListUrl'     => current_user_can( PickListPage::CAPABILITY ) ? PickListPage::url() : '',
 			'decimals'        => wc_get_price_decimals(),
 			'currency'        => array(
 				'symbol'            => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),

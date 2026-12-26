@@ -18,7 +18,7 @@ Without a package rule, the **weight and the dimensions are those of the main pr
 
 ### Package rules
 
-A definition can say how its products travel. Open it below **WooCommerce → Custom Choices**, select **Settings** and look for **Shipping**. The preview shows the packages for the answers that you try.
+A definition can say how its products travel. Open it below **Casoware → Custom Choices**, select **Settings** and look for **Shipping**. The preview shows the packages for the answers that you try.
 
 | **Package** | What is shipped |
 |---|---|
@@ -54,7 +54,7 @@ It is a warning, because a shop may have products without a weight on purpose, a
 
 ## Pick lists and build sheets
 
-**WooCommerce → Pick lists** shows the orders that wait. There are three ways to it:
+**Casoware → Custom Choices → Pick lists** shows the orders that wait. There are three ways to it:
 
 - Open the screen and choose a status. The oldest order comes first, 100 orders on each page.
 - In the list of orders, mark some, and choose the bulk action **Pick lists and build sheets**.
@@ -124,4 +124,4 @@ A text that a spreadsheet would take for a formula starts with an apostrophe in 
 
 ### Who may use it
 
-The screen, the sheets and the file need the capability `cwchoice_fulfill`. Administrators and shop managers have it. For somebody who only packs, make a role with `read`, `view_admin_dashboard` and `cwchoice_fulfill`: it opens the pick lists, and neither orders nor prices. The [work order as data](api.md#work-orders) needs the right to edit the order.
+The screen, the sheets and the file need the capability `cwchoice_fulfill`. Administrators and shop managers have it. For somebody who only packs, make a role with `read`, `view_admin_dashboard` and `cwchoice_fulfill`: it opens the pick lists, and neither orders nor prices. For them, **Casoware → Custom Choices** opens the pick lists right away. The [work order as data](api.md#work-orders) needs the right to edit the order.
