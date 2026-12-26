@@ -26,7 +26,7 @@ final readonly class Attempt {
 	 * @param string               $request   See RefundNote.
 	 * @param string               $version   See RefundNote.
 	 * @param array<string, Share> $shares    By path.
-	 * @param array<string, int>   $stocked   Units that were to go back into stock, by path.
+	 * @param array<string, int>   $stocked   Units that are to be in stock when the refund is complete, by path. See Restock::of().
 	 * @param array<string, int>   $taken     Units of the same lines that WooCommerce had taken from stock, by path.
 	 * @param int                  $at        Unix time.
 	 * @param bool                 $is_paid   Whether it is known that the provider returned the money.
@@ -72,18 +72,10 @@ final readonly class Attempt {
 		);
 	}
 
-	/**
-	 * After something went wrong.
-	 *
-	 * @param array<string, int> $back Units that are in stock again already, by path. They do not go back a second time.
-	 */
-	public function failed( bool $is_paid, string $detail, array $back = array() ): self {
-		$less = static fn( array $units ): array => array_combine( array_keys( $units ), array_map( static fn( string $path, int $count ): int => max( 0, $count - ( $back[ $path ] ?? 0 ) ), array_keys( $units ), $units ) );
-
+	/** After something went wrong. */
+	public function failed( bool $is_paid, string $detail ): self {
 		return $this->with(
 			array(
-				'stocked' => $less( $this->stocked ),
-				'taken'   => $less( $this->taken ),
 				'is_paid' => $this->is_paid || $is_paid,
 				'detail'  => mb_substr( wp_check_invalid_utf8( $detail, true ), 0, self::DETAIL ),
 			)

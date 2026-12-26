@@ -58,6 +58,17 @@ Otherwise the panel says why something is not possible, and offers what is still
 
 If you delete a refund that is complete, its units and its money are available again. Units that went back into stock stay there. The next refund does not know that they are the same ones: as long as units of the item still count as sold, it puts further units back. Clear **Put returned units back into stock** when no further units came back.
 
+## When a refund failed after its units went back
+
+Units go back into stock before other extensions hear about the refund. If one of them fails then, WooCommerce deletes the refund, but the units stay in stock. The message names them, and the shop remembers them for the next refund:
+
+- Choose the same button again, or make a new preview. The preview says which units are **in stock again already**. Only the others go back.
+- A refund of fewer units uses up as many of them. The rest is remembered.
+- They also count when you clear **Put returned units back into stock**: that refund changes no stock, and these units are the ones that it returned. If they cannot be sold, correct the stock at the product.
+- If you cancel the order instead, only the units that are still sold go back.
+
+**Refund** of WooCommerce does not know about these units. If you use it instead, clear its box for the stock; otherwise it puts them back a second time.
+
 ## When a refund was interrupted
 
 The payment provider can return the money and the shop still not finish the refund: the connection breaks, the server stops, another extension fails, or somebody deletes the refund before it is complete. WooCommerce often keeps no trace of it then, as if nothing had happened. So the plugin notes with the order that it is about to ask the provider, and removes that note only when the refund is complete or the provider has declined.
@@ -67,7 +78,7 @@ If a note is left, the button says **Refund configured product (answer needed)**
 | Button | What it does |
 |---|---|
 | The money was returned | Records the refund with the same units, amounts and stock. The provider is not asked again. |
-| The money was not returned | Records nothing, deletes what is left of the refund, and lets you refund again |
+| The money was not returned | Records nothing, deletes what is left of the refund, and lets you refund again. Units that are in stock already [do not go back twice](#when-a-refund-failed-after-its-units-went-back). |
 | Complete the refund | Shown instead of both when the shop knows that the provider returned the money. Records it, too. |
 | The money was returned, and the order has a refund for it | Only closes the question. It is shown when the order does not have those units and amounts left, because somebody refunded them in another way. |
 
@@ -88,9 +99,9 @@ If the server stopped in the middle, WooCommerce may not have changed the status
 - Amounts are in the currency and with the decimals of the order, whatever the shop uses now.
 - If the payment provider declines, there is no refund and stock stays as it is. The message of the provider is shown, and you can try again. A payment method that got no answer from its provider, or a server error, did not decline: that refund is [open](#when-a-refund-was-interrupted).
 - If the connection breaks after you confirmed, choose the same button again. The refund is not made twice.
-- If the server stops in the middle of a refund that you return yourself, the panel names that refund. Check the stock.
+- If the server stops in the middle of a refund that you return yourself, the panel names that refund. Check the stock. If you delete that refund and make it again, units that are in stock already do not go back twice.
 - Do not refund the same order here and with **Refund** of WooCommerce at the same moment, and do not delete its items meanwhile. WooCommerce does not wait for the other one, and units can go back into stock twice.
 - In a shop that rounds taxes only once for the whole order (**Round tax at subtotal level** in WooCommerce), an order can have one cent less left than the items of the configured product after other items were refunded. Only an amount can be refunded here then; use **Refund** of WooCommerce when units shall go back into stock.
 - In a shop that still uses the legacy order storage of WooCommerce, do not change the status of an order while a refund of it is running: WooCommerce writes the old status back when the refund is done, also with its own refund, so an order that was cancelled in that moment can say *Processing* again. Check the status then.
 - If you cancel an order and set it back to *Processing*, WooCommerce takes all of its units from stock again, also those that were refunded. Correct the stock then.
-- The division is stored with the order in the metadata `_cwchoice_refunds`, and what a refund returned in the metadata `_cwchoice_refund` of that refund. A refund that is open is in the metadata `_cwchoice_refund_attempt` of the order, and the ID of the last one that was completed through a payment provider in `_cwchoice_refund_last`. The item metadata `_cwchoice_stock` says which product or variation the units of the item were taken from.
+- The division is stored with the order in the metadata `_cwchoice_refunds`, and what a refund returned in the metadata `_cwchoice_refund` of that refund. A refund that is open is in the metadata `_cwchoice_refund_attempt` of the order, and the ID of the last one that was completed through a payment provider in `_cwchoice_refund_last`. The item metadata `_cwchoice_stock` says which product or variation the units of the item were taken from, and `_cwchoice_restocked` how many went back for a refund that is not complete, by its ID.

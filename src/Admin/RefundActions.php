@@ -4,10 +4,12 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Admin;
 
+use Casoware\CustomChoices\Refund\Account;
 use Casoware\CustomChoices\Refund\Choice;
 use Casoware\CustomChoices\Refund\Problem;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\RefundRefused;
+use Casoware\CustomChoices\Refund\Restock;
 use Casoware\CustomChoices\Refund\Verdict;
 use Casoware\CustomChoices\Refund\Way;
 
@@ -110,6 +112,11 @@ final readonly class RefundActions {
 		$receipt = $this->planner->settle( $order_id, $attempt->id, $verdict );
 		$text    = RefundText::verdict( $verdict, $attempt, $account, $receipt->refund_id ?? 0 );
 		$is_ok   = $receipt->is_stocked ?? true;
+
+		if ( Verdict::NotPaid === $verdict ) {
+			$text = self::with_stock( $text, $this->planner->accounts( $this->planner->order( $order_id ) )[ $account->group ] ?? null );
+		}
+
 		$order->add_order_note( $is_ok ? $text : $text . ' ' . RefundText::unstocked(), 0, true );
 
 		return RefundPanel::settled( $text, $is_ok );
@@ -132,6 +139,10 @@ final readonly class RefundActions {
 		$account = $accounts[ self::text( 'group' ) ] ?? null;
 		$answer  = array( 'error' => RefundText::problem( $refused, null === $account ? array() : $account->names() ) );
 
+		if ( Problem::Failed === $refused->problem ) {
+			$answer['error'] = self::with_stock( $answer['error'], $account );
+		}
+
 		if ( null === $order || null === $account || ! in_array( $refused->problem, self::NEWS, true ) ) {
 			return $answer;
 		}
@@ -147,6 +158,11 @@ final readonly class RefundActions {
 		}
 
 		return $answer + array( 'html' => RefundPanel::form( $accounts, $account->group ) );
+	}
+
+	/** Names the units that are in stock although no refund returned them. */
+	private static function with_stock( string $text, ?Account $account ): string {
+		return null === $account ? $text : trim( $text . ' ' . RefundText::in_stock( Restock::free( $account ), $account ) );
 	}
 
 	/**

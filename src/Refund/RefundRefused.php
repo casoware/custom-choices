@@ -6,7 +6,7 @@ namespace Casoware\CustomChoices\Refund;
 
 use RuntimeException;
 
-/** Nothing was refunded, put back or noted. */
+/** Nothing was refunded. Units can be in stock again all the same when it failed late: see Restocked. */
 final class RefundRefused extends RuntimeException {
 	private function __construct(
 		public readonly Problem $problem,

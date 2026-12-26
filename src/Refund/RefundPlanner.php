@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Storage\Lease;
 use Casoware\CustomChoices\Storage\Leases;
 use Casoware\CustomChoices\Storage\Refused;
+use Casoware\CustomChoices\Storage\StorageFailure;
 use Closure;
 use Error;
 use Throwable;
@@ -236,20 +237,14 @@ final readonly class RefundPlanner {
 			RefundRefused::because( Problem::NotStored );
 		}
 
-		$back   = array();
 		$stock  = $this->restock(
 			$order,
 			$preview->account,
 			$preview->stocked,
-			$back,
 			fn(): bool => $this->leases->extend( $lease, self::LEASE ),
-			static function ( array $back ) use ( $order_id, $attempt, $watch ): void {
-				self::store( $order_id, $attempt->failed( $watch->has_paid(), '', $back ) );
-			}
+			static fn(): bool => self::store( $order_id, $attempt->failed( $watch->has_paid(), '' ) )
 		);
-		$failed = static function ( string $detail ) use ( $order_id, $attempt, $watch, &$back ): bool {
-			return self::give_up( $order_id, $attempt, $watch, $detail, $back );
-		};
+		$failed = static fn( string $detail ): bool => self::give_up( $order_id, $attempt, $watch, $detail );
 
 		try {
 			$refund = self::refund( $order, $preview->account->items, $attempt->note(), $attempt->reason, $attempt->decimals, $stock, $watch );
@@ -301,13 +296,12 @@ final readonly class RefundPlanner {
 	/**
 	 * After a refund that was not completed. When it is certain that no money was returned, nothing is left of it.
 	 *
-	 * @param array<string, int> $back See Attempt::failed().
 	 * @return bool Whether the attempt stays, because the money was or may have been returned.
 	 */
-	private static function give_up( int $order_id, Attempt $attempt, GatewayWatch $watch, string $detail, array $back ): bool {
+	private static function give_up( int $order_id, Attempt $attempt, GatewayWatch $watch, string $detail ): bool {
 		if ( $watch->may_have_paid() ) {
 			try {
-				self::store( $order_id, $attempt->failed( $watch->has_paid(), $detail, $back ) );
+				self::store( $order_id, $attempt->failed( $watch->has_paid(), $detail ) );
 			} catch ( RefundRefused ) {
 				// The order was deleted for good, and with it every question about it.
 			}
@@ -361,17 +355,10 @@ final readonly class RefundPlanner {
 	 */
 	private function record( WC_Order $order, Account $account, Attempt $attempt ): Receipt {
 		$order_id = $order->get_id();
-		$before   = Restock::returned( $account, $attempt );
-		$back     = array();
-		$keep     = static function ( array $back ) use ( $order_id, $attempt, $before ): void {
-			foreach ( $back as $path => $units ) {
-				$before[ $path ] = ( $before[ $path ] ?? 0 ) + $units;
-			}
-
-			self::store( $order_id, $attempt->failed( true, $attempt->detail, $before ) );
-		};
-		$stock    = $this->restock( $order, $account, Restock::of_attempt( $account, $attempt ), $back, null, $keep );
-		$refund   = null === $attempt->refund_id ? self::refund( $order, array_intersect_key( $account->items, $account->lines_of( $attempt ) ), $attempt->note(), $attempt->reason, $attempt->decimals, $stock ) : wc_get_order( $attempt->refund_id );
+		// Staff have said that it was paid.
+		$keep   = static fn(): bool => self::store( $order_id, $attempt->failed( true, $attempt->detail ) );
+		$stock  = $this->restock( $order, $account, Restock::of_attempt( $account, $attempt ), null, $keep );
+		$refund = null === $attempt->refund_id ? self::refund( $order, array_intersect_key( $account->items, $account->lines_of( $attempt ) ), $attempt->note(), $attempt->reason, $attempt->decimals, $stock ) : wc_get_order( $attempt->refund_id );
 
 		if ( $refund instanceof WP_Error && self::DELETED !== $refund->get_error_code() ) {
 			RefundRefused::because( Problem::Failed, $refund->get_error_message() );
@@ -385,8 +372,7 @@ final readonly class RefundPlanner {
 		}
 
 		if ( null === $receipt ) {
-			// Staff have said that it was paid.
-			$keep( $back );
+			$keep();
 			RefundRefused::because( Problem::Lost );
 		}
 
@@ -425,7 +411,7 @@ final readonly class RefundPlanner {
 	 * Create a refund in WooCommerce.
 	 *
 	 * @param array<string, WC_Order_Item_Product> $items Lines that it can name, by path. All money is refunded in any case.
-	 * @param (Closure(): bool)|null               $stock See restock(). It is called where WooCommerce would do that: after the
+	 * @param (Closure(int): bool)|null            $stock See restock(). It is called where WooCommerce would do that: after the
 	 *                                                    payment, and before the emails and most other listeners.
 	 * @param GatewayWatch|null                    $watch Null when the payment provider is not to be asked.
 	 */
@@ -469,7 +455,7 @@ final readonly class RefundPlanner {
 			remove_filter( 'woocommerce_can_restock_refunded_items', $instead, PHP_INT_MIN );
 
 			if ( null !== self::stored( $order->get_id(), $own ) ) {
-				$stock();
+				$stock( $own->get_id() );
 			}
 
 			return false;
@@ -509,29 +495,31 @@ final readonly class RefundPlanner {
 	}
 
 	/**
-	 * Puts units back into stock when it is called for the first time.
+	 * Puts units back into stock for a refund when it is called for the first time.
 	 *
-	 * @param array<string, int> $units By path.
-	 * @param array<string, int> $back  What went back, by path.
-	 * @param (Closure(): bool)|null $may Whether nobody else can have done this already.
-	 * @param (Closure(array<string, int>): void)|null $keep Notes what went back, before anybody else can fail.
-	 * @return (Closure(): bool)|null Whether it is certain that all of them are in stock now. Null without units.
+	 * @param array<string, int>     $units By path, with those that are back already. See Restock::of().
+	 * @param (Closure(): bool)|null $may   Whether nobody else can have done this already.
+	 * @param (Closure(): bool)|null $keep  Notes what is known about the payment, before anybody else can fail.
+	 * @return (Closure(int): bool)|null Whether it is certain that all of them are in stock now. It gets the ID of the
+	 *                                   refund. Null without units.
 	 */
-	private function restock( WC_Order $order, Account $account, array $units, array &$back = array(), ?Closure $may = null, ?Closure $keep = null ): ?Closure {
+	private function restock( WC_Order $order, Account $account, array $units, ?Closure $may = null, ?Closure $keep = null ): ?Closure {
 		if ( array() === $units ) {
 			return null;
 		}
 
 		$is_sure = null;
 
-		return function () use ( $order, $account, $units, &$back, $may, $keep, &$is_sure ): bool {
-			if ( null === $is_sure ) {
-				// Also when a listener throws, this is not done again.
-				$is_sure = false;
-				$is_sure = ( null === $may || $may() ) && $this->restocking->put_back( $order->get_id(), $account, $units, $back );
+		return function ( int $refund_id ) use ( $order, $account, $units, $may, $keep, &$is_sure ): bool {
+			// Also when a listener throws, this is not done again.
+			$is_first = null === $is_sure;
+			$is_sure  = $is_sure ?? false;
 
-				if ( null !== $keep && 0 !== array_sum( $back ) ) {
-					$keep( $back );
+			if ( $is_first && ( null === $may || $may() ) ) {
+				$is_sure = $this->restocking->put_back( $order->get_id(), $refund_id, $account, $units );
+
+				if ( null !== $keep ) {
+					$keep();
 				}
 			}
 
@@ -542,7 +530,7 @@ final readonly class RefundPlanner {
 	/**
 	 * Note that the refund is complete.
 	 *
-	 * @param (Closure(): bool)|null $stock See restock(). Not called yet when WooCommerce already had the refund.
+	 * @param (Closure(int): bool)|null $stock See restock(). Not called yet when WooCommerce already had the refund.
 	 * @return Receipt|null Null when the order does not have the refund, because somebody deleted it meanwhile.
 	 */
 	private static function finish( int $order_id, WC_Order_Refund $refund, RefundNote $note, ?Closure $stock ): ?Receipt {
@@ -550,15 +538,23 @@ final readonly class RefundPlanner {
 			return null;
 		}
 
-		$is_stocked = null === $stock || $stock();
+		$is_stocked = null === $stock || $stock( $refund->get_id() );
 		$note->done()->write( $refund );
 		$refund->save();
 		$stored = self::stored( $order_id, $refund );
 
 		// Not only what was saved: that says nothing about a refund that is not there any more.
-		return null !== $stored && true === RefundNote::of( $stored )?->is_done && (float) $stored->get_amount( 'edit' ) === (float) $refund->get_amount( 'edit' )
-			? new Receipt( $refund->get_id(), Balance::sum( $note->shares ), true, $is_stocked )
-			: null;
+		if ( null === $stored || true !== RefundNote::of( $stored )?->is_done || (float) $stored->get_amount( 'edit' ) !== (float) $refund->get_amount( 'edit' ) ) {
+			return null;
+		}
+
+		try {
+			Restocked::forget( StoredOrder::read( $order_id ), $refund->get_id() );
+		} catch ( RefundRefused | StorageFailure ) {
+			// It is of no use any more, and does no harm as long as the refund is there.
+		}
+
+		return new Receipt( $refund->get_id(), Balance::sum( $note->shares ), true, $is_stocked );
 	}
 
 	private static function complete( int $order_id, Attempt $attempt ): void {

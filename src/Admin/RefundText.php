@@ -96,6 +96,28 @@ final class RefundText {
 		return __( 'Some units were not put back into stock here, because an item or its product was changed in the meantime. Check the stock.', 'casoware-custom-choices' );
 	}
 
+	/**
+	 * After a refund that is not recorded, although units of it went back into stock.
+	 *
+	 * @param array<string, int> $units Of the whole product, by path. See Restock::free().
+	 * @return string Empty without units.
+	 */
+	public static function in_stock( array $units, Account $account ): string {
+		return array() === $units
+			? ''
+			/* translators: %s: names of products with their units. */
+			: sprintf( __( 'These units are in stock again already: %s. The next refund of them here takes that into account and does not put them back a second time.', 'casoware-custom-choices' ), self::goods( $units, $account->names() ) );
+	}
+
+	/**
+	 * @param array<string, int>    $units By path.
+	 * @param array<string, string> $names By path.
+	 */
+	public static function goods( array $units, array $names ): string {
+		/* translators: 1: name of a product, 2: number of units. */
+		return implode( ', ', array_map( static fn( string $path, int $count ): string => sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $names[ $path ], $count ), array_keys( $units ), $units ) );
+	}
+
 	/** Which attempt it is, and what is known about it. */
 	public static function attempt( Attempt $attempt, WC_Order $order ): string {
 		$text = $attempt->is_paid

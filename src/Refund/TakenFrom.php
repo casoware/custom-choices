@@ -25,13 +25,22 @@ final class TakenFrom {
 	}
 
 	public function note( mixed $item ): void {
-		// The item of a refund is a copy, for which nothing was taken.
-		if ( ! $item instanceof WC_Order_Item_Product || null === ItemMeta::of( $item ) || $item->meta_exists( '_refunded_item_id' ) ) {
+		if ( ! $item instanceof WC_Order_Item_Product || null === ItemMeta::of( $item ) ) {
+			return;
+		}
+
+		// The item of a refund is a copy, for which nothing was taken and nothing went back.
+		if ( $item->meta_exists( '_refunded_item_id' ) ) {
+			$item->delete_meta_data( Restocked::KEY );
 			return;
 		}
 
 		list( $before, $after ) = self::units( $item );
 		$record                 = self::record( $item );
+
+		if ( $after > $before && $item->meta_exists( Restocked::KEY ) ) {
+			Restocked::limit( $item, $item->get_quantity() - $after );
+		}
 
 		if ( $after <= 0 ) {
 			$item->delete_meta_data( self::KEY );

@@ -1133,6 +1133,48 @@ final class RefundTest extends StoreTestCase {
 	}
 
 	/**
+	 * An extension fails after the units of a refund by hand went back, and WooCommerce deletes the refund. The units are
+	 * in stock, so the next refund of the same units leaves the stock alone, and the one after that does not.
+	 *
+	 * @param bool $is_replay Whether staff confirm the same preview again, and not a new one.
+	 */
+	#[DataProvider( 'second_tries' )]
+	public function test_a_refund_by_hand_that_failed_late_puts_its_units_back_once( bool $is_replay, bool $restocks ): void {
+		list( $order, $group ) = $this->buy();
+		$choice                = self::units( $group, self::ONE_CABLE, true );
+		$version               = $this->planner()->preview( $this->planner()->order( $order->get_id() ), $choice )->version;
+		$confirm               = fn(): Receipt => $this->planner()->create( $order->get_id(), $choice, $version, 'the-same-request', false, '' );
+		$fail                  = static function (): void {
+			throw new RuntimeException( 'An extension failed.' );
+		};
+
+		add_action( 'woocommerce_order_refunded', $fail );
+		$this->assertSame( array_fill( 0, 2, array( 'failed', 'An extension failed.' ) ), array( $this->refusal_of( $confirm ), $this->refusal_of( $confirm ) ) );
+		remove_action( 'woocommerce_order_refunded', $fail );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+		$this->assertSame( array(), wc_get_order( $order->get_id() )->get_refunds() );
+
+		$receipt = $is_replay ? $confirm() : $this->confirm( $order, self::units( $group, self::ONE_CABLE, $restocks ) );
+		$this->assertSame( array( 5500, true, true ), array( $receipt->gross, $receipt->is_done, $receipt->is_stocked ) );
+		$this->assertSame( array( 9, 7, 4 ), array_values( $this->stock() ) );
+
+		$this->confirm( $order, new Choice( $group, Way::Whole, restocks: true ) );
+		$this->assertCount( 2, wc_get_order( $order->get_id() )->get_refunds() );
+		$this->assertSame( array( 10, 8, 5 ), array_values( $this->stock() ) );
+	}
+
+	/**
+	 * @return array<string, array{bool, bool}> The second: whether the new preview puts units back into stock.
+	 */
+	public static function second_tries(): array {
+		return array(
+			'the same confirmation'           => array( true, true ),
+			'a new preview'                   => array( false, true ),
+			'a new preview without the stock' => array( false, false ),
+		);
+	}
+
+	/**
 	 * The order names another product, or somebody else counts the units since. The money goes back, the units do not,
 	 * and a preview from before is not carried out.
 	 *

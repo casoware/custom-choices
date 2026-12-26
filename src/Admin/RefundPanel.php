@@ -162,7 +162,15 @@ final readonly class RefundPanel {
 		}
 
 		printf( '</tbody><tfoot><tr><th scope="row" colspan="%d">%s</th><td>%s</td></tr></tfoot></table></div>', count( $rates ) + 3, esc_html__( 'Refund', 'casoware-custom-choices' ), esc_html( $money( $preview->gross() ) ) );
-		printf( '<ul><li>%s</li><li>%s</li></ul>', esc_html( self::stock( $preview->stocked, $names ) ), esc_html( self::rest( $preview ) ) );
+		$back  = Restock::back( $preview->account, Restock::units( $preview->shares ) );
+		$facts = array( self::stock( Restock::missing( $preview->account, $preview->stocked ), $names ), self::rest( $preview ) );
+
+		if ( array() !== $back ) {
+			/* translators: %s: names of products with their units. */
+			array_unshift( $facts, sprintf( __( 'In stock again already, because of a refund that failed: %s', 'casoware-custom-choices' ), RefundText::goods( $back, $names ) ) );
+		}
+
+		printf( '<ul><li>%s</li></ul>', implode( '</li><li>', array_map( esc_html( ... ), $facts ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 
 		self::obstacles( $preview->account, $preview->obstacles );
 
@@ -236,7 +244,7 @@ final readonly class RefundPanel {
 		$method   = RefundText::method( $payment );
 		$gone     = array_diff_key( $attempt->shares, $account->lines_of( $attempt ) );
 		$parts    = array();
-		$restock  = Restock::of_attempt( $account, $attempt );
+		$restock  = Restock::missing( $account, Restock::of_attempt( $account, $attempt ), $attempt->refund_id );
 		$recorded = __( 'This records the refund here. The payment provider is not asked again.', 'casoware-custom-choices' ) . ' ' . self::stock( $restock, $names )
 			. ( null === $attempt->refund_id ? '' : ' ' . __( 'Check the status of the order and the email to the customer afterwards.', 'casoware-custom-choices' ) );
 		$facts    = array(
@@ -463,15 +471,8 @@ final readonly class RefundPanel {
 			return __( 'Stock does not change.', 'casoware-custom-choices' );
 		}
 
-		$goods = array_map(
-			/* translators: 1: name of a product, 2: number of units. */
-			static fn( string $path, int $units ): string => sprintf( __( '%1$s × %2$d', 'casoware-custom-choices' ), $names[ $path ], $units ),
-			array_keys( $stocked ),
-			$stocked
-		);
-
 		/* translators: %s: names of products with their units. */
-		return sprintf( __( 'Back into stock: %s', 'casoware-custom-choices' ), implode( ', ', $goods ) );
+		return sprintf( __( 'Back into stock: %s', 'casoware-custom-choices' ), RefundText::goods( $stocked, $names ) );
 	}
 
 	private static function rest( Preview $preview ): string {

@@ -18,7 +18,7 @@ final readonly class Preview {
 
 	/**
 	 * @param array<string, Share>    $shares    By path, in the order of the lines.
-	 * @param array<string, int>      $stocked   Units that go back into stock, by path.
+	 * @param array<string, int>      $stocked   Units that are in stock afterwards, by path. See Restock::of().
 	 * @param array<string, Obstacle> $obstacles Why others do not, by path.
 	 */
 	public function __construct(
