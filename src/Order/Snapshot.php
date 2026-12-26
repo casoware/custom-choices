@@ -123,6 +123,15 @@ final readonly class Snapshot {
 	}
 
 	/**
+	 * Whether it was made of this version of a group with this plan, prices included. Nobody knows after a private answer
+	 * was removed.
+	 */
+	public function is_of( Group $group, Plan $plan ): bool {
+		return $this->group_id() === $group->id && $this->group_revision() === $group->version
+			&& null !== $plan->quote_fingerprint && ( $this->data['quoteFingerprint'] ?? null ) === $plan->quote_fingerprint;
+	}
+
+	/**
 	 * @return array<string, array<string, mixed>> By path, the host first.
 	 */
 	public function lines(): array {

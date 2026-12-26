@@ -16,6 +16,7 @@ use WC_Order;
 use WC_Order_Item_Fee;
 use WC_Order_Item_Product;
 use WC_Order_Item_Shipping;
+use WeakMap;
 
 /**
  * Writes the groups of the cart into the order, in the classic checkout and in the Store API.
@@ -23,6 +24,9 @@ use WC_Order_Item_Shipping;
  * Both create an order again from the cart: a draft after a change, and an unpaid order when the customer tries
  * again. The items are new ones then, so the snapshots are written again each time and those of groups that are no
  * longer in the order go.
+ *
+ * With an unchanged cart, the Store API keeps the items of an unpaid order. When staff changed them since, the customer
+ * pays what staff left, as for ordinary products, and the record stays what was bought. See earlier().
  *
  * The plan is the one that the checkout just confirmed and that the rows of the cart were charged with. When items
  * and plan do not say the same, there is no order: a receipt that names other goods or amounts than were paid is
@@ -42,13 +46,22 @@ final readonly class Recorder {
 		'taxes'        => 'line_tax_data',
 	);
 
+	/** Properties of an item that WooCommerce does not touch when it goes on with an order. */
+	private const KEPT = array( 'product_id', 'variation_id', 'quantity', 'subtotal', 'total' );
+
+	/** @var WeakMap<WC_Order_Item_Product, true> Items that this request made or changed. */
+	private WeakMap $changed;
+
 	public function __construct(
 		private GroupCart $cart,
 		private SnapshotRepository $snapshots,
-	) {}
+	) {
+		$this->changed = new WeakMap();
+	}
 
 	public function register(): void {
 		add_action( 'woocommerce_checkout_create_order_line_item', array( $this, 'mark' ), 10, 3 );
+		add_action( 'woocommerce_before_order_item_object_save', array( $this, 'note_changed' ) );
 
 		// After other extensions have changed the order.
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'record_classic' ), PHP_INT_MAX );
@@ -76,6 +89,13 @@ final readonly class Recorder {
 		}
 
 		self::refuse( 'unknown' );
+	}
+
+	/** An item forgets its changes when it is saved, and WooCommerce saves the order before it can be recorded. */
+	public function note_changed( mixed $item ): void {
+		if ( $item instanceof WC_Order_Item_Product && self::has_changes( $item ) ) {
+			$this->changed[ $item ] = true;
+		}
 	}
 
 	/**
@@ -113,17 +133,80 @@ final readonly class Recorder {
 				throw $group->assessment->reason->denial();
 			}
 
-			$plan   = $group?->assessment?->offer?->plan;
-			$totals = null === $group || null === $plan || GroupState::Ok !== $group->state() ? null : self::totals( $group, $plan, $own, $copied, $paid );
+			$plan     = GroupState::Ok === $group?->state() ? $group->assessment?->offer?->plan : null;
+			$totals   = null === $group || null === $plan ? null : self::totals( $group, $plan, $own, $copied, $paid );
+			$snapshot = match ( true ) {
+				null === $group || null === $plan => null,
+				null === $totals                  => $this->earlier( $order, $group, $plan, $own ),
+				default                           => Snapshot::of( $group, $plan, $totals, determine_locale() ),
+			};
 
-			if ( null === $group || null === $plan || null === $totals ) {
+			if ( null === $snapshot ) {
+				$this->let_go( $order );
 				self::refuse( $group_id );
 			}
 
-			$snapshots[] = Snapshot::of( $group, $plan, $totals, determine_locale() );
+			$snapshots[] = $snapshot;
 		}
 
 		$this->snapshots->replace( $order, $snapshots );
+	}
+
+	/**
+	 * The record of an earlier attempt to pay, when somebody changed the items of the order after it.
+	 *
+	 * It takes all of this, and nothing that the request says: the items are the ones that were recorded, this request
+	 * did not touch them, and the cart is still what the record was made from, with the amounts of its rows. They fitted
+	 * the plan and the rows then, so whatever is different now was changed in the order. A shopper cannot do that.
+	 *
+	 * @param array<string, WC_Order_Item_Product> $items By path.
+	 */
+	private function earlier( WC_Order $order, Group $group, Plan $plan, array $items ): ?Snapshot {
+		$snapshot = $this->snapshots->read( $order, $group->id );
+
+		if ( null === $snapshot || ! $snapshot->is_of( $group, $plan ) || ! $this->snapshots->is_recorded( $order, $items ) ) {
+			return null;
+		}
+
+		foreach ( $items as $item ) {
+			if ( isset( $this->changed[ $item ] ) || self::has_changes( $item ) ) {
+				return null;
+			}
+		}
+
+		$lines = $snapshot->lines();
+
+		foreach ( $group->paths as $key => $path ) {
+			$charged = self::charged( self::item_of( WC()->cart->cart_contents[ $key ] ?? array() ), $plan->prices->decimals );
+
+			foreach ( array_keys( self::AMOUNTS ) as $name ) {
+				if ( null === $charged || ( $lines[ $path ]['item'][ $name ] ?? null ) !== $charged[ $name ] ) {
+					return null;
+				}
+			}
+		}
+
+		return $snapshot;
+	}
+
+	private static function has_changes( WC_Order_Item_Product $item ): bool {
+		return array() !== array_intersect_key( $item->get_changes(), array_flip( self::KEPT ) );
+	}
+
+	/**
+	 * The next attempt makes an order of its own from the cart, as after a change of the cart. With this order it would be
+	 * refused again and again, and it stays so: nobody knows any more who changed its items.
+	 */
+	private function let_go( WC_Order $order ): void {
+		if ( 0 === $order->get_id() ) {
+			return;
+		}
+
+		$this->snapshots->disown( $order );
+
+		if ( absint( WC()->session->get( 'store_api_draft_order' ) ) === $order->get_id() ) {
+			WC()->session->set( 'store_api_draft_order', 0 );
+		}
 	}
 
 	/**
@@ -181,8 +264,7 @@ final readonly class Recorder {
 	 * @param array<string, string> $copied See AMOUNTS.
 	 */
 	private static function has_amounts_of( WC_Order_Item_Product $item, array $row, array $copied ): bool {
-		$fresh = new WC_Order_Item_Product();
-		$fresh->set_props( array_map( static fn( string $key ): mixed => $row[ $key ] ?? '', self::AMOUNTS + self::TAXES ) );
+		$fresh = self::item_of( $row );
 
 		foreach ( array_keys( $copied ) as $name ) {
 			$amounts = array_map( static fn( WC_Order_Item_Product $of ): array => map_deep( (array) $of->{"get_$name"}( 'edit' ), 'floatval' ), array( $item, $fresh ) );
@@ -193,6 +275,18 @@ final readonly class Recorder {
 		}
 
 		return true;
+	}
+
+	/**
+	 * An item with the amounts that WooCommerce would give it.
+	 *
+	 * @param array<string, mixed> $row Of the cart.
+	 */
+	private static function item_of( array $row ): WC_Order_Item_Product {
+		$item = new WC_Order_Item_Product();
+		$item->set_props( array_map( static fn( string $key ): mixed => $row[ $key ] ?? '', self::AMOUNTS + self::TAXES ) );
+
+		return $item;
 	}
 
 	/**

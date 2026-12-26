@@ -34,6 +34,19 @@ Orders that come over the REST API or from another plugin, such as those of a ma
 
 The same state is noted once, however often the order is saved, and also when the other system stores only the item. The checkout, **Order again** and refunds are not affected.
 
+### An unpaid order that the customer pays later
+
+When a payment failed, or the customer came back without paying, you can change the order before the next attempt. What the customer pays then is decided by WooCommerce, for configured products as for any other:
+
+| The customer pays | Amount |
+|---|---|
+| On the payment page of the order | What the order says now |
+| In the Checkout block, with the same cart | What the order says now. The block still shows the amount of the cart, so tell the customer about a change, above all when the order costs more. |
+| In the Checkout block, after the cart, a coupon or the address changed | What the cart says, in a new order. The changed order stays unpaid. |
+| In the classic checkout | What the cart says. The items of the order are made again from it. |
+
+The record stays what the customer had bought before your change. The pick list and the build sheet name the units, parts and products that differ, and after a change of an amount, or a deleted part, [the refund](refunds.md#refunds-that-were-made-elsewhere) is that of WooCommerce. Stock is taken for the items as they are when the order is paid.
+
 ## Order again
 
 The button **Order again** of WooCommerce puts the ordinary items of the order into the cart. A configured product waits above the cart until the customer has reviewed it, because its price, stock and choices can have changed.
@@ -53,9 +66,9 @@ The button **Order again** of WooCommerce puts the ordinary items of the order i
 
 ## Good to know
 
-- The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason.
+- The record is made when the order is created, from the same calculation that the customer paid. When another extension changes the items or their amounts in between, the checkout stops with a message and the log names the reason. The next attempt starts with a new order from the cart.
 - The record says for each part what the customer paid after coupons, the tax by rate included, rounded to the smallest coin. Together with the other items and shipping, these amounts are the total of the order, also when the shop rounds taxes only once for the whole order. [Refunds](refunds.md) start from them.
-- WooCommerce creates the items of an unpaid order again when the cart changed. The record is then replaced as well.
+- WooCommerce creates the items of an unpaid order again when the cart changed. The record is then replaced as well. With the same cart, the Checkout block keeps the items, and [your changes to them](#an-unpaid-order-that-the-customer-pays-later).
 - When staff delete items, the record of the purchase stays.
 - The record is stored in the order metadata `_cwchoice_snapshot_…`, private answers included. The REST API and the webhooks of WooCommerce [hand it out with the order](#what-people-see). [Erasure and retention](operate.md#personal-data) remove them.
 - Extensions that write their own emails or order pages show the items without the indentation. The answers appear wherever an extension uses the function of WooCommerce for item metadata.

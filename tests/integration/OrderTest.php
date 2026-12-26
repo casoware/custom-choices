@@ -8,6 +8,7 @@ use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Casoware\CustomChoices\Engine\Json;
 use Casoware\CustomChoices\Order\Snapshot;
 use Casoware\CustomChoices\Order\SnapshotRepository;
+use Casoware\CustomChoices\Tests\Doubles\Log;
 use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
@@ -333,6 +334,59 @@ final class OrderTest extends StoreTestCase {
 		$this->assertCount( 1, $this->placed_orders() );
 		$this->assertSame( $before, $this->snapshot( $order, $group->id )->to_json() );
 		$this->assertCount( 5, ( new SnapshotRepository() )->items( $order )[ $group->id ] );
+	}
+
+	/** With the same cart, WooCommerce goes on with the lines of the unpaid order. Only staff can have changed them. */
+	public function test_what_staff_left_of_an_unpaid_order_can_be_paid(): void {
+		DefinitionStore::publish( 'cable@7' );
+		$this->use_double( 'gateway', 'declined_once' );
+		$snapshots = new SnapshotRepository();
+		$decline   = function () use ( $snapshots ): array {
+			$group = LiveCart::add( Selections::cable() );
+			$this->next_request();
+			$this->assertSame( 'The payment was declined.', $this->submit( 'Store API', 'cwchoice_test' ) );
+			$this->next_request();
+			$orders = $this->placed_orders();
+			$order  = end( $orders );
+
+			return array( $group->id, $order, $snapshots->items( $order )[ $group->id ] );
+		};
+
+		list( $group, $order, $items ) = $decline();
+
+		$before = $this->snapshot( $order, $group )->to_json();
+		$items['host']->set_total( '60' );
+		$items['host']->save();
+		$order->remove_item( $items['sleeve']->get_id() );
+		$order->save();
+		$paid = $this->place( 'Store API', 'cwchoice_test' );
+
+		$this->assertSame( $order->get_id(), $paid->get_id() );
+		$this->assertSame( array( 'host', 'length', 'setup', 'offer' ), array_keys( $snapshots->items( $paid )[ $group ] ) );
+		$this->assertSame( '60', $snapshots->items( $paid )[ $group ]['host']->get_total() );
+		$this->assertSame( $before, $this->snapshot( $paid, $group )->to_json(), 'The record is what was bought' );
+
+		// An extension does the same during the second attempt: refused, and the attempt after it costs what the cart says.
+		WC()->cart->empty_cart();
+		list( $group, $order ) = $decline();
+
+		$lower = static function ( WC_Order $order ): void {
+			foreach ( ( new SnapshotRepository() )->items( $order ) as $items ) {
+				$items['host']->set_total( '1' );
+				$items['host']->save();
+			}
+		};
+		add_action( 'woocommerce_store_api_checkout_update_order_meta', $lower );
+		$this->assertStringContainsString( 'Your cart changed while the order was created', $this->submit( 'Store API', 'cwchoice_test' ) );
+		remove_action( 'woocommerce_store_api_checkout_update_order_meta', $lower );
+		$this->next_request();
+		$this->assertSame( 'The payment was declined.', $this->submit( 'Store API', 'cwchoice_test' ), 'The first attempt of an order of its own' );
+
+		$orders = $this->placed_orders();
+		$last   = end( $orders );
+		$this->assertNotSame( $order->get_id(), $last->get_id() );
+		$this->assertSame( WC()->cart->get_total( 'edit' ), $last->get_total( 'edit' ) );
+		$this->assertSame( array( 'decline', 'charge', 'decline', 'decline' ), array_column( Log::read( 'gateway' ), 'event' ) );
 	}
 
 	#[DataProvider( 'channels' )]

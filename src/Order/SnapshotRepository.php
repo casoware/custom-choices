@@ -22,6 +22,12 @@ final class SnapshotRepository {
 	public const HAS_PRIVATE = '_cwchoice_has_private';
 
 	/**
+	 * Order metadata: IDs of the items that the snapshots were made from. WooCommerce gives new ones to items that it
+	 * creates again. None from the classic checkout, which records before the items are stored and always creates them again.
+	 */
+	private const ITEMS = '_cwchoice_recorded_items';
+
+	/**
 	 * @return Snapshot|null Null when there is none, or none that this version can read.
 	 */
 	public function read( WC_Abstract_Order $order, string $group_id ): ?Snapshot {
@@ -122,7 +128,24 @@ final class SnapshotRepository {
 	}
 
 	/**
-	 * Give the order exactly these snapshots. They are stored together with the order.
+	 * Whether the snapshots of the order were made from these items. They can have been changed since.
+	 *
+	 * @param array<string, WC_Order_Item_Product> $items
+	 */
+	public function is_recorded( WC_Order $order, array $items ): bool {
+		$recorded = $order->get_meta( self::ITEMS );
+
+		return is_array( $recorded ) && array() === array_diff( array_map( static fn( WC_Order_Item_Product $item ): int => $item->get_id(), $items ), $recorded );
+	}
+
+	/** From now on the items of the order count as others than those that were recorded. This is stored at once. */
+	public function disown( WC_Order $order ): void {
+		$order->delete_meta_data( self::ITEMS );
+		$order->save_meta_data();
+	}
+
+	/**
+	 * Give the order exactly these snapshots, made from the items that it has now. They are stored together with the order.
 	 *
 	 * @param list<Snapshot> $snapshots
 	 */
@@ -141,6 +164,15 @@ final class SnapshotRepository {
 
 		foreach ( $new as $key => $json ) {
 			$order->update_meta_data( $key, $json );
+		}
+
+		$items = array_merge( ...array_map( 'array_values', array_values( $this->items( $order ) ) ) );
+		$ids   = array_values( array_filter( array_map( static fn( WC_Order_Item_Product $item ): int => $item->get_id(), $items ) ) );
+
+		if ( array() !== $ids ) {
+			$order->update_meta_data( self::ITEMS, $ids );
+		} else {
+			$order->delete_meta_data( self::ITEMS );
 		}
 
 		if ( array() !== array_filter( $snapshots, static fn( Snapshot $snapshot ): bool => $snapshot->has_private() ) ) {
