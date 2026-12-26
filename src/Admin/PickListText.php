@@ -106,6 +106,35 @@ final class PickListText {
 		);
 	}
 
+	/**
+	 * That a refund is open: the money may be gone, and the units are still on the list.
+	 *
+	 * @param string|null $build ID of the build that is asked about. Null for all of the order.
+	 * @return list<string>
+	 */
+	public static function open_refunds( OrderSheet $sheet, ?string $build = null ): array {
+		$texts = array();
+
+		foreach ( $sheet->builds as $made ) {
+			if ( in_array( $made->id, $sheet->open_refunds, true ) && in_array( $build, array( null, $made->id ), true ) ) {
+				$texts[] = sprintf(
+					/* translators: 1: name of a configured product, 2: number of an order. */
+					__( 'A refund of %1$s is not finished, and the money may be paid back already. Look at order #%2$s before you go on.', 'casoware-custom-choices' ),
+					implode( ', ', array_filter( array( $made->name, null === $build ? self::build( $sheet, $made->id ) : '' ) ) ),
+					$sheet->number
+				);
+			}
+		}
+
+		// What it was for is not in the order any more.
+		if ( null === $build && array() !== $sheet->lines && array() !== array_diff( $sheet->open_refunds, array_column( $sheet->builds, 'id' ) ) ) {
+			/* translators: %s: number of an order. */
+			$texts[] = sprintf( __( 'A refund in this order is not finished. Look at order #%s before you go on.', 'casoware-custom-choices' ), $sheet->number );
+		}
+
+		return $texts;
+	}
+
 	/** Whether an older sheet is out of date, or nobody knows. */
 	public static function is_corrected( OrderSheet $sheet ): bool {
 		return 1 !== $sheet->revision;

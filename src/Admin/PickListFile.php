@@ -109,7 +109,7 @@ final readonly class PickListFile {
 			}
 
 			$date  = $sheet->created?->date( 'Y-m-d' ) ?? '';
-			$notes = array( implode( "\n", array( ...PickListText::correction( $sheet ), ...$sheet->notes ) ), $sheet->revision ?? '' );
+			$notes = array( implode( "\n", array( ...PickListText::correction( $sheet ), ...PickListText::open_refunds( $sheet ), ...$sheet->notes ) ), $sheet->revision ?? '' );
 
 			$builds = array_column( $sheet->builds, null, 'id' );
 

@@ -9,6 +9,7 @@ use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\ItemMeta;
 use Casoware\CustomChoices\Order\Snapshot;
 use Casoware\CustomChoices\Order\SnapshotRepository;
+use Closure;
 use WC_Order;
 use WC_Order_Item_Product;
 use WC_Product;
@@ -35,7 +36,10 @@ final readonly class PickList {
 	/** Metadata of the order with the record of a group, whose ID follows. See SnapshotRepository. */
 	private const SNAPSHOT = '_cwchoice_snapshot_';
 
-	public function __construct( private SnapshotRepository $snapshots ) {}
+	/**
+	 * @param (Closure(WC_Order): list<string>)|null $open_refunds IDs of the builds with a refund that nobody has settled.
+	 */
+	public function __construct( private SnapshotRepository $snapshots, private ?Closure $open_refunds = null ) {}
 
 	public function of( WC_Order $order ): OrderSheet {
 		$returned = Returned::of( $order );
@@ -114,7 +118,7 @@ final readonly class PickList {
 			$notes[] = __( 'There is nothing to pick for this order.', 'casoware-custom-choices' );
 		}
 
-		return new OrderSheet( (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes );
+		return new OrderSheet( (string) $order->get_order_number(), $order->get_date_created(), $order->get_status(), $lines, $made, $notes, open_refunds: null === $this->open_refunds ? array() : ( $this->open_refunds )( $order ) );
 	}
 
 	/** Whether a configured product was bought with the order, also when staff have taken it out since. */

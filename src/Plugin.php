@@ -88,6 +88,7 @@ use Casoware\CustomChoices\Quote\ImpactReport;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Refund\Accounts;
+use Casoware\CustomChoices\Refund\Attempts;
 use Casoware\CustomChoices\Refund\RefundPlanner;
 use Casoware\CustomChoices\Refund\Restocking;
 use Casoware\CustomChoices\Refund\ScheduleRepository;
@@ -129,6 +130,7 @@ use Casoware\CustomChoices\Storefront\Reviews;
 use Casoware\CustomChoices\Storefront\Shortcode;
 use Closure;
 use Throwable;
+use WC_Order;
 use WC_Order_Item;
 
 /**
@@ -246,7 +248,7 @@ final class Plugin {
 	private static function start_picking( SnapshotRepository $snapshots, Leases $leases ): void {
 		require_once __DIR__ . '/Fulfillment/WorkOrderFunction.php';
 
-		$work_orders = new WorkOrders( new PickList( $snapshots ), $leases );
+		$work_orders = new WorkOrders( new PickList( $snapshots, static fn( WC_Order $order ): array => array_column( Attempts::of( $order ), 'group' ) ), $leases );
 		$waiting     = new PickOrders( $work_orders );
 
 		( new WorkOrderEvents( $work_orders ) )->register();

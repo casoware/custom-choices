@@ -89,6 +89,8 @@ Prices, names and addresses of customers are on none of them. Private answers ar
 A sheet says in a box when something needs a look:
 
 - Units were refunded, or money was refunded without saying for what.
+- A [refund](refunds.md) of a configured product was interrupted, and nobody has settled it. Nothing is off the list for it, although the money may be paid back already: look at the order first.
+- The main product was refunded or removed, and its parts were not. The build sheet then says that nothing is to be built and does not list them. They stay on the pick list, because the customer still gets them.
 - Somebody removed, added or changed an item after the purchase.
 - The record of the purchase cannot be read. The items of the order are listed then, and you have to check them yourself.
 - There is nothing to pick, for example because everything was refunded.

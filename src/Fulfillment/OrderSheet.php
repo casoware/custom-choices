@@ -17,6 +17,8 @@ final readonly class OrderSheet {
 	 * @param int|null       $revision How often it has changed what there is to pick and to build, from 1. Null when it
 	 *                                 could not be found out.
 	 * @param array<int, list<WorkOrderChange>> $changes What came with a revision, by its number, the latest first.
+	 * @param list<string>   $open_refunds IDs of the builds with a refund that nobody has settled. The order may not have
+	 *                                     them any more. It is for people and no part of the revision.
 	 */
 	public function __construct(
 		public string $number,
@@ -27,9 +29,10 @@ final readonly class OrderSheet {
 		public array $notes,
 		public ?int $revision = null,
 		public array $changes = array(),
+		public array $open_refunds = array(),
 	) {}
 
 	public function at( WorkOrderRevision $revision ): self {
-		return new self( $this->number, $this->created, $this->status, $this->lines, $this->builds, $this->notes, $revision->number, $revision->changes );
+		return new self( $this->number, $this->created, $this->status, $this->lines, $this->builds, $this->notes, $revision->number, $revision->changes, $this->open_refunds );
 	}
 }

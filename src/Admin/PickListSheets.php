@@ -66,7 +66,7 @@ final class PickListSheets {
 	 * @param bool             $is_alone Whether the notes of the orders are nowhere else.
 	 */
 	private static function total( array $sheets, bool $is_alone ): void {
-		$noted = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() !== $sheet->notes || PickListText::is_corrected( $sheet ) );
+		$noted = array_filter( $sheets, static fn( OrderSheet $sheet ): bool => array() !== $sheet->notes || array() !== PickListText::open_refunds( $sheet ) || PickListText::is_corrected( $sheet ) );
 		$title = sprintf(
 			/* translators: %d: number of orders. */
 			_n( 'Total of %d order', 'Total of %d orders', count( $sheets ), 'casoware-custom-choices' ),
@@ -101,7 +101,7 @@ final class PickListSheets {
 		echo '<section class="cwchoice-sheet cwchoice-order">';
 		printf( '<header><h2>%s</h2><p>%s</p></header>', esc_html( $title ), esc_html( self::facts( $sheet ) ) );
 		self::correction( PickListText::correction( $sheet ) );
-		self::notes( $sheet->notes );
+		self::notes( array( ...PickListText::open_refunds( $sheet ), ...$sheet->notes ) );
 
 		if ( array() !== $sheet->lines ) {
 			self::open_table( self::heading( $sheet, $title ), array( __( 'Units', 'casoware-custom-choices' ), __( 'SKU', 'casoware-custom-choices' ), __( 'Product', 'casoware-custom-choices' ), __( 'For', 'casoware-custom-choices' ) ) );
@@ -138,14 +138,29 @@ final class PickListSheets {
 
 		echo '</dl>';
 		self::correction( PickListText::correction( $sheet, $build->id ) );
-		self::notes( $build->notes );
-		self::parts( $title, $build );
+		$is_idle = self::is_idle( $build );
+		self::notes(
+			array(
+				...( $is_idle ? array( __( 'Nothing is to be built: the main product was refunded or taken out of the order. What the customer still gets of its parts is on the pick list.', 'casoware-custom-choices' ) ) : array() ),
+				...PickListText::open_refunds( $sheet, $build->id ),
+				...$build->notes,
+			)
+		);
+
+		if ( ! $is_idle ) {
+			self::parts( $title, $build );
+		}
 
 		if ( array() !== $build->answers ) {
 			self::answers( $title, $build->answers );
 		}
 
 		echo '</section>';
+	}
+
+	/** Whether parts are left without a main product. When nothing at all is left, the notes of the build say so. */
+	private static function is_idle( Build $build ): bool {
+		return $build->is_known && 0 === $build->quantity && array() !== array_filter( $build->parts, static fn( PickLine $part ): bool => $part->units > 0 );
 	}
 
 	/**
