@@ -92,6 +92,24 @@ final class ImportForm {
 		echo '</ul>';
 	}
 
+	/** Where to repair a product: its form, the one of its variable product, or the trash. */
+	public static function repair( ?int $product_id ): void {
+		$family  = null !== $product_id && 'product_variation' === get_post_type( $product_id ) ? (int) wp_get_post_parent_id( $product_id ) : (int) $product_id;
+		$is_gone = 'trash' === get_post_status( $family );
+		$link    = 0 === $family ? '' : ( $is_gone ? admin_url( 'edit.php?post_type=product&post_status=trash' ) : (string) get_edit_post_link( $family ) );
+
+		if ( '' !== $link ) {
+			$created = absint( $_GET['created'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- Only marks a link.
+			printf(
+				' <a href="%s" target="_blank"%s>%s<span class="screen-reader-text"> %s</span></a>',
+				esc_url( $link ),
+				$created === $product_id ? ' data-cwchoice-created' : '',
+				$is_gone ? esc_html__( 'Open the trash', 'casoware-custom-choices' ) : esc_html__( 'Edit the product', 'casoware-custom-choices' ),
+				esc_html__( '(opens in a new tab)', 'casoware-custom-choices' )
+			);
+		}
+	}
+
 	public static function badge( string $text, string $tone ): void {
 		printf( '<span class="cwchoice-badge is-%s">%s</span>', esc_attr( $tone ), esc_html( $text ) );
 	}

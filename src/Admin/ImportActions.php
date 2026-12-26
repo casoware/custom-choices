@@ -35,7 +35,11 @@ final readonly class ImportActions {
 	/** Entries that were refused, for the next page. */
 	private const REFUSED = 'cwchoice_import_refused_';
 
-	public function __construct( private Importer $importer ) {}
+	private ImportMany $many;
+
+	public function __construct( private Importer $importer ) {
+		$this->many = new ImportMany( $importer );
+	}
 
 	public function register(): void {
 		add_action( 'admin_post_' . ImportForm::ACTION, array( $this, 'handle' ) );
@@ -106,6 +110,7 @@ final readonly class ImportActions {
 			'source'    => $this->read_source(),
 			'scope'     => $this->declare_scope(),
 			'many'      => $this->treat_many(),
+			'switch_many' => $this->switch_many(),
 			'download'  => $this->download(),
 			'decide'    => $this->decide( $host_id ),
 			'approve'   => $this->approve( $host_id ),
@@ -155,32 +160,44 @@ final readonly class ImportActions {
 		return array( 'success', array( __( 'The answer is saved. Products that were approved with another answer have to be approved again.', 'casoware-custom-choices' ) ) );
 	}
 
-	/** @return array{string, list<string>} */
+	/** @return array{0: string, 1: list<string>, 2?: string} */
 	private function treat_many(): array {
-		$seen = array_filter( array_combine( array_map( absint( ... ), array_keys( self::map( 'seen' ) ) ), self::map( 'seen' ) ), is_string( ... ) );
+		$operation = self::text( 'many' );
+		$chosen    = self::ids( 'chosen' );
+		$to        = ImportPage::url( page: max( 1, absint( self::text( 'paged' ) ) ) );
 
-		if ( array() === $seen ) {
-			return array( 'warning', array( __( 'Choose at least one product. Only products without anything to do can be chosen.', 'casoware-custom-choices' ) ) );
+		if ( array() === $chosen ) {
+			return array( 'warning', array( __( 'Tick at least one product in the list first.', 'casoware-custom-choices' ) ), $to );
 		}
 
-		if ( 'approve' === self::text( 'many' ) ) {
-			$this->importer->approve( $seen );
-
-			/* translators: %d: number of products. */
-			return array( 'success', array( sprintf( _n( '%d product is approved. Shoppers see no change.', '%d products are approved. Shoppers see no change.', count( $seen ), 'casoware-custom-choices' ), count( $seen ) ) ) );
+		if ( in_array( $operation, ImportMany::SWITCHING, true ) ) {
+			ImportMany::keep( $chosen );
+			self::go( add_query_arg( 'ask', $operation, $to ) );
 		}
 
-		$stored = count( $this->importer->apply( array_keys( $seen ) ) );
+		if ( ! in_array( $operation, array( ImportMany::APPROVE, ImportMany::PREPARE, ImportMany::BOTH ), true ) ) {
+			self::forbid();
+		}
 
-		$text = 0 === $stored
-			? __( 'The new options were prepared before. Nothing has changed.', 'casoware-custom-choices' )
-			: sprintf(
-				/* translators: %d: number of products. */
-				_n( 'The new options of %d product are prepared. Shoppers still see the old dropdowns.', 'The new options of %d products are prepared. Shoppers still see the old dropdowns.', $stored, 'casoware-custom-choices' ),
-				$stored
-			);
+		return array( ...$this->many->run( $operation, $chosen, $chosen, array_filter( self::map( 'seen' ), is_string( ... ) ) ), $to . '#cwchoice-products' );
+	}
 
-		return array( 'success', array( $text ) );
+	/** @return array{0: string, 1: list<string>, 2?: string} */
+	private function switch_many(): array {
+		$operation = self::text( 'way' );
+		$carts     = array_map( absint( ... ), self::map( 'going' ) );
+		$chosen    = self::ids( 'chosen' );
+		$to        = ImportPage::url( page: max( 1, absint( self::text( 'paged' ) ) ) );
+
+		if ( ! in_array( $operation, ImportMany::SWITCHING, true ) ) {
+			self::forbid();
+		}
+
+		if ( array_sum( $carts ) > 0 && '1' !== self::text( 'carts' ) ) {
+			$carts = array_fill_keys( array_keys( $carts ), 0 );
+		}
+
+		return array( ...$this->many->run( $operation, array_map( absint( ... ), array_keys( $carts ) ), $chosen, carts: $carts ), $to . '#cwchoice-products' );
 	}
 
 	private function download(): never {
@@ -495,6 +512,15 @@ final readonly class ImportActions {
 		$value = $_POST[ $name ] ?? array(); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- See text().
 
 		return is_array( $value ) ? map_deep( wp_unslash( $value ), 'sanitize_text_field' ) : array();
+	}
+
+	/**
+	 * Products that a form names.
+	 *
+	 * @return list<int>
+	 */
+	private static function ids( string $name ): array {
+		return array_values( array_unique( array_filter( array_map( absint( ... ), array_filter( self::map( $name ), is_string( ... ) ) ) ) ) );
 	}
 
 	private static function go( string $to ): never {

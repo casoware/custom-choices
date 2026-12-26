@@ -6,6 +6,7 @@ namespace Casoware\CustomChoices\Tests\Integration;
 
 use Casoware\CustomChoices\Admin\ImportActions;
 use Casoware\CustomChoices\Admin\ImportForm;
+use Casoware\CustomChoices\Admin\ImportMany;
 use Casoware\CustomChoices\Cart\GroupState;
 use Casoware\CustomChoices\Engine\Selection;
 use Casoware\CustomChoices\Import\Decision;
@@ -354,6 +355,77 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->assertInstanceOf( WC_Order_Item_Product::class, $item );
 		$this->assertSame( array( $plain, 'PLAIN-ENDS', '10' ), array( $item->get_variation_id(), $item->get_product()->get_sku(), $item->get_total() ) );
 		$this->assertSame( 3, wc_get_product( $plain )->get_stock_quantity() );
+	}
+
+	public function test_several_products_go_live_and_come_back_each_by_itself(): void {
+		$parts = array();
+		$hosts = array();
+		$ones  = array();
+
+		foreach ( array( 'First', 'Middle', 'Last' ) as $name ) {
+			list( $host, $one ) = $this->family( $name, 'Length', array( '1 m' => '20.00' ), 'retail' );
+			list( $kit, $part ) = $this->family( "$name part", 'Kind', array( 'A' => '7.00' ), 'component_only' );
+			$hosts[]            = $host;
+			$ones[ $host ]      = $one;
+			$parts[ $host ]     = array( $kit, $part );
+			ImportStore::put(
+				$host,
+				array(
+					ImportStore::group(
+						array(
+							'fieldId'   => '27',
+							'required'  => true,
+							'default'   => '',
+							'priceType' => 'quantity_based',
+							'options'   => array( array( 'With it', '5.00', 1 ) ),
+						)
+					),
+				)
+			);
+			$this->importer->decide( $host, array( '27' => array( Decision::part( 'With it', $kit, $part, 'loose' ) ) ) );
+		}
+
+		list( $first, $middle, $last ) = $hosts;
+		$raw                           = array_map( static fn( int $id ): ?string => ImportStore::raw( $id, ImportStore::LEGACY ), $hosts );
+		$many                          = new ImportMany( $this->importer );
+		$states                        = fn(): array => array_map( $this->status_of( ... ), $hosts );
+		$done                          = static fn(): array => array_column( ImportMany::kept()[1], 'is_done' );
+		$plans                         = $this->importer->plan( $hosts )->hosts;
+		$seen                          = array_column( $plans, 'digest', 'id' );
+		$many->run( ImportMany::BOTH, $hosts, $hosts, $seen );
+		$this->assertSame( array( HostState::APPLIED, HostState::APPLIED, HostState::APPLIED ), $states() );
+
+		wp_update_post(
+			array(
+				'ID'          => $parts[ $middle ][0],
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertSame( 'warning', $many->run( ImportMany::GO_LIVE, $hosts, $hosts )[0] );
+		$this->assertSame( array( true, false, true ), $done() );
+		$this->assertSame( $hosts, ImportMany::kept()[0], 'All of them are still ticked.' );
+		$this->assertStringContainsString( 'Middle part is still a draft', ImportMany::kept()[1][ $middle ]['text'] );
+		$this->assertSame( array( HostState::ACTIVE, HostState::APPLIED, HostState::ACTIVE ), $states() );
+		$this->assertSame( $raw[1], ImportStore::raw( $middle, ImportStore::LEGACY ) );
+
+		$this->be_customer();
+
+		foreach ( array_column( $plans, 'source', 'id' ) as $host => $source ) {
+			if ( $host !== $middle ) {
+				$answer = array( DocumentBuilder::node_id( $source->groups[0] ) => DocumentBuilder::option_id( $source->groups[0], $source->groups[0]->options[0] ) );
+				LiveCart::add( Selection::of( $host, $ones[ $host ], array( 'length' => '1 m' ), 1, DocumentBuilder::key( $host ) . '@1', $answer, array(), array() )->canonical_json() );
+			}
+		}
+
+		$this->next_request();
+		$this->assertSame( array( array( 2000, 500 ), array( 2000, 500 ) ), array_map( static fn( array $rows ): array => array_column( $rows, 3 ), array_values( LiveCart::rows() ) ) );
+
+		$this->be_manager();
+		$many->run( ImportMany::GO_BACK, array( $first, $last ), $hosts, carts: array( $first => 1 ) );
+		$this->assertSame( array( true, false ), $done(), 'Nobody was asked about the open cart with the last one.' );
+		$many->run( ImportMany::GO_BACK, array( $first, $last ), $hosts, carts: array( $last => 1 ) );
+		$this->assertSame( array( true, true ), $done(), 'The first one is back already.' );
+		$this->assertSame( $raw, array_map( static fn( int $id ): ?string => ImportStore::raw( $id, ImportStore::LEGACY ), $hosts ) );
 	}
 
 	/** @param string $value Empty for any. */

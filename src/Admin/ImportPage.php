@@ -24,10 +24,13 @@ final class ImportPage {
 
 	private readonly ImportHost $host;
 
+	private readonly ImportMany $many;
+
 	public function __construct( Importer $importer ) {
 		$this->actions = new ImportActions( $importer );
 		$this->list    = new ImportList( $importer );
 		$this->host    = new ImportHost( $importer );
+		$this->many    = new ImportMany( $importer );
 	}
 
 	public function register(): void {
@@ -41,14 +44,20 @@ final class ImportPage {
 	}
 
 	public function render(): void {
-		$host_id = absint( $_GET['host'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- Only shows it.
+		// phpcs:disable WordPress.Security.NonceVerification -- Only shows it.
+		$host_id = absint( $_GET['host'] ?? 0 );
+		$page    = max( 1, absint( $_GET['paged'] ?? 1 ) );
+		$asks    = sanitize_key( $_GET['ask'] ?? '' );
+		// phpcs:enable
 
 		echo '<div class="wrap cwchoice-import">';
 
 		if ( $host_id > 0 ) {
 			$this->host->render( $host_id );
+		} elseif ( in_array( $asks, ImportMany::SWITCHING, true ) ) {
+			$this->many->render( $asks, $page );
 		} else {
-			$this->list->render( max( 1, absint( $_GET['paged'] ?? 1 ) ) ); // phpcs:ignore WordPress.Security.NonceVerification -- Only shows it.
+			$this->list->render( $page );
 		}
 
 		echo '</div>';

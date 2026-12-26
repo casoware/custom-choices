@@ -28,7 +28,7 @@ final readonly class ImportHost {
 		$plan  = $this->importer->plan( array( $id ) );
 		$host  = $plan->host( $id );
 		$state = $this->importer->states( array( $id ) )[ $id ];
-		$hold  = null === $host || HostState::APPLIED !== $state->status() ? array() : array( ...ImportPlan::scope_problems( $plan->scope, $plan->global_count ), ...array_filter( $host->problems, static fn( Problem $problem ): bool => in_array( $problem->reason, array( 'part_not_ready', 'global_group' ), true ) ), ...$this->importer->missing( $host ) );
+		$hold  = null === $host || HostState::APPLIED !== $state->status() ? array() : $this->importer->holding( $plan, $host );
 		$steps = ImportSteps::of( $state, $host, $hold );
 		ImportActions::log_faults( $host->problems ?? array(), $id );
 
@@ -100,9 +100,9 @@ final readonly class ImportHost {
 		if ( null !== $cause && in_array( $cause->reason, array( 'scope_unknown', 'scope_contradicted' ), true ) ) {
 			printf( ' <a href="%s#cwchoice-scope">%s</a>', esc_url( ImportPage::url() ), esc_html__( 'Answer it now', 'casoware-custom-choices' ) );
 		} elseif ( null !== $cause?->number && in_array( $cause->reason, array( 'part_not_ready', 'product_not_ready' ), true ) ) {
-			self::render_repair( $cause->number );
+			ImportForm::repair( $cause->number );
 		} elseif ( $steps->is_left_out() || 'global_group' === $cause?->reason ) {
-			self::render_repair( $id );
+			ImportForm::repair( $id );
 		} else {
 			printf( ' <a href="#%s">%s</a>', esc_attr( $steps->anchor ), esc_html__( 'Show me', 'casoware-custom-choices' ) );
 		}
@@ -414,29 +414,11 @@ final readonly class ImportHost {
 
 		foreach ( $problems as $problem ) {
 			printf( '<li class="is-%s">%s', $problem->is_blocking ? 'blocking' : 'note', esc_html( ImportText::problem( $problem ) ) );
-			self::render_repair( $problem->number );
+			ImportForm::repair( $problem->number );
 			echo '</li>';
 		}
 
 		echo '</ul>';
-	}
-
-	/** Where to repair a product: its form, the one of its variable product, or the trash. */
-	private static function render_repair( ?int $product_id ): void {
-		$family  = null !== $product_id && 'product_variation' === get_post_type( $product_id ) ? (int) wp_get_post_parent_id( $product_id ) : (int) $product_id;
-		$is_gone = 'trash' === get_post_status( $family );
-		$link    = 0 === $family ? '' : ( $is_gone ? admin_url( 'edit.php?post_type=product&post_status=trash' ) : (string) get_edit_post_link( $family ) );
-
-		if ( '' !== $link ) {
-			$created = absint( $_GET['created'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification -- Only marks a link.
-			printf(
-				' <a href="%s" target="_blank"%s>%s<span class="screen-reader-text"> %s</span></a>',
-				esc_url( $link ),
-				$created === $product_id ? ' data-cwchoice-created' : '',
-				$is_gone ? esc_html__( 'Open the trash', 'casoware-custom-choices' ) : esc_html__( 'Edit the product', 'casoware-custom-choices' ),
-				esc_html__( '(opens in a new tab)', 'casoware-custom-choices' )
-			);
-		}
 	}
 
 	/**
@@ -450,7 +432,7 @@ final readonly class ImportHost {
 		foreach ( $problems as $problem ) {
 			$group = $groups[ $problem->path ];
 			printf( '<li class="is-%s"><strong>%s</strong> %s', $is_blocking ? 'blocking' : 'note', esc_html( "$group->name: {$group->options[ $problem->options[0] ]->label}" ), esc_html( ImportText::problem( $problem ) ) );
-			self::render_repair( $problem->number );
+			ImportForm::repair( $problem->number );
 			echo '</li>';
 		}
 	}
@@ -479,7 +461,7 @@ final readonly class ImportHost {
 
 			foreach ( ImportText::lines( $others ) as list( $line, $problem ) ) {
 				printf( '<li class="is-%s">%s', $is_blocking ? 'blocking' : 'note', esc_html( $line ) );
-				self::render_repair( $problem->number );
+				ImportForm::repair( $problem->number );
 				echo '</li>';
 			}
 

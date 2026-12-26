@@ -16,7 +16,7 @@ Open **Casoware → Custom Choices → Import dropdowns**. You need the right to
 | **Prepare** | The new options for the product are made ready. No new product is made. | The old dropdowns |
 | **Go live** | The new options take the place of the old dropdowns. | The new options |
 
-Do the products one at a time, in any order. Each goes live by itself. At the top of a product stand the five steps, with a tick at those that are done, and the one thing to do now: *Next*, with a link to its place, or *Waiting for*, with the cause and a link to repair it. In the list, the line above the products counts where they stand, and the status of each leads to its next step.
+Do the products one at a time, in any order. Each goes live by itself, also when you [take a step for several together](#several-products-together). At the top of a product stand the five steps, with a tick at those that are done, and the one thing to do now: *Next*, with a link to its place, or *Waiting for*, with the cause and a link to repair it. In the list, the line above the products counts where they stand, and the status of each leads to its next step.
 
 ## 1. Say where the dropdowns are
 
@@ -123,7 +123,7 @@ You can download the plan of all products, as a table for a spreadsheet or as JS
 
 **Prepare the new options** gets the new options for this product ready. It makes no new product, and shoppers see no change yet. You can open the new options in the editor and look at the preview. If you change them there, approve and prepare again; this replaces your changes.
 
-In the list you can approve and prepare several products together. The column *Prices* says where you have changed some.
+In the list you can do both for [several products together](#several-products-together). The column *Prices* says where you have changed some.
 
 ## 6. Go live
 
@@ -141,6 +141,20 @@ The product does not go live, and nothing changes, when:
 - the database of the store cannot make both changes in one step
 
 If the server fails in the middle, shoppers see either the old dropdowns or the new options. A minute later the plugin checks the product and clears up. You can also press **Finish or undo it now**.
+
+### Several products together
+
+Go live with one product first, look at it in the shop and place an order. Then do the rest together:
+
+1. Tick the products in the list. The box at the top ticks all that the page shows, a click with the Shift key ticks a range, and *Tick all 12 prepared*, beside a count, ticks exactly those. The number beside the buttons says how many are ticked.
+2. **Approve and prepare** does both steps for each product. There is a button for each step alone, too. A product whose prices could not all be compared has to be approved on its own page.
+3. **Go live with the chosen products** first shows what will happen to each: *goes live*, or *stays as it is* with the cause. Where open carts have some of the products, it names them with the number of carts and asks once. Nothing changes before you confirm.
+
+Each product takes the step by itself, with the same checks as on its own page. When one is refused, it stays as it was, the others go on, and its row says why. A product that has got its first open cart since you were asked is refused, too. The ticks stay for the next step.
+
+A request treats products for about ten seconds. If some are left after that, the screen says how many: they are still ticked, so press the button again.
+
+**Go back to the old dropdowns for the chosen products** works in the same way.
 
 ### Open carts
 

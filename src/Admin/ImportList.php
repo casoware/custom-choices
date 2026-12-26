@@ -12,7 +12,11 @@ use Casoware\CustomChoices\Import\Problem;
 use Casoware\CustomChoices\Import\Source;
 use Casoware\CustomChoices\Import\SourceGroup;
 
-/** The source of an import, what is known about it, and its products. */
+/**
+ * The source of an import, what is known about it, and its products.
+ *
+ * @phpstan-import-type Said from ImportMany
+ */
 final readonly class ImportList {
 	private const PER_PAGE = 20;
 
@@ -47,14 +51,23 @@ final readonly class ImportList {
 			return;
 		}
 
-		self::render_counts( $steps );
+		list( $chosen, $said ) = ImportMany::kept();
+		ImportMany::forget();
+		$shown = array_intersect_key( $steps, array_flip( $some ) );
+		self::render_counts( $steps, $shown );
 		printf( '<p>%s</p>', esc_html__( 'Do the products one at a time, in any order. Each goes live by itself, and you can take each one back.', 'casoware-custom-choices' ) );
 		ImportForm::open( 'many' );
-		$this->render_products( $plan, array_intersect_key( $steps, array_flip( $some ) ) );
+		printf( '<input type="hidden" name="paged" value="%d">', (int) $page );
+		$this->render_products( $plan, $shown, $chosen, $said );
 		printf(
-			'<p class="cwchoice-buttons"><button class="button" name="many" value="approve">%s</button> <button class="button" name="many" value="apply">%s</button></p>',
+			'<p class="cwchoice-buttons"><button class="button" name="many" value="approve">%s</button> <button class="button" name="many" value="apply">%s</button> <button class="button" name="many" value="approve_apply">%s</button> <span role="status" data-cwchoice-ticked="%s"></span></p><p class="cwchoice-buttons"><button class="button" name="many" value="activate">%s</button> <button class="button" name="many" value="roll_back">%s</button></p>',
 			esc_html__( 'Approve the chosen products', 'casoware-custom-choices' ),
-			esc_html__( 'Prepare the new options of the chosen products', 'casoware-custom-choices' )
+			esc_html__( 'Prepare the new options of the chosen products', 'casoware-custom-choices' ),
+			esc_html__( 'Approve and prepare', 'casoware-custom-choices' ),
+			/* translators: %d: number of products. */
+			esc_attr__( 'Ticked: %d', 'casoware-custom-choices' ),
+			esc_html__( 'Go live with the chosen products', 'casoware-custom-choices' ),
+			esc_html__( 'Go back to the old dropdowns for the chosen products', 'casoware-custom-choices' )
 		);
 		ImportForm::close();
 		self::render_pages( $page, $pages );
@@ -75,16 +88,42 @@ final readonly class ImportList {
 	}
 
 	/**
-	 * How many products stand where.
+	 * How many products stand where, and with the script a way to tick those that the page shows.
 	 *
 	 * @param array<int, ImportSteps> $steps
+	 * @param array<int, ImportSteps> $shown
 	 */
-	private static function render_counts( array $steps ): void {
+	private static function render_counts( array $steps, array $shown ): void {
 		$order  = array( ImportSteps::LIVE, ImportSteps::PREPARED, ImportSteps::APPROVED, ImportSteps::READY, ImportSteps::CHANGED, ImportSteps::MISSING, ImportSteps::DECIDING, ImportSteps::FRESH, ImportSteps::LEFT_OUT );
-		$counts = array_count_values( array_map( static fn( ImportSteps $step ): string => in_array( $step->status, $order, true ) ? $step->status : ImportSteps::MISSING, array_filter( $steps, static fn( ImportSteps $step ): bool => ImportSteps::GONE !== $step->status ) ) );
+		$counts = array_count_values( array_map( self::counted( ... ), array_filter( $steps, static fn( ImportSteps $step ): bool => ImportSteps::GONE !== $step->status ) ) );
+		$here   = array_count_values( array_map( self::counted( ... ), $shown ) );
 		$counts = array_replace( array_intersect_key( array_flip( $order ), $counts ), $counts );
 
-		printf( '<p class="cwchoice-counts"><strong>%s</strong></p>', esc_html( implode( ' · ', array_map( ImportText::count( ... ), array_keys( $counts ), $counts ) ) ) );
+		echo '<ul class="cwchoice-counts">';
+
+		foreach ( $counts as $status => $count ) {
+			$text = ImportText::count( $status, $count );
+			printf( '<li><strong>%s</strong>', esc_html( $text ) );
+
+			if ( isset( $here[ $status ] ) ) {
+				$what = ImportText::count( $status, $here[ $status ] );
+				printf(
+					' <button type="button" class="button-link" data-cwchoice-tick="%s" hidden>%s</button>',
+					esc_attr( $status ),
+					/* translators: %s: number of products and where they stand, such as "12 prepared". */
+					esc_html( sprintf( count( $shown ) < count( $steps ) ? _n( 'Tick %s on this page', 'Tick all %s on this page', $here[ $status ], 'casoware-custom-choices' ) : _n( 'Tick %s', 'Tick all %s', $here[ $status ], 'casoware-custom-choices' ), $what ) )
+				);
+			}
+
+			echo '</li>';
+		}
+
+		echo '</ul>';
+	}
+
+	/** Under which word a product is counted. */
+	private static function counted( ImportSteps $step ): string {
+		return in_array( $step->status, array( ImportSteps::PAUSED, ImportSteps::TWICE, ImportSteps::INTERRUPTED ), true ) ? ImportSteps::MISSING : $step->status;
 	}
 
 	/**
@@ -218,8 +257,10 @@ final readonly class ImportList {
 
 	/**
 	 * @param array<int, ImportSteps> $steps
+	 * @param list<int>               $chosen Products that are ticked.
+	 * @param array<int, Said>        $said   What has just happened to them.
 	 */
-	private function render_products( ImportPlan $plan, array $steps ): void {
+	private function render_products( ImportPlan $plan, array $steps, array $chosen, array $said ): void {
 		$columns = array(
 			'product'   => __( 'Product', 'casoware-custom-choices' ),
 			'status'    => __( 'Status', 'casoware-custom-choices' ),
@@ -228,7 +269,7 @@ final readonly class ImportList {
 			'problems'  => __( 'To do', 'casoware-custom-choices' ),
 		);
 
-		printf( '<table class="widefat striped cwchoice-table"><caption class="screen-reader-text">%s</caption><thead><tr><td class="cwchoice-check"><span class="screen-reader-text">%s</span></td>', esc_html__( 'Products with dropdowns', 'casoware-custom-choices' ), esc_html__( 'Choose', 'casoware-custom-choices' ) );
+		printf( '<table class="widefat striped cwchoice-table"><caption class="screen-reader-text">%s</caption><thead><tr><td class="check-column"><label><input type="checkbox"> <span class="cwchoice-all">%s</span></label></td>', esc_html__( 'Products with dropdowns', 'casoware-custom-choices' ), esc_html__( 'Tick all products shown', 'casoware-custom-choices' ) );
 
 		foreach ( $columns as $column ) {
 			printf( '<th scope="col">%s</th>', esc_html( $column ) );
@@ -237,7 +278,7 @@ final readonly class ImportList {
 		echo '</tr></thead><tbody>';
 
 		foreach ( $steps as $id => $step ) {
-			self::render_product( $id, $plan->host( $id ), $step, $columns );
+			self::render_product( $id, $plan->host( $id ), $step, $columns, in_array( $id, $chosen, true ), $said[ $id ] ?? null );
 		}
 
 		echo '</tbody></table>';
@@ -245,22 +286,22 @@ final readonly class ImportList {
 
 	/**
 	 * @param array<string, string> $columns
+	 * @param Said|null             $said    What has just happened to it.
 	 */
-	private static function render_product( int $id, ?PlannedHost $host, ImportSteps $step, array $columns ): void {
+	private static function render_product( int $id, ?PlannedHost $host, ImportSteps $step, array $columns, bool $is_chosen, ?array $said ): void {
 		$name = self::name( $id, $host );
 		$sku  = $host->facts->sku ?? '';
 
-		echo '<tr><td class="cwchoice-check">';
-
-		if ( null !== $host && in_array( $step->status, array( ImportSteps::READY, ImportSteps::CHANGED, ImportSteps::APPROVED, ImportSteps::PREPARED ), true ) ) {
-			printf(
-				'<input type="checkbox" name="seen[%d]" value="%s" aria-label="%s">',
-				(int) $id,
-				esc_attr( $host->digest ),
-				/* translators: %s: name of a product. */
-				esc_attr( sprintf( __( 'Select %s', 'casoware-custom-choices' ), $name ) )
-			);
-		}
+		printf(
+			'<tr><td class="check-column"><input type="checkbox" name="chosen[]" value="%d" data-status="%s" aria-label="%s"%s><input type="hidden" name="seen[%d]" value="%s">',
+			(int) $id,
+			esc_attr( self::counted( $step ) ),
+			/* translators: %s: name of a product. */
+			esc_attr( sprintf( __( 'Select %s', 'casoware-custom-choices' ), $name ) ),
+			checked( $is_chosen, true, false ),
+			(int) $id,
+			esc_attr( $host->digest ?? '' )
+		);
 
 		printf( '</td><th scope="row"><a href="%s">%s</a><span class="cwchoice-quiet">%s</span></th>', esc_url( ImportPage::url( $id ) ), esc_html( $name ), esc_html( implode( ' · ', array_filter( array( $sku, "#$id", null === $host ? '' : ImportText::visibility( $host ) ) ) ) ) );
 		$url = ImportPage::url( $id ) . "#$step->anchor";
@@ -269,7 +310,14 @@ final readonly class ImportList {
 		printf( '</a></td><td data-label="%s">%s</td>', esc_attr( $columns['dropdowns'] ), esc_html( null === $host ? '–' : implode( ', ', array_map( static fn( SourceGroup $group ): string => $group->name . ' (' . count( $group->options ) . ')', $host->source->groups ) ) ) );
 		printf( '<td data-label="%s">%s</td>', esc_attr( $columns['prices'] ), esc_html( self::prices( $host ) ) );
 		printf( '<td data-label="%s">', esc_attr( $columns['problems'] ) );
-		self::render_to_do( $host, $step, $url );
+
+		if ( null !== $said ) {
+			printf( '<p class="cwchoice-said is-%s">%s', $said['is_done'] ? 'done' : 'refused', esc_html( $said['text'] ) );
+			ImportForm::repair( $said['repair'] );
+			echo '</p>';
+		}
+
+		self::render_to_do( $host, $step, $url, null !== $said );
 		echo '</td></tr>';
 	}
 
@@ -300,7 +348,7 @@ final readonly class ImportList {
 	}
 
 	/** The next step as a link to its place, and what is not as it should be. */
-	private static function render_to_do( ?PlannedHost $host, ImportSteps $step, string $url ): void {
+	private static function render_to_do( ?PlannedHost $host, ImportSteps $step, string $url, bool $has_text ): void {
 		$problems = null === $host || in_array( $step->status, array( ImportSteps::LIVE, ImportSteps::PAUSED, ImportSteps::TWICE, ImportSteps::INTERRUPTED ), true ) ? array_filter( array( $step->cause ) ) : $host->problems;
 		$problems = array_values( array_filter( $problems, static fn( Problem $problem ): bool => ! in_array( $problem->reason, array( 'undecided', 'paid_without_part' ), true ) ) );
 		$text     = match ( $step->status ) {
@@ -316,7 +364,7 @@ final readonly class ImportList {
 			printf( '<a href="%s">%s</a> ', esc_url( $url ), esc_html( $text ) );
 		}
 
-		echo esc_html( array() === $problems && '' === $text ? '–' : implode( ' ', array_unique( array_map( ImportText::problem( ... ), $problems ) ) ) );
+		echo esc_html( array() === $problems && '' === $text ? ( $has_text ? '' : '–' ) : implode( ' ', array_unique( array_map( ImportText::problem( ... ), $problems ) ) ) );
 	}
 
 	private static function render_pages( int $page, int $pages ): void {

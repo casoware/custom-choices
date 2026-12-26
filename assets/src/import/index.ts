@@ -150,6 +150,44 @@ root?.querySelectorAll( '[data-cwchoice-option]' ).forEach( ( option ) => {
 		} );
 } );
 
+/**
+ * The ticks of the list. The box for all rows and a range with the shift key are those of every table in the admin,
+ * which change the boxes without an event of their own.
+ */
+const rows = Array.from(
+	root?.querySelectorAll< HTMLInputElement >( '[name="chosen[]"]' ) ?? []
+);
+const ticked = root?.querySelector< HTMLElement >( '[data-cwchoice-ticked]' );
+
+function countTicks(): void {
+	if ( ticked ) {
+		ticked.textContent = ( ticked.dataset.cwchoiceTicked ?? '' ).replace(
+			'%d',
+			String( rows.filter( ( { checked } ) => checked ).length )
+		);
+	}
+}
+
+if ( ticked ) {
+	countTicks();
+	root?.querySelector( '.cwchoice-table' )?.addEventListener( 'click', () =>
+		window.setTimeout( countTicks )
+	);
+}
+
+root?.querySelectorAll< HTMLButtonElement >( '[data-cwchoice-tick]' ).forEach(
+	( button ) => {
+		button.hidden = false;
+		button.addEventListener( 'click', () => {
+			rows.forEach( ( row ) => {
+				row.checked =
+					row.dataset.status === button.dataset.cwchoiceTick;
+			} );
+			countTicks();
+		} );
+	}
+);
+
 // Browsers let a page open a tab only during a click, and the product does not exist before the form was sent. So the
 // click opens an empty tab, and the page that comes back sends it to the product, or closes it when there is none.
 root?.querySelectorAll( 'button[name="create"]' ).forEach( ( button ) =>

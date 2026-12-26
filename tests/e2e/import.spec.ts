@@ -183,7 +183,7 @@ test(
 		await page.goto( IMPORT );
 		await page.getByLabel( 'Select Demo Lamp' ).check();
 		await enter( 'Approve the chosen products', '1 product is approved.' );
-		await page.getByLabel( 'Select Demo Lamp' ).check();
+		await expect( page.getByLabel( 'Select Demo Lamp' ) ).toBeChecked();
 		await enter(
 			'Prepare the new options of the chosen products',
 			'The new options of 1 product are prepared.'

@@ -167,6 +167,17 @@ final readonly class Importer {
 	}
 
 	/**
+	 * What keeps a prepared product from going live, as far as it can be known before.
+	 *
+	 * @return list<Problem>
+	 */
+	public function holding( ImportPlan $plan, PlannedHost $host ): array {
+		$known = array_filter( $host->problems, static fn( Problem $problem ): bool => in_array( $problem->reason, array( 'part_not_ready', 'global_group' ), true ) );
+
+		return array( ...ImportPlan::scope_problems( $plan->scope, $plan->global_count ), ...array_values( $known ), ...$this->missing( $host ) );
+	}
+
+	/**
 	 * Groups that the other plugin keeps for many products.
 	 *
 	 * @return array<int, list<int>|null> Categories by the ID of the group; null for all products.

@@ -38,9 +38,9 @@ final readonly class ImportSteps {
 	public const GO      = 'cwchoice-go';
 
 	/** What somebody can settle on that screen. Any other problem keeps the product from being imported. */
-	private const UNDECIDED = array( 'undecided', 'paid_without_part' );
-	private const PART      = array( 'part_missing', 'part_is_host', 'part_needs_variation', 'part_type' );
-	private const PRICE     = array( 'price_unknown', 'price_differs', 'nothing_to_compare' );
+	public const UNDECIDED = array( 'undecided', 'paid_without_part' );
+	private const PART     = array( 'part_missing', 'part_is_host', 'part_needs_variation', 'part_type' );
+	private const PRICE    = array( 'price_unknown', 'price_differs', 'nothing_to_compare' );
 
 	/**
 	 * @param string       $status One of the words above.

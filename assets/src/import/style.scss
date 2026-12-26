@@ -122,6 +122,34 @@ $quiet: #50575e;
 	background: #fff;
 }
 
+.cwchoice-import .cwchoice-counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 20px;
+	margin: 0 0 8px;
+
+	li {
+		margin: 0;
+	}
+
+	button {
+		font-size: 12px;
+	}
+}
+
+.cwchoice-import .cwchoice-said {
+	margin: 0 0 4px;
+	font-weight: 600;
+
+	&.is-done {
+		color: #00450c;
+	}
+
+	&.is-refused {
+		color: #8a2424;
+	}
+}
+
 .cwchoice-import .cwchoice-status {
 	text-decoration: none;
 }
@@ -143,9 +171,28 @@ $quiet: #50575e;
 		overflow-wrap: break-word;
 	}
 
-	.cwchoice-check {
-		width: 28px;
-		padding-inline: 8px;
+	thead .check-column {
+
+		label {
+			display: flex;
+			gap: 6px;
+			align-items: center;
+			padding-inline-start: 11px;
+		}
+
+		input[type="checkbox"] {
+			margin: 0;
+		}
+	}
+
+	// They stand in the middle of a text.
+	td a:not(.cwchoice-status) {
+		text-decoration: underline;
+	}
+
+	.cwchoice-all {
+		position: absolute;
+		clip-path: inset(50%);
 	}
 
 	.is-different td {
@@ -312,9 +359,23 @@ $quiet: #50575e;
 	// Every row becomes a card, and each cell says what it is.
 	.cwchoice-import .cwchoice-table {
 
-		thead {
+		thead th {
 			position: absolute;
 			clip-path: inset(50%);
+		}
+
+		.cwchoice-all {
+			position: static;
+			clip-path: none;
+		}
+
+		thead .check-column {
+			display: block;
+			width: auto;
+
+			label {
+				position: static;
+			}
 		}
 
 		tr {
@@ -327,10 +388,6 @@ $quiet: #50575e;
 			display: block;
 			width: auto;
 			padding: 4px 10px;
-		}
-
-		.cwchoice-check:empty {
-			display: none;
 		}
 
 		td[data-label]::before {
