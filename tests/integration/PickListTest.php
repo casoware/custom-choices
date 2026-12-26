@@ -14,6 +14,7 @@ use Casoware\CustomChoices\Fulfillment\PickList;
 use Casoware\CustomChoices\Fulfillment\PickOrders;
 use Casoware\CustomChoices\Fulfillment\Total;
 use Casoware\CustomChoices\Fulfillment\Unlisted;
+use Casoware\CustomChoices\Fulfillment\WorkOrderRevision;
 use Casoware\CustomChoices\Fulfillment\WorkOrders;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Storage\DefinitionStatus;
@@ -367,6 +368,45 @@ final class PickListTest extends StoreTestCase {
 		$this->assertSame( array( 'ADAPTER', array(), 1, 'Cab - Black', 'offer' ), $picked[2] );
 		// WooCommerce does not keep the SKU of an ordinary item.
 		$this->assertSame( array( '', array( 'The product was deleted, and its SKU is not known.' ), 3, '', '' ), $picked[5] );
+	}
+
+	/** Never the SKU of the product that was bought beside the name of the one in its place. */
+	public function test_a_product_in_the_place_of_another_stays_there_when_it_is_deleted(): void {
+		$order = $this->cable_and_more();
+		$items = array_merge( ...array_values( ( new SnapshotRepository() )->items( $order ) ) );
+		$items['offer']->set_props(
+			array(
+				'product_id' => 850,
+				'name'       => 'Demo Mat',
+			)
+		);
+		$items['offer']->save();
+		$items['host']->set_props(
+			array(
+				'product_id'   => 200,
+				'variation_id' => 201,
+				'name'         => 'Ends - Left',
+			)
+		);
+		$items['host']->save();
+		update_post_meta( 200, '_sku', 'ENDS' );
+		$before = $this->sheet( $order );
+		$this->assertSame( array( 'DEMO-MAT', 'END-L' ), array( $before->lines[2]->sku, $before->lines[3]->sku ) );
+
+		foreach ( array( 850, 201, 601 ) as $deleted ) {
+			wp_delete_post( $deleted, true );
+		}
+
+		$after = $this->sheet( $order );
+		$gone  = 'The product was deleted, and its SKU is not known.';
+
+		$this->assertSame( array( '', array( $gone ), 1, 'Cab - Black', 'offer' ), self::picked( $after )[2] );
+		$this->assertSame( '', $after->lines[3]->sku );
+		$this->assertContains( $gone, $after->lines[3]->details );
+		$this->assertSame( 'SLEEVE-BLK', $after->lines[1]->sku, 'What was bought and not replaced keeps its SKU' );
+		$this->assertSame( array( 'Changed after the purchase: Adapter was bought, now it is Demo Mat' ), $after->builds[0]->notes );
+		$this->assertSame( array( 'Changed after the purchase: Demo Lamp was bought, now it is Ends - Left' ), $after->builds[1]->notes );
+		$this->assertTrue( WorkOrderRevision::first( $before )->covers( $after ), 'Nothing in the order has changed' );
 	}
 
 	public function test_a_new_sku_is_said_beside_the_old_one(): void {

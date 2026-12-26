@@ -93,7 +93,7 @@ A sheet says in a box when something needs a look:
 - The record of the purchase cannot be read. The items of the order are listed then, and you have to check them yourself.
 - There is nothing to pick, for example because everything was refunded.
 
-An ordinary product that was deleted stays on the list with its name. WooCommerce does not keep its SKU.
+A product that was deleted from the shop stays on the list with its name. A part or a main product that is still the one that was bought has its recorded SKU. An ordinary product, or one that staff put in the place of a part, has none: the list says that it was deleted, because WooCommerce does not keep its SKU.
 
 ### When an order changes: the revision
 

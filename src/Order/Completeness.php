@@ -212,12 +212,27 @@ final class Completeness {
 	}
 
 	/**
-	 * Whether a line has another product than the one that was bought. WooCommerce forgets the ID of a deleted one.
+	 * Whether a line has another product than the one that was bought, also after that other one was deleted. An item
+	 * that names no product at all has the one that was bought.
 	 *
 	 * @param array<string, mixed> $bought As recorded.
 	 */
-	private static function is_replaced( WC_Order_Item_Product $item, array $bought ): bool {
-		return ! in_array( $item->get_product_id(), array( 0, $bought['productId'] ), true ) || ! in_array( $item->get_variation_id(), array( 0, $bought['variationId'] ?? 0 ), true );
+	public static function is_replaced( WC_Order_Item_Product $item, array $bought ): bool {
+		list( $product, $variation ) = self::ids( $item );
+
+		return ! in_array( $product, array( 0, $bought['productId'] ), true ) || ! in_array( $variation, array( 0, $bought['variationId'] ?? 0 ), true );
+	}
+
+	/**
+	 * Product and variation of a line. The item itself says 0 for a deleted one, while its row in the database, which was
+	 * read together with it, keeps the ID.
+	 *
+	 * @return array{int, int} 0 for none.
+	 */
+	public static function ids( WC_Order_Item_Product $item ): array {
+		$stored = static fn( string $key ): int => absint( wc_get_order_item_meta( $item->get_id(), $key ) );
+
+		return array( $item->get_product_id() ?: $stored( '_product_id' ), $item->get_variation_id() ?: $stored( '_variation_id' ) ); // phpcs:ignore Universal.Operators.DisallowShortTernary -- 0 means none.
 	}
 
 	/**

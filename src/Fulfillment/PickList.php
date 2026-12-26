@@ -125,16 +125,16 @@ final readonly class PickList {
 	private static function line( WC_Order_Item_Product $item, Returned $returned, ?Record $record, string $host ): PickLine {
 		$meta     = ItemMeta::of( $item );
 		$recorded = $record->lines[ $meta->path ?? '' ] ?? null;
-		$product  = $item->get_product();
-		$product  = $product instanceof WC_Product ? $product : null;
-		$back     = $returned->units[ $item->get_id() ] ?? 0;
-		$sku_now  = null === $product ? '' : $product->get_sku();
-		$details  = null === $meta || null !== $record ? self::details( $item ) : self::stored( $item, $product );
+		$ids      = Completeness::ids( $item );
+		// For a deleted variation, the item gives its main product, which has another SKU.
+		$product = $ids[1] === $item->get_variation_id() ? $item->get_product() : null;
+		$product = $product instanceof WC_Product ? $product : null;
+		$back    = $returned->units[ $item->get_id() ] ?? 0;
+		$sku_now = null === $product ? '' : $product->get_sku();
+		$details = null === $meta || null !== $record ? self::details( $item ) : self::stored( $item, $product );
 
-		// Another product in its place has nothing to do with the record. WooCommerce forgets the ID of a deleted one.
-		$ids     = array( $item->get_product_id(), $item->get_variation_id() );
-		$bought  = null === $recorded ? $ids : array( $recorded['product']['productId'], $recorded['product']['variationId'] ?? 0 );
-		$is_same = null !== $recorded && in_array( $ids[0], array( 0, $bought[0] ), true ) && in_array( $ids[1], array( 0, $bought[1] ), true );
+		// Another product in its place has nothing to do with the record, and stays another one when it is deleted.
+		$is_same = null !== $recorded && ! Completeness::is_replaced( $item, $recorded['product'] );
 		$sku     = $is_same ? $recorded['product']['effectiveSku'] : $sku_now;
 
 		if ( $sku !== $sku_now && '' !== $sku_now ) {
@@ -157,8 +157,8 @@ final readonly class PickList {
 			$recorded['label'] ?? '',
 			null === $meta || Group::HOST === $meta->path ? '' : $host,
 			null === $record || null === $recorded ? null : $record->snapshot->supply( $recorded['path'] ),
-			$is_same ? $bought[0] : $ids[0],
-			$is_same ? $bought[1] : $ids[1],
+			$is_same ? $recorded['product']['productId'] : $ids[0],
+			$is_same ? $recorded['product']['variationId'] ?? 0 : $ids[1],
 			$sku,
 			self::plain( $item->get_name() ),
 			$details,
@@ -203,7 +203,7 @@ final readonly class PickList {
 			'sha256',
 			(string) wp_json_encode(
 				array(
-					// The item itself forgets the IDs of a deleted product.
+					// As they are stored: the item itself says 0 for a deleted product.
 					(int) wc_get_order_item_meta( $item->get_id(), '_product_id' ),
 					(int) wc_get_order_item_meta( $item->get_id(), '_variation_id' ),
 					$recorded,
