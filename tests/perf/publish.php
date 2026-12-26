@@ -113,6 +113,17 @@ function report( string $name, array $taken ): float {
 	return max( $times );
 }
 
+/**
+ * The parts of a definition as targets. It asks for something required, so it cannot be for its own parts as well.
+ *
+ * @return list<object>
+ */
+function parts( string $document ): array {
+	preg_match_all( '/"productId":(\d+)/', $document, $found );
+
+	return array_map( static fn( string $id ): object => (object) array( 'productId' => (int) $id ), array_values( array_unique( $found[1] ) ) );
+}
+
 /** Publish in steps that are ten times as short, as if the machine was that slow. */
 function publish_in_steps( int $lock_version, ?int $revision ): void {
 	$database  = DefinitionStore::database();
@@ -153,7 +164,7 @@ foreach ( $cwchoice_shapes as $cwchoice_name => list( $cwchoice_products, $cwcho
 		array(
 			'targets' => (object) array(
 				'include' => array_map( static fn( array $target ): object => (object) $target, $cwchoice_targets( $cwchoice_sold ) ),
-				'exclude' => array(),
+				'exclude' => parts( DefinitionStore::fixture( 'cable@7', array( 'targets' => null ) ) ),
 			),
 		)
 	);
