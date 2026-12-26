@@ -38,6 +38,8 @@ final readonly class Plan {
 	 * @param string|null           $quote_fingerprint Same offer, same fingerprint: also revision, prices, currency and price list.
 	 * @param array<string, mixed>  $trace             How the result came about. Staff only.
 	 * @param PackageRule|null      $package           That the packages follow.
+	 * @param array<string, string> $names             Of the host and its parts by path, also with issues, for messages. Empty for a
+	 *                                                 product that is not published.
 	 */
 	public function __construct(
 		public Selection $selection,
@@ -56,6 +58,7 @@ final readonly class Plan {
 		public ?string $quote_fingerprint,
 		public array $trace,
 		public ?PackageRule $package = null,
+		public array $names = array(),
 	) {}
 
 	public function is_valid(): bool {

@@ -8,9 +8,10 @@ import {
 	Server,
 	Unavailable,
 	type Config,
+	type Issue,
 	type Quote,
 } from './server';
-import { View } from './view';
+import { isAboutHost, View } from './view';
 
 /** Time without a further change before a price is asked for. */
 const DELAY_MS = 300;
@@ -20,6 +21,14 @@ const MAX_ROUNDS = 5;
 
 /** Nothing is wrong with these before the shopper wants to buy; something is still open. */
 const OPEN = new Set( [ 'required', 'missing_attribute', 'selection_count' ] );
+
+/**
+ * The message to read first: when no choice helps, that one.
+ *
+ * @param issues Of an offer.
+ */
+const firstOf = ( issues: Issue[] ): string =>
+	( issues.find( ( { soldOut } ) => soldOut ) ?? issues[ 0 ] )?.message ?? '';
 
 /** One product form with choices: it keeps the price up to date and puts the build into the cart. */
 export class Configurator {
@@ -61,6 +70,7 @@ export class Configurator {
 		// A browser can bring back what was chosen before a reload.
 		this.view.openAsks();
 		this.last = this.body();
+		this.closeButtons( this.view.showSoldOut( this.hasVariation ) );
 
 		for ( const type of [ 'click', 'input', 'change' ] ) {
 			form.addEventListener(
@@ -146,6 +156,7 @@ export class Configurator {
 		}
 
 		this.last = body;
+		this.view.followVariation( this.hasVariation );
 		this.early = this.early === this.choices() ? this.early : '';
 		this.emit( 'changed', { selection: JSON.parse( body ) } );
 
@@ -267,18 +278,37 @@ export class Configurator {
 	 * @param removed What the form had to leave out for it, to be read together with the price.
 	 */
 	private show( quote: Quote, removed = '' ): void {
-		const wrong = quote.issues.filter(
+		// Said beside the attributes already, and then nothing that is still open matters.
+		const isSoldOut =
+			this.view.showSoldOut( this.hasVariation ) ||
+			this.view.isSaidByShop();
+		const issues = quote.issues.filter(
+			( issue ) =>
+				! isSoldOut ||
+				! (
+					isAboutHost( issue ) ||
+					( OPEN.has( issue.error ) && ! issue.soldOut )
+				)
+		);
+		const wrong = issues.filter(
 			( { error } ) => this.wantsToBuy || ! OPEN.has( error )
 		);
 
-		const soldOut = quote.issues.find( ( issue ) => issue.soldOut );
-		const first = ( soldOut ?? quote.issues[ 0 ] )?.message ?? '';
-
 		this.view.setBusy( false );
 		this.view.showSummary( quote );
-		this.view.showIssues( wrong, this.wantsToBuy );
-		this.view.showStatus( this.wantsToBuy ? '' : first );
-		this.closeButtons( soldOut !== undefined );
+
+		const placed = this.view.showIssues( wrong, this.wantsToBuy );
+		const first = firstOf( issues );
+
+		// The line near the button is for what has no place of its own.
+		this.view.showStatus(
+			this.wantsToBuy
+				? ''
+				: firstOf( issues.filter( ( issue ) => ! placed.has( issue ) ) )
+		);
+		this.closeButtons(
+			isSoldOut || quote.issues.some( ( { soldOut } ) => soldOut )
+		);
 
 		this.view.announce(
 			[

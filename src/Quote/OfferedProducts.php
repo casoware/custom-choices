@@ -13,7 +13,7 @@ use Casoware\CustomChoices\Engine\Plan\ControlView;
  * What the products of a slot or box tell about an issue, which its code does not say.
  */
 final class OfferedProducts {
-	private const LISTS = array( 'slot', 'box' );
+	public const LISTS = array( 'slot', 'box' );
 
 	/**
 	 * The products because of which nobody can make a choice that is asked for: so few of the others can be had that no

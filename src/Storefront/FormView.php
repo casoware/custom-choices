@@ -105,7 +105,7 @@ final readonly class FormView {
 
 		return array_map(
 			function ( array $issue ) use ( $open ): array {
-				$control = $this->control_of( $issue['path'] );
+				$control = $this->control_of( $issue['place'] );
 
 				return array(
 					'control' => null !== $control && in_array( $control, $open, true ) ? $control : '',

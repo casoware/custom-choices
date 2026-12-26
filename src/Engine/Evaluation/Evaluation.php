@@ -48,6 +48,9 @@ final class Evaluation {
 	/** @var array<string, ProductIdentity> By occurrence path, from phase 5 on; only occurrences that can be sold. */
 	public array $identities = array();
 
+	/** @var array<string, string> What a shopper may call each product, by occurrence path, from phase 5 on. Empty when it is not published. */
+	public array $names = array();
+
 	/** @var list<StockDemand> From phase 6 on. */
 	public array $demand = array();
 

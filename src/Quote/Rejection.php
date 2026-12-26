@@ -67,7 +67,13 @@ final class Rejection extends RuntimeException {
 	 * @return list<array<string, mixed>>
 	 */
 	public function details(): array {
-		return array_map( fn( Issue $issue ): array => $issue->to_array() + array( 'message' => IssueText::all( array( $issue ), $this->offer?->plan )[0] ), $this->issues );
+		return array_map(
+			fn( Issue $issue ): array => $issue->to_array() + array(
+				'message' => IssueText::all( array( $issue ), $this->offer?->plan )[0],
+				'place'   => StockIssue::place( $issue, $this->offer?->plan ),
+			),
+			$this->issues
+		);
 	}
 
 	/** For the Store API, which turns it into the answer of the request. */

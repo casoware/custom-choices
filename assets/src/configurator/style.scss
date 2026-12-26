@@ -316,6 +316,17 @@
 	scroll-margin-block-start: 8em;
 }
 
+// The theme gives it the color of its own texts about the stock.
+.cwchoice-stock {
+	margin-block-end: var(--cwchoice-gap) !important;
+}
+
+// The block of WooCommerce hides its button for a variation that cannot be
+// bought. Around the fields of a plugin, its own styles show it again.
+form:has(.cwchoice-configurator) .single_add_to_cart_button[hidden] {
+	display: none !important;
+}
+
 .cwchoice-messages:not(:empty) {
 	outline-offset: 4px;
 }

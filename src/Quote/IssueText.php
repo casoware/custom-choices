@@ -12,8 +12,6 @@ use Casoware\CustomChoices\Engine\Plan;
  * Says an issue in the language of the shopper. Whoever prints the text escapes it.
  */
 final class IssueText {
-	private const MAX_NAMES = 3;
-
 	/**
 	 * @param list<Issue> $issues
 	 * @param Plan|null   $plan   Knows what the shopper calls each control.
@@ -22,7 +20,7 @@ final class IssueText {
 	public static function all( array $issues, ?Plan $plan = null ): array {
 		$labels = array_column( $plan->controls ?? array(), 'label', 'path' );
 
-		return array_values( array_unique( array_map( static fn( Issue $issue ): string => self::labeled( (string) ( $labels[ $issue->path ] ?? '' ), self::about_products( $issue, $plan ) ?? self::text( $issue ) ), $issues ) ) );
+		return array_values( array_unique( array_map( static fn( Issue $issue ): string => StockIssue::text( $issue, $plan ) ?? self::labeled( (string) ( $labels[ $issue->path ] ?? '' ), self::about_products( $issue, $plan ) ?? self::text( $issue ) ), $issues ) ) );
 	}
 
 	/**
@@ -46,9 +44,8 @@ final class IssueText {
 		return match ( true ) {
 			array() === $missing => null,
 			// Of a product that is not published, not even the name is told. A long list says no more than a sentence.
-			array() === $names, count( $names ) > self::MAX_NAMES => $is_out ? self::stock( 0 ) : self::text( new Issue( IssueCode::ProductUnavailable ) ),
-			/* translators: %s: names of products. */
-			$is_out              => sprintf( _n( '%s is out of stock.', '%s are out of stock.', count( $names ), 'casoware-custom-choices' ), wp_sprintf( '%l', $names ) ),
+			array() === $names, count( $names ) > StockIssue::MAX_NAMES => $is_out ? self::stock( 0 ) : self::text( new Issue( IssueCode::ProductUnavailable ) ),
+			$is_out              => StockIssue::out_of_stock( array_values( $names ) ),
 			/* translators: %s: names of products. */
 			default              => sprintf( _n( '%s is not available at the moment.', '%s are not available at the moment.', count( $names ), 'casoware-custom-choices' ), wp_sprintf( '%l', $names ) ),
 		};

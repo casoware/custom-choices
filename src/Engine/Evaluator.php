@@ -120,7 +120,8 @@ final readonly class Evaluator {
 			$is_valid ? self::fingerprint( $evaluation, $selection ) : null,
 			$is_valid ? self::quote_fingerprint( $evaluation, $selection ) : null,
 			$evaluation->trace,
-			PackagePlan::rule( $evaluation->definitions )
+			PackagePlan::rule( $evaluation->definitions ),
+			$evaluation->names
 		);
 	}
 

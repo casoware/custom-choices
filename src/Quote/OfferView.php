@@ -89,7 +89,8 @@ final readonly class OfferView {
 	}
 
 	/**
-	 * What is wrong, with the message for each place. With `soldOut`, no other choice there helps.
+	 * What is wrong, with the message for each place. With `soldOut`, no other choice there helps, or nobody can buy the
+	 * main product as it is.
 	 *
 	 * @return list<array<string, mixed>>
 	 */
@@ -97,7 +98,8 @@ final readonly class OfferView {
 		return array_map(
 			fn( Issue $issue ): array => $issue->to_array() + array(
 				'message' => IssueText::all( array( $issue ), $this->offer->plan )[0],
-				'soldOut' => array() !== OfferedProducts::missing( $issue, $this->offer->plan ),
+				'place'   => StockIssue::place( $issue, $this->offer->plan ),
+				'soldOut' => array() !== OfferedProducts::missing( $issue, $this->offer->plan ) || StockIssue::is_host_sold_out( $issue, $this->offer->plan ),
 			),
 			$this->offer->issues
 		);

@@ -14,6 +14,8 @@ use Casoware\CustomChoices\Quote\Rejection;
 use Casoware\CustomChoices\Storefront\Fields\NumberFormat;
 use WC_AJAX;
 use WC_Product;
+use WC_Product_Variable;
+use WC_Product_Variation;
 use WP_Block;
 use WP_HTML_Tag_Processor;
 
@@ -230,6 +232,7 @@ final class FormRenderer {
 					),
 					static fn( string $value ): bool => '' !== $value
 				),
+				'stock'   => null === $state->submission->variation_id() ? self::sold_out( $product ) : '',
 				'message' => array(
 					'id'     => FormView::id( $id, 'messages' ),
 					'errors' => $errors,
@@ -242,6 +245,30 @@ final class FormRenderer {
 				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),
 			)
 		);
+	}
+
+	/**
+	 * What WooCommerce says as soon as a variation is chosen, when it says the same of each of them. Empty otherwise. A
+	 * product without variations has no form when it is out of stock.
+	 */
+	private static function sold_out( WC_Product $product ): string {
+		$text = '';
+
+		foreach ( $product instanceof WC_Product_Variable ? $product->get_children() : array() as $id ) {
+			$variation = wc_get_product( $id );
+
+			if ( ! $variation instanceof WC_Product_Variation ) {
+				continue;
+			}
+
+			if ( $variation->is_in_stock() ) {
+				return '';
+			}
+
+			$text = '' === $text ? wp_strip_all_tags( (string) ( $variation->get_availability()['availability'] ?? '' ) ) : $text;
+		}
+
+		return $text;
 	}
 
 	private static function notice( FormState $state ): string {
@@ -447,6 +474,8 @@ final class FormRenderer {
 				'earlier'  => __( 'Your earlier choices are in your cart already. Press the button again to add these as well.', 'casoware-custom-choices' ),
 				'limit'    => __( 'Too many requests. Please wait a moment.', 'casoware-custom-choices' ),
 				'login'    => __( 'This page is out of date. Please reload it.', 'casoware-custom-choices' ),
+				// As WooCommerce writes it beside the variation.
+				'soldOut'  => wc_get_product_stock_status_options()['outofstock'] ?? '',
 			),
 		);
 	}

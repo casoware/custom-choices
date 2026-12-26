@@ -6,7 +6,12 @@ export interface Issue {
 	error: string;
 	path: string;
 	message: string;
-	/** A choice that is asked for, and nothing there can be had. Not in an answer of the cart. */
+	/** Path of the choice that the message belongs to, or `host`. For a lack of stock it can be another one than `path`. */
+	place?: string;
+	/**
+	 * A choice that is asked for, and nothing there can be had, or a main product that nobody can buy. Not in an answer
+	 * of the cart.
+	 */
 	soldOut?: boolean;
 }
 
@@ -59,6 +64,8 @@ export interface Texts {
 	earlier: string;
 	limit: string;
 	login: string;
+	/** What WooCommerce says of a variation that is out of stock. */
+	soldOut: string;
 }
 
 export interface Config {

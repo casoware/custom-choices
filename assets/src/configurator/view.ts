@@ -8,8 +8,16 @@ const QUIET_MS = 1000;
 /** The form can have answers that it has to leave out, although no control looks different. */
 const LEAVE_OUT = new Set( [ 'inactive_answer', 'incompatible_choice' ] );
 
+/** The stock of the main product is not a matter of any choice. */
+const STOCK = new Set( [ 'out_of_stock', 'insufficient_stock' ] );
+
+/** Where WooCommerce writes the stock of the chosen variation: in its template, and in its block. */
+const NATIVE_STOCK =
+	'.single_variation .stock, .wc-block-components-product-stock-indicator';
+
 /** What the script writes into the markup of one configurator. */
 export class View {
+	private readonly stock: HTMLElement;
 	private readonly messages: HTMLElement;
 	private readonly summary: HTMLElement;
 	private readonly status: HTMLElement;
@@ -17,6 +25,9 @@ export class View {
 	private readonly fields: HTMLElement;
 	private readonly removed: HTMLElement;
 	private hasNewRemoved = false;
+
+	/** What the page says as long as no variation is chosen, when all of them are out of stock. */
+	private readonly soldOut: string;
 
 	/** Where the shopper is. */
 	private place: Node | null = null;
@@ -36,6 +47,8 @@ export class View {
 		readonly root: HTMLElement,
 		private readonly texts: Texts
 	) {
+		this.stock = this.part( 'stock' );
+		this.soldOut = this.stock.textContent.trim();
 		this.messages = this.part( 'messages' );
 		this.summary = this.part( 'summary' );
 		this.status = this.part( 'status' );
@@ -283,12 +296,59 @@ export class View {
 	}
 
 	/**
+	 * Say that nothing can be bought, before the shopper chooses a variation. After that, WooCommerce says it.
+	 *
+	 * @param hasVariation Whether one is chosen.
+	 * @return Whether it is so.
+	 */
+	showSoldOut( hasVariation: boolean ): boolean {
+		return this.tellStock( hasVariation ? '' : this.soldOut );
+	}
+
+	/**
+	 * At once after a change. What else is wrong with the stock stays until the new price.
+	 *
+	 * @param hasVariation Whether one is chosen.
+	 */
+	followVariation( hasVariation: boolean ): void {
+		if (
+			this.soldOut !== '' &&
+			( ! hasVariation || this.stock.textContent === this.soldOut )
+		) {
+			this.showSoldOut( hasVariation );
+		}
+	}
+
+	private tellStock( text: string ): boolean {
+		this.stock.textContent = text;
+		this.stock.hidden = text === '';
+		return text !== '';
+	}
+
+	/** Whether WooCommerce says beside the variation that it is out of stock. */
+	isSaidByShop(): boolean {
+		return [
+			...( this.root
+				.closest( 'form' )
+				?.querySelectorAll< HTMLElement >( NATIVE_STOCK ) ?? [] ),
+		].some(
+			( place ) =>
+				place.getClientRects().length > 0 &&
+				( place.classList.contains( 'out-of-stock' ) ||
+					place.textContent.trim() === this.texts.soldOut )
+		);
+	}
+
+	/**
 	 * Say above the form and at each control what is wrong.
 	 *
 	 * @param issues Empty to take everything back.
 	 * @param listed Whether to list them above the form too.
+	 * @return Those that have a place of their own.
 	 */
-	showIssues( issues: Issue[], listed: boolean ): void {
+	showIssues( issues: Issue[], listed: boolean ): Set< Issue > {
+		const placed = new Set< Issue >();
+
 		for ( const place of this.fields.querySelectorAll< HTMLElement >(
 			'[data-cwchoice-error]'
 		) ) {
@@ -307,7 +367,7 @@ export class View {
 		const seen = new Set< string >();
 
 		for ( const issue of issues ) {
-			const control = this.controlOf( issue.path );
+			const control = this.controlOf( issue.place ?? issue.path );
 			const place = control?.querySelector< HTMLElement >(
 				':scope > [data-cwchoice-error]'
 			);
@@ -319,6 +379,14 @@ export class View {
 				inputs.forEach( ( input ) =>
 					input.setAttribute( 'aria-invalid', 'true' )
 				);
+				placed.add( issue );
+			} else if (
+				isAboutHost( issue ) &&
+				! listed &&
+				this.stock.isConnected
+			) {
+				this.tellStock( issue.message );
+				placed.add( issue );
 			}
 
 			if ( ! seen.has( issue.message ) ) {
@@ -346,6 +414,8 @@ export class View {
 			);
 			this.messages.append( box );
 		}
+
+		return placed;
 	}
 
 	/** How the choices differ from an earlier order says nothing any more once they are in the cart. */
@@ -458,6 +528,9 @@ const isText = (
 ): field is HTMLInputElement | HTMLTextAreaElement =>
 	field instanceof HTMLTextAreaElement ||
 	( field instanceof HTMLInputElement && field.type === 'text' );
+
+export const isAboutHost = ( { error, path, place = path }: Issue ): boolean =>
+	place === 'host' && STOCK.has( error );
 
 /**
  * What to mark when the answer is wrong. Radio buttons cannot be wrong, only their group can.

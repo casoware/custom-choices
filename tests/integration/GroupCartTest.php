@@ -387,7 +387,7 @@ final class GroupCartTest extends StoreTestCase {
 		$this->patch_catalog( array( 810 => array( 'stock' => 1 ) ) );
 		$this->next_request();
 
-		$this->assertStringContainsString( 'There is not enough stock. 1 unit is left.', $this->checkout_errors()[0] );
+		$this->assertStringContainsString( 'Only 1 of ', $this->checkout_errors()[0] );
 		$this->assertSame( array( GroupState::Blocked, 'insufficient_stock' ), array( LiveCart::groups()->groups()[ $group->id ]->state(), LiveCart::groups()->groups()[ $group->id ]->assessment?->reason?->code() ) );
 		$this->assertCount( 2, WC()->cart->get_cart() );
 		$this->assertSame( 'insufficient_stock', LiveCart::groups()->accept( 'request-accept', $group->id, 1, 'x' )->rejection?->code() );

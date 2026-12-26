@@ -6,7 +6,7 @@
  * every attribute that starts with "data-cwchoice".
  *
  * @var array{
- *     id: string, product: int, config: array<string, mixed>, hidden: array<string, string>,
+ *     id: string, product: int, config: array<string, mixed>, hidden: array<string, string>, stock: string,
  *     message: array{id: string, errors: list<array{message: string, target: string}>, notice: string},
  *     changes: array{id: string, order: string, texts: list<string>}|null,
  *     fields: list<array<string, mixed>>, removed: list<array{path: string, text: string}>,
@@ -23,6 +23,7 @@ defined( 'ABSPATH' ) || exit;
 
 ?>
 <div id="<?php echo esc_attr( $view['id'] ); ?>" class="cwchoice-configurator" data-cwchoice-configurator data-cwchoice-product="<?php echo esc_attr( (string) $view['product'] ); ?>" data-cwchoice-config="<?php echo esc_attr( (string) wp_json_encode( $view['config'] ) ); ?>">
+	<p class="stock out-of-stock cwchoice-stock" data-cwchoice-stock<?php echo '' === $view['stock'] ? ' hidden' : ''; ?>><?php echo esc_html( $view['stock'] ); ?></p>
 	<?php
 	if ( null !== $view['changes'] ) {
 		Template::render( 'parts/changes', $view['changes'] );

@@ -36,6 +36,8 @@ final class Eligibility implements Phase {
 				$product = $evaluation->catalog->product( $identity->concrete_id() );
 				$code    = null === $product ? IssueCode::ProductUnavailable : $this->refuse( $occurrence, $product, $evaluation->catalog );
 
+				$evaluation->names[ $occurrence->path ] = null !== $product && $evaluation->catalog->is_published( $product ) ? $product->name : '';
+
 				if ( null === $code ) {
 					$evaluation->identities[ $occurrence->path ] = $identity;
 				} else {
