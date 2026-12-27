@@ -58,7 +58,7 @@ for ( const form of FORMS ) {
 				offer.getByText( 'instead of $18.00' )
 			).toBeVisible();
 			await expect( offer.getByLabel( OWN ) ).toHaveAccessibleDescription(
-				'At the usual price of $18.00 each and without a discount. It stays in the cart when you remove the main product.'
+				'At the usual price of $18.00 each. It stays in the cart when you remove the main product.'
 			);
 
 			await offer.getByLabel( OWN ).check();

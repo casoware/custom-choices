@@ -170,7 +170,7 @@ final class ReorderChanges {
 		$totals = array_map( static fn( array $lines ): int => array_sum( array_map( $amount, $lines ) ), array( $after, $before ) );
 
 		if ( $is_comparable && $totals[0] !== $totals[1] ) {
-			$texts[] = self::price( __( 'Total before coupons', 'casoware-custom-choices' ), ...array_map( $prices->write( ... ), $totals ) );
+			$texts[] = self::price( __( 'Subtotal', 'casoware-custom-choices' ), ...array_map( $prices->write( ... ), $totals ) );
 		}
 
 		return $texts;

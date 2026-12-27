@@ -43,8 +43,8 @@ final readonly class OffersText {
 		return match ( count( $prices ) ) {
 			0       => '',
 			/* translators: %s: price of one unit. */
-			1       => sprintf( __( 'At the usual price of %s each and without a discount. It stays in the cart when you remove the main product.', 'casoware-custom-choices' ), current( $prices ) ),
-			default => __( 'At its usual price and without a discount. It stays in the cart when you remove the main product.', 'casoware-custom-choices' ),
+			1       => sprintf( __( 'At the usual price of %s each. It stays in the cart when you remove the main product.', 'casoware-custom-choices' ), current( $prices ) ),
+			default => __( 'At its usual price. It stays in the cart when you remove the main product.', 'casoware-custom-choices' ),
 		};
 	}
 

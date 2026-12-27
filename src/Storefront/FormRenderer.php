@@ -498,7 +498,7 @@ final class FormRenderer {
 			'numbers'       => NumberFormat::of_shop(),
 			'texts'         => array(
 				/* translators: %s: price of the product with all choices. */
-				'total'    => __( 'Total before coupons: %s', 'casoware-custom-choices' ),
+				'total'    => __( 'Subtotal: %s', 'casoware-custom-choices' ),
 				'check'    => __( 'Please check your choices:', 'casoware-custom-choices' ),
 				'busy'     => __( 'One moment…', 'casoware-custom-choices' ),
 				'added'    => __( 'Added to your cart.', 'casoware-custom-choices' ),

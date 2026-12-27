@@ -343,7 +343,7 @@ final class OffersTest extends StoreTestCase {
 	 * @return array<string, array{string, string, list<string>, list<string>}>
 	 */
 	public static function links(): array {
-		$own = 'At the usual price of $18.00 each and without a discount. It stays in the cart when you remove the main product.';
+		$own = 'At the usual price of $18.00 each. It stays in the cart when you remove the main product.';
 
 		return array(
 			'linked'            => array( 'linked', '+ $16.20 each instead of $18.00', array( 'instead of $18.00' ), array( 'Quantity in total' ) ),

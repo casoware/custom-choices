@@ -30,7 +30,7 @@ defined( 'ABSPATH' ) || exit;
 		<?php endforeach; ?>
 	</ul>
 	<p class="cwchoice-total">
-		<span><?php esc_html_e( 'Total before coupons', 'casoware-custom-choices' ); ?></span>
+		<span><?php esc_html_e( 'Subtotal', 'casoware-custom-choices' ); ?></span>
 		<span class="cwchoice-total__price"><strong data-cwchoice-total><?php echo esc_html( $view['summary']['total'] ?? '' ); ?></strong> <small data-cwchoice-suffix><?php echo esc_html( $view['summary']['suffix'] ?? '' ); ?></small></span>
 	</p>
 </div>
