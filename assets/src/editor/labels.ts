@@ -76,6 +76,11 @@ export const linkLabels = (): Record< string, string > => ( {
 	shopper: __( 'The shopper decides', 'casoware-custom-choices' ),
 } );
 
+export const shownAsLabels = (): Record< string, string > => ( {
+	choice: __( 'As a choice of the product', 'casoware-custom-choices' ),
+	item: __( 'As an item of its own', 'casoware-custom-choices' ),
+} );
+
 export const charsetLabels = (): Record< string, string > => ( {
 	any: __( 'Any characters', 'casoware-custom-choices' ),
 	letters: __( 'Letters', 'casoware-custom-choices' ),

@@ -21,6 +21,7 @@ final readonly class FieldNode extends Node {
 	 * @param string|bool|list<string>|null $default  Null when the field starts empty.
 	 * @param list<Option>                  $options  Of a choice.
 	 * @param list<Binding>                 $bindings In force when the field has an answer; never of a choice.
+	 * @param bool                          $as_items Whether shoppers see the products that an answer adds as items of their own.
 	 */
 	public function __construct(
 		string $id,
@@ -35,6 +36,7 @@ final readonly class FieldNode extends Node {
 		public Constraints $constraints,
 		public array $options,
 		public array $bindings,
+		public bool $as_items,
 	) {
 		parent::__construct( $id, 'field', $type, $label, $help, $required, $visible );
 	}

@@ -86,10 +86,12 @@ final class ShownRowsTest extends StoreTestCase {
 
 		$choices = $this->buy( $channel, 'cable@7', $fields, array_fill_keys( array_keys( self::PARTS ), true ), array() );
 		$items   = $this->buy( $channel, 'cable@8', $slots, array(), $picked );
+		$own     = $this->buy( $channel, 'cable@9', array_map( static fn( array $field ): array => $field + array( 'shownAs' => 'item' ), $fields ), array_fill_keys( array_keys( self::PARTS ), true ), array() );
 
 		$this->assertSame( array( array( 4, 0, 0, 0 ), array( 4, 0, 0, 0 ) ), $choices['shown'], 'The main product stands for all' );
 		$this->assertSame( array( array( 1, 1, 1, 1 ), array( 1, 1, 1, 1 ) ), $items['shown'] );
 		$this->assertSame( $items['charged'], $choices['charged'] );
+		$this->assertSame( $items, $own, 'The question shows them as items' );
 	}
 
 	/**

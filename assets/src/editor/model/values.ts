@@ -12,6 +12,7 @@ import {
 	priceLabels,
 	targetLabels,
 	productTypeLabels,
+	shownAsLabels,
 	typeLabels,
 	weightLabels,
 } from '../labels';
@@ -144,6 +145,7 @@ export const propertyLabels = (): Record< string, string > => ( {
 	required: __( 'Required', 'casoware-custom-choices' ),
 	visible: __( 'Shown', 'casoware-custom-choices' ),
 	privacy: __( 'Private answer', 'casoware-custom-choices' ),
+	shownAs: __( 'Show in the cart', 'casoware-custom-choices' ),
 	default: __( 'Selected at first', 'casoware-custom-choices' ),
 	imageId: __( 'Picture', 'casoware-custom-choices' ),
 	color: __( 'Color', 'casoware-custom-choices' ),
@@ -200,7 +202,12 @@ export function valueText(
 	format: MoneyFormat
 ): string {
 	if ( value === undefined ) {
-		return key === 'visible' ? yesNo( true ) : '';
+		return (
+			{
+				visible: yesNo( true ),
+				shownAs: shownAsLabels().choice,
+			}[ key ] ?? ''
+		);
 	}
 
 	if ( typeof value === 'boolean' ) {
@@ -250,6 +257,7 @@ export function valueText(
 		placement: placementLabels(),
 		mode: packageLabels(),
 		weight: weightLabels(),
+		shownAs: shownAsLabels(),
 		privacy: { public: yesNo( false ), private: yesNo( true ) },
 	};
 

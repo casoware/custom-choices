@@ -147,7 +147,8 @@ final readonly class DefinitionReader {
 				$limits->maxSelected ?? null
 			),
 			array_map( $this->option( ... ), $data->options ?? array() ),
-			array_map( $this->binding( ... ), $data->bindings ?? array() )
+			array_map( $this->binding( ... ), $data->bindings ?? array() ),
+			'item' === ( $data->shownAs ?? 'choice' )
 		);
 	}
 

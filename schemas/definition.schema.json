@@ -94,7 +94,7 @@
         "kind": { "enum": ["field", "slot", "box", "display"] },
         "type": { "enum": ["text", "textarea", "email", "url", "number", "amount", "select", "radio", "toggle", "checkboxes", "multiselect", "swatch", "images", "heading", "paragraph", "image", "html", "separator", "section"] },
         "label": { "type": "string" }, "help": { "type": "string" }, "placeholder": { "type": "string" }, "content": { "type": "string" }, "imageId": { "type": "integer" },
-        "required": { "type": "boolean" }, "visible": { "type": "boolean" }, "privacy": { "enum": ["public", "private"] },
+        "required": { "type": "boolean" }, "visible": { "type": "boolean" }, "privacy": { "enum": ["public", "private"] }, "shownAs": { "enum": ["choice", "item"] },
         "default": { "type": ["string", "boolean", "array", "null"], "items": { "type": "string" } },
         "constraints": {
           "type": "object", "additionalProperties": false,

@@ -148,7 +148,7 @@ foreach ( WC()->cart->get_cart() as $row ) {
 |---|---|
 | A main product | Itself first, then what is shown as its choices |
 | A choice | An empty list |
-| Any other, also an accessory or a part of a kit | Only itself |
+| Any other, also an accessory, a part of a kit or what a question [shows as an item](fields.md#what-every-field-can-have) | Only itself |
 
 It changes nothing. A row of the cart needs its `key`; one that is not in the cart comes back alone, and so does every item of an order from before the shop showed answers as choices.
 

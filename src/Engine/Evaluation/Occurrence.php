@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Engine\Evaluation;
 
 use Casoware\CustomChoices\Engine\Definition\Binding;
+use Casoware\CustomChoices\Engine\Definition\FieldNode;
 use Casoware\CustomChoices\Engine\Definition\Fulfillment;
 use Casoware\CustomChoices\Engine\Definition\HostIncentive;
 use Casoware\CustomChoices\Engine\Definition\PriceRule;
@@ -31,6 +32,7 @@ final readonly class Occurrence {
 	 * @param HostIncentive|null    $incentive   What the host gets for this product.
 	 * @param int|null              $entered     Minor units that the shopper entered, for the price mode `answer`.
 	 * @param bool                  $optional    Whether the group stays complete without everything that was chosen with it.
+	 * @param bool                  $as_item     See Plan\Line.
 	 */
 	public function __construct(
 		public string $path,
@@ -50,6 +52,7 @@ final readonly class Occurrence {
 		public ?HostIncentive $incentive = null,
 		public ?int $entered = null,
 		public bool $optional = false,
+		public bool $as_item = false,
 	) {}
 
 	/**
@@ -71,7 +74,8 @@ final readonly class Occurrence {
 			UnitBasis::Host === $binding->per,
 			$binding->price,
 			$binding->fulfillment,
-			entered: $entered
+			entered: $entered,
+			as_item: $control->node instanceof FieldNode && $control->node->as_items
 		);
 	}
 

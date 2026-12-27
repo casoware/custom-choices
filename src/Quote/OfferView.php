@@ -54,7 +54,7 @@ final readonly class OfferView {
 
 	/**
 	 * The price in lines, as it is displayed: the main product first. What an answer adds is one line with the question
-	 * and the answer, however many products that are, and without units. Null while there is no price.
+	 * and the answer, however many products that are, and without units, unless the question shows them as items. Null while there is no price.
 	 *
 	 * @return array{lines: list<array{path: string, label: string, name: string, units: int|null, price: string, notes: list<string>}>, total: string, suffix: string}|null
 	 */
@@ -67,11 +67,12 @@ final readonly class OfferView {
 
 		$text    = new PriceText( $plan->prices->decimals );
 		$picked  = array_column( $plan->selection->choices, 'path' );
+		$items   = $plan->items();
 		$amounts = array();
 		$lines   = array();
 
 		foreach ( $plan->lines as $line ) {
-			$choice         = null === Presentation::shown_in( $line->path, $picked ) ? null : ChoiceText::of( $line->path, $plan );
+			$choice         = null === Presentation::shown_in( $line->path, $picked, $items ) ? null : ChoiceText::of( $line->path, $plan );
 			$id             = $choice->id ?? "$line->path/";
 			$amounts[ $id ] = ( $amounts[ $id ] ?? 0 ) + $text->displayed( $line->amount, $line->product->concrete_id() );
 			$notes          = array( ...$lines[ $id ]['notes'] ?? array(), ...self::notes( $line, $text ) );

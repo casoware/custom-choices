@@ -43,6 +43,8 @@ These parts have no answer: **Section title** and **Heading** for titles, **Para
 | **Hidden from shoppers** | Takes the choice out of the form without deleting it |
 | **Private answer** | Only staff, and systems that may read orders, see the answer after the purchase. It is in no email and no receipt. See [Orders](orders.md#what-people-see). |
 
+When answers add products, there is also **Show in the cart**. "As a choice of the product" is the default: the shopper reads the question and the answer, and the price is in the one of the main product. "As an item of its own" gives each of these products a [row](cart.md) with its own name and price. What is charged, the stock and the items of the order are the same either way.
+
 An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which length to use. **Not offered any more** keeps an option for older orders without offering it.
 
 ## Limits of an answer

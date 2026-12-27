@@ -1,5 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import { typeLabels } from '../labels';
+import { shownAsLabels, typeLabels } from '../labels';
 import { nodeLabel } from '../model/describe';
 import { changeType, removeProduct, withNode, withRules } from '../model/edits';
 import {
@@ -12,6 +12,7 @@ import {
 	withMembers,
 } from '../model/json';
 import {
+	bindingsOf,
 	familyOf,
 	isMultiple,
 	type NodeType,
@@ -226,6 +227,9 @@ function NodeSettings( { node, index, type }: NodeProps & { type: NodeType } ) {
 					<Bindings { ...part } type={ type } />
 				</section>
 			) }
+			{ ! offersProducts( type ) && bindingsOf( node ).length > 0 && (
+				<ShownAs { ...part } />
+			) }
 			<Answer { ...part } type={ type } />
 			{ dialog }
 		</>
@@ -311,6 +315,36 @@ const Flags = ( {
 				}
 			/>
 		) }
+	</div>
+);
+
+/**
+ * What shoppers see of the products that the answers add.
+ *
+ * @param props
+ * @param props.value
+ * @param props.onChange
+ * @param props.path
+ */
+const ShownAs = ( { value, onChange, path }: PartProps ) => (
+	<div className="cwchoice-row">
+		<SelectField
+			label={ __( 'Show in the cart', 'casoware-custom-choices' ) }
+			tip={ __(
+				'As an item, each product has a row with its own name and price. What is charged and taken from the stock is the same either way.',
+				'casoware-custom-choices'
+			) }
+			path={ `${ path }/shownAs` }
+			value={ textAt( value, 'shownAs' ) || 'choice' }
+			options={ shownAsLabels() }
+			onChange={ ( next ) =>
+				onChange(
+					withMembers( value, {
+						shownAs: next === 'choice' ? undefined : next,
+					} )
+				)
+			}
+		/>
 	</div>
 );
 

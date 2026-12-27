@@ -114,7 +114,8 @@ final class GroupGraph {
 			$host['independent'] ?? array(),
 			$host['apart'] ?? array(),
 			$host['request'] ?? '',
-			array_values( array_unique( $broken ) )
+			array_values( array_unique( $broken ) ),
+			$host['items'] ?? array()
 		);
 	}
 

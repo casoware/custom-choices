@@ -31,6 +31,8 @@ final readonly class Line {
 	 *                                             it is there once for the group, such as a setup.
 	 * @param bool                 $optional       Whether the shopper could leave out the choice that it was made in, such as a
 	 *                                             whole box. A product of it need not be removable alone.
+	 * @param bool                 $as_item        Whether shoppers see it as an item of its own although an answer adds it.
+	 *                                             Nothing else depends on it, so it is not in the meaning.
 	 */
 	public function __construct(
 		public string $path,
@@ -51,6 +53,7 @@ final readonly class Line {
 		public PriceMode $price_mode,
 		public bool $per_host,
 		public bool $optional = false,
+		public bool $as_item = false,
 	) {}
 
 	/**
@@ -109,6 +112,6 @@ final readonly class Line {
 			'onSale'        => $this->on_sale,
 			'priceMode'     => $this->price_mode->value,
 			'perHost'       => $this->per_host,
-		) + ( $this->optional && ! $this->removable ? array( 'optional' => true ) : array() );
+		) + ( $this->optional && ! $this->removable ? array( 'optional' => true ) : array() ) + ( $this->as_item ? array( 'asItem' => true ) : array() );
 	}
 }

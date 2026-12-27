@@ -162,7 +162,8 @@ final class Price implements Phase {
 			$product->on_sale,
 			self::mode( $occurrence ),
 			$occurrence->per_host,
-			$occurrence->optional
+			$occurrence->optional,
+			$occurrence->as_item
 		);
 	}
 

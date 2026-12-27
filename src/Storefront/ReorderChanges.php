@@ -185,10 +185,11 @@ final class ReorderChanges {
 	private static function choices( EarlierBuild $build, Offer $offer ): array {
 		$names   = array();
 		$picked  = array_column( json_decode( $build->selection, true )['choices'] ?? array(), 'path' );
+		$items   = array_column( array_filter( $build->lines, static fn( array $line ): bool => $line['asItem'] ?? false ), 'path' );
 		$answers = array_column( $build->answers, null, 'path' );
 
 		foreach ( $build->lines as $line ) {
-			if ( null === Presentation::shown_in( $line['path'], $picked ) ) {
+			if ( null === Presentation::shown_in( $line['path'], $picked, $items ) ) {
 				continue;
 			}
 
@@ -202,10 +203,14 @@ final class ReorderChanges {
 		}
 
 		foreach ( $offer->plan->lines ?? array() as $line ) {
-			$text = null === Presentation::shown_in( $line->path, array_column( $offer->plan->selection->choices, 'path' ) ) ? null : ChoiceText::of( $line->path, $offer->plan )?->text();
+			$is_choice = null !== Presentation::shown_in( $line->path, array_column( $offer->plan->selection->choices, 'path' ), $offer->plan->items() );
+			$text      = $is_choice ? ChoiceText::of( $line->path, $offer->plan )?->text() : null;
 
 			if ( null !== $text ) {
 				$names[ $line->path ] = array( $text, $names[ $line->path ][1] ?? $text );
+			} elseif ( ! $is_choice && isset( $names[ $line->path ] ) ) {
+				// A choice then, an item now.
+				$names[ $line->path ][0] = $line->name;
 			}
 		}
 

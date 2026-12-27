@@ -4,7 +4,7 @@ A configured product is one thing in the cart, although it consists of several p
 
 ![The cart with a configured product: the cable with its answers, its full price and "Edit choices", and the accessory below it](images/cart.png)
 
-What an answer adds is a choice of the main product: an option, a toggle, a text or a number with a product behind it. The shopper reads the question and the answer, such as "Length: Long", and no name, picture or price of that product. Accessories, the parts of a kit and the content of a box are products that the shopper picked, and have rows.
+What an answer adds is a choice of the main product: an option, a toggle, a text or a number with a product behind it. The shopper reads the question and the answer, such as "Length: Long", and no name, picture or price of that product. Accessories, the parts of a kit and the content of a box are products that the shopper picked, and have rows. A question can give the products that it adds [rows of their own](fields.md#what-every-field-can-have), too. Such a row belongs to the main product: nobody can change its number or take it out alone. When you change this setting, products that wait in a cart look the new way with the next page, and nobody has to do anything.
 
 | The shopper sees | Where |
 |---|---|

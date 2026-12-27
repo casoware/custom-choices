@@ -56,7 +56,7 @@ final class DefinitionStore {
 	 */
 	public static function publish_next( string $key, array $changes ): StoredDefinition {
 		$stored   = self::open()->with_status( DefinitionStatus::Published )[0];
-		$revision = (int) explode( '@', $key )[1];
+		$revision = (int) $stored->published_revision;
 		$draft    = self::open()->save_draft( $stored->key, $stored->lock_version, $stored->title, self::fixture( $key, array( 'revision' => $revision + 1 ) + $changes ) );
 
 		return self::open()->publish( $stored->key, $draft->lock_version, $revision );

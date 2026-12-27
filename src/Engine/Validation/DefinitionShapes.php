@@ -156,6 +156,7 @@ final readonly class DefinitionShapes {
 			'placeholder' => Shape::text(),
 			'required'    => Shape::boolean(),
 			'privacy'     => Shape::one_of( array( 'public', 'private' ) ),
+			'shownAs'     => Shape::one_of( array( 'choice', 'item' ) ),
 			'default'     => Shape::any_of( Shape::text(), Shape::boolean(), Shape::list_of( Shape::text() ), Shape::nothing() ),
 		);
 	}

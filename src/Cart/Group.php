@@ -30,6 +30,8 @@ final readonly class Group {
 	 *                                                                                                    shopper may have changed those rows since.
 	 * @param string                                                                           $request   ID of the request that wrote this version.
 	 * @param list<string>                                                                     $broken    Paths that are missing, there twice, or not as the host says.
+	 * @param list<string>                                                                     $items     Paths of the parts that have a row of their own although an answer
+	 *                                                                                                    adds them.
 	 * @param Assessment|null                                                                  $assessment Null when the group was not evaluated in this request.
 	 */
 	public function __construct(
@@ -46,6 +48,7 @@ final readonly class Group {
 		public array $apart,
 		public string $request,
 		public array $broken,
+		public array $items,
 		public ?Assessment $assessment = null,
 	) {}
 
@@ -78,15 +81,15 @@ final readonly class Group {
 	}
 
 	/**
-	 * The row that shows a part as one of its choices. The stored selection says it, so it does not change when the
-	 * group cannot be evaluated.
+	 * The row that shows a part as one of its choices. What is stored with the group says it, so it does not change
+	 * when the group cannot be evaluated.
 	 *
 	 * @return string|null Path; null for a part with a row of its own, and for every part when the host is missing.
 	 */
 	public function shown_in( string $path ): ?string {
 		$choices = null === $this->host_key ? null : json_decode( $this->selection, true )['choices'] ?? array();
 
-		return is_array( $choices ) ? Presentation::shown_in( $path, array_column( $choices, 'path' ) ) : null;
+		return is_array( $choices ) ? Presentation::shown_in( $path, array_column( $choices, 'path' ), $this->items ) : null;
 	}
 
 	/**

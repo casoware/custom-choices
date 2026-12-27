@@ -192,7 +192,7 @@ final class Assessor {
 	}
 
 	/**
-	 * Keep the newer revision, amounts and packages. The version stays, because the shopper changed nothing.
+	 * Keep the newer revision, amounts, packages and look. The version stays, because the shopper changed nothing.
 	 *
 	 * @return bool Whether it is packed in another way than before.
 	 */
@@ -207,10 +207,11 @@ final class Assessor {
 		$selection = $plan->selection->canonical_json();
 		$record    = $plan->record();
 		$packing   = $plan->packing();
+		$items     = $plan->items();
 		$packed    = $cart->cart_contents[ $group->host_key ][ CartRows::KEY ]['packing'] ?? null;
 
-		if ( $selection !== $group->selection || $record !== $group->record || $packing !== $packed ) {
-			$this->writer->restate( $cart, $group, $record['amounts'], $plan->prices->decimals, compact( 'selection', 'record' ) + ( $packing === $packed ? array() : compact( 'packing' ) ) );
+		if ( $selection !== $group->selection || $record !== $group->record || $packing !== $packed || $items !== $group->items ) {
+			$this->writer->restate( $cart, $group, $record['amounts'], $plan->prices->decimals, compact( 'selection', 'record', 'items' ) + ( $packing === $packed ? array() : compact( 'packing' ) ) );
 		}
 
 		return $packing !== $packed;

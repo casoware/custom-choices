@@ -29,7 +29,7 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
 | `sequence` | The number from the request. Ignore an answer that is older than your last request. |
 | `valid`, `issues` | Whether this can be bought, and what is in the way: `error`, `path`, `message`, `place` and `soldOut`. `place` is the path of the choice that the message belongs to, or `host` for the main product. It is the same as `path`, except when products share a stock. `soldOut` is `true` when a required choice has nothing left that can be had, so that no other answer helps, or when the main product is out of stock. |
 | `lines`, `preCouponSubtotal` | Products, units and amounts |
-| `summary` | The same as text, with tax as the shop displays it. A product that comes with an answer is a line with the question and the answer, and `units` is `null` there. |
+| `summary` | The same as text, with tax as the shop displays it. A product that comes with an answer is a line with the question and the answer, and `units` is `null` there, unless the question [shows it as an item](fields.md#what-every-field-can-have). |
 | `controls` | The controls for this selection. `state` changes when something about a control does. A product whose page the shopper cannot open has none, and `issues` only says why it is not sold: the answer is the same as for a product without choices. |
 | `quoteFingerprint` | Needed to buy at this price |
 | `ttlSeconds` | When to ask again |
@@ -85,7 +85,7 @@ An answer can be lost for good, for example when the page is closed. Each produc
 
 The cart lists its configured products in `extensions["casoware-custom-choices"].groups`: `id`, `version`, `requestId`, `title`, `hostKey`, `keys`, `state`, `issues`, `subtotal`, `operations` and `offer`. `operations` names what is possible now: only `remove` while the product cannot be sold. Each row that belongs to one says so in its own `extensions`: `groupId`, `path`, `role`, `fulfillment`, `answers`, `shownIn` and `removable`, which is `false` for a part that cannot go alone.
 
-**`shownIn` is the key of another row** when the product is there because of an answer, and `null` otherwise. The cart then shows it as a choice of that row:
+**`shownIn` is the key of another row** when the product is there because of an answer and its question does not [show it as an item](fields.md#what-every-field-can-have), and `null` otherwise. The cart then shows it as a choice of that row:
 
 - The amounts of the other row, `prices` and `totals`, include it, and its own are 0. So the rows still add up to the total of the cart. What it costs alone is in `lines` of a quote.
 - Its `name` is the question and the answer, such as "Length: Long".

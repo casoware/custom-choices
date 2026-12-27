@@ -76,6 +76,15 @@ final readonly class Plan {
 	}
 
 	/**
+	 * What an answer adds and shoppers see as an item of its own all the same.
+	 *
+	 * @return list<string> Paths.
+	 */
+	public function items(): array {
+		return array_column( array_filter( $this->lines, static fn( Line $line ): bool => $line->as_item ), 'path' );
+	}
+
+	/**
 	 * The offer for everyone. The caller adds what belongs to its channel, such as messages and a sequence number.
 	 *
 	 * @return array<string, mixed>
