@@ -14,7 +14,7 @@ use WC_Order_Item;
  * An order for its customer: order pages, emails and every other place that lists items the way WooCommerce does.
  *
  * All of it comes from the snapshot, so it stays when products and definitions change or go. The answers are shown as
- * metadata of the items without being stored there. Private answers never appear here, also not in emails to staff,
+ * metadata of the items, in place of those that LineAnswers stored there for other systems. Private answers never appear here, also not in emails to staff,
  * because an email can end up anywhere.
  */
 final class OrderView {
@@ -32,7 +32,7 @@ final class OrderView {
 		add_filter( 'woocommerce_order_item_get_formatted_meta_data', array( $this, 'answers' ), 10, 2 );
 		add_action( 'woocommerce_order_item_meta_end', array( $this, 'name_host' ), 10, 4 );
 
-		// Staff can edit what is listed there, and saving would store the answers a second time. StaffView shows them.
+		// Staff can edit what is listed there, and saving would store the answers there. StaffView shows them.
 		add_action( 'woocommerce_before_order_itemmeta', array( $this, 'enter_editor' ), PHP_INT_MAX );
 		add_action( 'woocommerce_after_order_itemmeta', array( $this, 'leave_editor' ), 0 );
 
@@ -67,10 +67,18 @@ final class OrderView {
 	 * @return array<int|string, object>
 	 */
 	public function answers( array $entries, WC_Order_Item $item ): array {
-		$meta     = $this->is_editor ? null : ItemMeta::of( $item );
+		$meta     = ItemMeta::of( $item );
 		$snapshot = null === $meta ? null : $this->snapshots->of_item( $item );
 
 		if ( null === $meta || null === $snapshot ) {
+			return $entries;
+		}
+
+		foreach ( LineAnswers::of( $item ) as $stored ) {
+			unset( $entries[ $stored->id ] );
+		}
+
+		if ( $this->is_editor ) {
 			return $entries;
 		}
 

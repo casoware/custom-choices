@@ -456,7 +456,7 @@ final class PickListTest extends StoreTestCase {
 		$order->save();
 		$sheet = $this->sheet( $order );
 
-		$this->assertSame( array( array( 'DEMO-LAMP', array( 'Mount: Desk' ), 1, '', 'host' ), array( 'DEMO-CLIP', array(), 1, 'Demo Lamp - Desk', 'clip' ) ), self::picked( $sheet ) );
+		$this->assertSame( array( array( 'DEMO-LAMP', array( 'Mount: Desk', 'Mounting hardware: Clip and fitting service' ), 1, '', 'host' ), array( 'DEMO-CLIP', array(), 1, 'Demo Lamp - Desk', 'clip' ) ), self::picked( $sheet ) );
 		$this->assertCount( 1, $sheet->notes );
 		$this->assertStringContainsString( 'The recorded choices of "Demo Lamp - Desk" cannot be read.', $sheet->notes[0] );
 		$this->assertSame( array( false, 3, array() ), array( $sheet->builds[0]->is_known, count( $sheet->builds[0]->parts ), $sheet->builds[0]->answers ) );

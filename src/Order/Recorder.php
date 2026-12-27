@@ -95,6 +95,7 @@ final readonly class Recorder {
 
 			if ( null !== $path ) {
 				( new ItemMeta( $group->id, $path, $group->role( $path ), $group->version ) )->write( $item );
+				LineAnswers::write( $item, $group->answers( $path ) );
 				return;
 			}
 		}

@@ -470,6 +470,38 @@
 					}
 				},
 				{
+					"key": "Length",
+					"value": "Long",
+					"display_key": "Length",
+					"display_value": "Long"
+				},
+				{
+					"key": "Sleeve",
+					"value": "Yes",
+					"display_key": "Sleeve",
+					"display_value": "Yes"
+				},
+				{
+					"key": "Label text",
+					"value": "BENCH",
+					"display_key": "Label text",
+					"display_value": "BENCH"
+				},
+				{
+					"key": "_cwchoice_answers",
+					"value": [
+						"03625f95dfdccaf7412506448720da13",
+						"a97cc145f7b08a11e8a39165ecfea290",
+						"76a410e14cddfb6da91c6d518027383d"
+					],
+					"display_key": "_cwchoice_answers",
+					"display_value": [
+						"03625f95dfdccaf7412506448720da13",
+						"a97cc145f7b08a11e8a39165ecfea290",
+						"76a410e14cddfb6da91c6d518027383d"
+					]
+				},
+				{
 					"key": "_reduced_stock",
 					"value": "2",
 					"display_key": "_reduced_stock",

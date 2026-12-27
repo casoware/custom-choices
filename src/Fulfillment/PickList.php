@@ -7,6 +7,7 @@ namespace Casoware\CustomChoices\Fulfillment;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\ItemMeta;
+use Casoware\CustomChoices\Order\LineAnswers;
 use Casoware\CustomChoices\Order\Snapshot;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Closure;
@@ -193,10 +194,12 @@ final readonly class PickList {
 	 * @param list<string|null> $recorded What the purchase says about it: SKU, parcel and how it is supplied.
 	 */
 	private static function mark( WC_Order_Item_Product $item, ?ItemMeta $meta, array $recorded ): string {
-		$notes = array();
+		$notes   = array();
+		$answers = LineAnswers::of( $item );
 
 		foreach ( $item->get_meta_data() as $note ) {
-			if ( ! str_starts_with( (string) $note->key, '_' ) && is_scalar( $note->value ) ) {
+			// The answers of the purchase never change, and the item stays the same with and without them.
+			if ( ! str_starts_with( (string) $note->key, '_' ) && is_scalar( $note->value ) && ! in_array( $note, $answers, true ) ) {
 				$notes[] = array( (string) $note->key, (string) $note->value );
 			}
 		}

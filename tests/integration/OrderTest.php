@@ -620,6 +620,49 @@ final class OrderTest extends StoreTestCase {
 		$this->assertContains( "_cwchoice_snapshot_{$group->id}", array_map( static fn( object $meta ): string => $meta->key, $this->rest( 'GET', '/wc/v3/orders/' . $order->get_id() )->get_data()['meta_data'] ) );
 	}
 
+	/** Another system reads the answers at the item. People read each of them once, in their language. */
+	#[DataProvider( 'channels' )]
+	public function test_the_public_answers_are_stored_with_the_item( string $channel ): void {
+		$nodes             = json_decode( DefinitionStore::fixture( 'cable@7' ) )->nodes;
+		$nodes[2]->privacy = 'private';
+		// Spaces that nobody sees in the editor; the entry has none.
+		$nodes[0]->options[1]->label = " Long\u{A0}";
+		DefinitionStore::publish( 'cable@7', array( 'nodes' => $nodes ) );
+		$group = LiveCart::add( Selections::cable() );
+		$this->next_request();
+
+		// Another extension has an entry that says the same as an answer.
+		$add   = static fn( WC_Order_Item_Product $item ) => 101 === $item->get_variation_id() ? $item->add_meta_data( 'Length', 'Long' ) : null;
+		add_action( 'woocommerce_checkout_create_order_line_item', $add, 20 );
+		$order = $this->place( $channel );
+		remove_action( 'woocommerce_checkout_create_order_line_item', $add, 20 );
+
+		$entries = array();
+
+		foreach ( ( new SnapshotRepository() )->items( $order )[ $group->id ] as $path => $item ) {
+			foreach ( $item->get_meta_data() as $meta ) {
+				if ( ! str_starts_with( $meta->key, '_' ) ) {
+					$entries[] = array( $path, $meta->key, $meta->value );
+				}
+			}
+		}
+
+		$this->assertSame( array( array( 'host', 'pa_finish', 'black' ), array( 'host', 'Length', 'Long' ), array( 'host', 'Sleeve', 'Yes' ), array( 'host', 'Length', 'Long' ) ), $entries, 'And no private one' );
+		$this->assertSame( 12120, LiveCart::minor( $order->get_subtotal() ) );
+		$this->assertSame( 14532, LiveCart::minor( $order->get_total() ) );
+		$this->assertSame( $this->demand( $this->snapshot( $order, $group->id ) ), $this->reduced_stock( $order ) );
+
+		$translate = static fn( string $text ): string => 'Yes' === $text ? 'Ja' : $text;
+		add_filter( 'gettext_casoware-custom-choices', $translate );
+
+		foreach ( array( $this->page( $order ), $this->email( $order ), $this->staff_screen( $order ) ) as $html ) {
+			$text = self::text( $html );
+			$this->assertSame( array( 2, 1, 0 ), array( substr_count( $text, 'Length: Long' ), substr_count( $text, 'Sleeve: Ja' ), substr_count( $text, 'Sleeve: Yes' ) ), $text );
+		}
+
+		remove_filter( 'gettext_casoware-custom-choices', $translate );
+	}
+
 	/** What a shopper types is text everywhere, and the same text in both kinds of order storage. */
 	#[DataProvider( 'channels' )]
 	public function test_any_text_survives( string $channel ): void {

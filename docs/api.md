@@ -190,6 +190,16 @@ The new product is simple, hidden in the shop and component-only. The answer is 
 
 Each of `items` is a definition with `editUrl` and `targets`, the names of what it is for. `places` says where the product is: the field, the option, the price and the link. `reachedBy` has the targets that reach it as a host. Both say with `inDraft` and `inPublished` which version is meant. A definition with many places lists the first 50 and sets `hasMorePlaces`.
 
+## Answers in orders
+
+`GET /wp-json/wc/v3/orders/{id}` of WooCommerce, and its webhooks, have the public answers in the `meta_data` of each item, one entry for each answered question:
+
+```json
+{ "key": "Length", "value": "Long", "display_key": "Length", "display_value": "Long" }
+```
+
+[Orders](orders.md#answers-for-other-systems) has the value for each type of question. The names are those that the shop gives its questions, so they change when somebody rewrites a question, and another extension can have an entry with the same name. `_cwchoice_group` ties the items of a configured product together: `group` is the same for all of them, and `path` is `host` for the main product. Private answers and those to optional questions that were left empty are only in the [work order](#work-orders).
+
 ## Work orders
 
 `GET /wp-json/casoware-custom-choices/v1/orders/{id}/builds`

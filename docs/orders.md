@@ -16,6 +16,26 @@ An answer to a question that is set to private is not shown to customers and is 
 
 To pack an order and to build what is in it, print its [pick list and build sheets](picking.md). They say when an order was corrected.
 
+## Answers for other systems
+
+A system that reads orders line by line, such as one for production, finds the answers in the metadata of the item that a question is about: the main product, or the accessory or part of a kit. The name of an entry is the question, and its value is the answer, as plain text and without a price:
+
+| Question | Value |
+|---|---|
+| One choice, also one without a product of its own | The option as it is written: `None`, `Stereo (20" cable)` |
+| Several choices | One entry with all of them: `Navy blue, Sand` |
+| Yes or no | `Yes` or `No`, in the language of the order |
+| Text, email address, web address | What the customer typed |
+| Number, amount | As the shop writes it: `12.5`, `$25.00` |
+| Private, or not answered | No entry |
+
+- Names and values never begin or end with a space, also when the choices do.
+- Two questions with the same name give two entries. A question gives none when its name starts with an underscore or is longer than 255 characters.
+- They are in the first message of the webhook "Order created", from both checkouts. The REST API has them at the item in [`meta_data`](api.md#answers-in-orders).
+- People still see every answer once. The order screen shows them in its own list, where they cannot be edited, and saving the order keeps them.
+- The metadata `_cwchoice_answers` of the item says which entries these are. Leave it as it is.
+- They say what was bought. Orders from before this version do not have them and stay as they are.
+
 ## Orders that staff or other systems change
 
 The order screen of WooCommerce has no place to choose parts, so it does not let a configured product get out of step:
