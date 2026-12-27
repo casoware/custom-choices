@@ -7,7 +7,9 @@ namespace Casoware\CustomChoices\Storefront;
 use Casoware\CustomChoices\Cart\AnswerText;
 use Casoware\CustomChoices\Cart\EarlierBuild;
 use Casoware\CustomChoices\Cart\Group;
+use Casoware\CustomChoices\Quote\ChoiceText;
 use Casoware\CustomChoices\Quote\Offer;
+use Casoware\CustomChoices\Quote\Presentation;
 use Casoware\CustomChoices\Quote\PriceText;
 
 /**
@@ -121,11 +123,14 @@ final class ReorderChanges {
 		$prices = new PriceText( $build->decimals );
 		$amount = static fn( array $line ): int => $prices->displayed( $line['amount'], self::id( $line ) );
 
+		$names = self::choices( $build, $offer );
+		$name  = static fn( array $line, int $time = 0 ): string => $names[ $line['path'] ][ $time ] ?? $line['name'];
+
 		foreach ( $before as $path => $line ) {
 			// With a choice that was just named, its products go without saying.
 			if ( ! isset( $after[ $path ] ) && ! in_array( strtok( $path, '/' ), $gone, true ) && ! in_array( $line['node'], $gone, true ) ) {
 				/* translators: %s: name of a product. */
-				$texts[] = sprintf( __( 'No longer included: %s', 'casoware-custom-choices' ), $line['name'] );
+				$texts[] = sprintf( __( 'No longer included: %s', 'casoware-custom-choices' ), $name( $line, 1 ) );
 			}
 		}
 
@@ -140,22 +145,25 @@ final class ReorderChanges {
 
 			if ( null === $old ) {
 				/* translators: %s: name of a product. */
-				$texts[] = sprintf( __( 'New: %s', 'casoware-custom-choices' ), $line['name'] );
+				$texts[] = sprintf( __( 'New: %s', 'casoware-custom-choices' ), $name( $line ) );
 				continue;
 			}
 
 			if ( self::id( $old ) !== self::id( $line ) || array() !== array_diff_assoc( (array) $old['product']['attributes'], (array) $line['product']['attributes'] ) ) {
-				/* translators: 1: name of a product, 2: the product that was ordered. */
-				$texts[] = sprintf( __( '%1$s instead of %2$s', 'casoware-custom-choices' ), $line['name'], $old['name'] );
+				$texts[] = isset( $names[ $path ] )
+					/* translators: %s: a choice. */
+					? sprintf( __( '%s has changed.', 'casoware-custom-choices' ), $name( $line ) )
+					/* translators: 1: name of a product, 2: the product that was ordered. */
+					: sprintf( __( '%1$s instead of %2$s', 'casoware-custom-choices' ), $line['name'], $old['name'] );
 			}
 
 			if ( $old['units'] !== $line['units'] ) {
 				/* translators: 1: name of a product, 2 and 3: number of units. */
-				$texts[] = sprintf( __( '%1$s: %2$s units instead of %3$s', 'casoware-custom-choices' ), $line['name'], number_format_i18n( $line['units'] ), number_format_i18n( $old['units'] ) );
+				$texts[] = sprintf( __( '%1$s: %2$s units instead of %3$s', 'casoware-custom-choices' ), $name( $line ), number_format_i18n( $line['units'] ), number_format_i18n( $old['units'] ) );
 			}
 
 			if ( $is_comparable && $amount( $old ) !== $amount( $line ) ) {
-				$texts[] = self::price( $line['name'], $prices->write( $amount( $line ) ), $prices->write( $amount( $old ) ) );
+				$texts[] = self::price( $name( $line ), $prices->write( $amount( $line ) ), $prices->write( $amount( $old ) ) );
 			}
 		}
 
@@ -166,6 +174,42 @@ final class ReorderChanges {
 		}
 
 		return $texts;
+	}
+
+	/**
+	 * What the shopper calls the products that an answer adds, now and as it was ordered. Their names are not known on the
+	 * page.
+	 *
+	 * @return array<string, array{string, string}> By path.
+	 */
+	private static function choices( EarlierBuild $build, Offer $offer ): array {
+		$names   = array();
+		$picked  = array_column( json_decode( $build->selection, true )['choices'] ?? array(), 'path' );
+		$answers = array_column( $build->answers, null, 'path' );
+
+		foreach ( $build->lines as $line ) {
+			if ( null === Presentation::shown_in( $line['path'], $picked ) ) {
+				continue;
+			}
+
+			$owner  = Group::owner_of( $line['path'] );
+			$answer = $answers[ ( Group::HOST === $owner ? '' : "$owner/" ) . $line['node'] ] ?? null;
+			$labels = null === $answer || false !== ( $answer['private'] ?? true ) ? '' : implode( ', ', $answer['labels'] );
+			/* translators: 1: a question, 2: the answer. */
+			$before = '' === $labels ? $line['label'] : sprintf( __( '%1$s: %2$s', 'casoware-custom-choices' ), $line['label'], $labels );
+
+			$names[ $line['path'] ] = array( $before, $before );
+		}
+
+		foreach ( $offer->plan->lines ?? array() as $line ) {
+			$text = null === Presentation::shown_in( $line->path, array_column( $offer->plan->selection->choices, 'path' ) ) ? null : ChoiceText::of( $line->path, $offer->plan )?->text();
+
+			if ( null !== $text ) {
+				$names[ $line->path ] = array( $text, $names[ $line->path ][1] ?? $text );
+			}
+		}
+
+		return $names;
 	}
 
 	private static function price( string $what, string $now, string $before ): string {

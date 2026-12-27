@@ -19,7 +19,8 @@ export interface Line {
 	path: string;
 	label: string;
 	name: string;
-	units: number;
+	/** Null for a choice: what an answer adds is not counted there. */
+	units: number | null;
 	price: string;
 	notes: string[];
 }

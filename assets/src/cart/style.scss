@@ -1,3 +1,9 @@
+// A choice of another row, which has its price. Neither a screen reader nor the
+// keyboard finds it.
+.cwchoice-hidden {
+	display: none !important;
+}
+
 // The rows of a group in the Cart block, and its items in the summary of the
 // Checkout block.
 .cwchoice-part {

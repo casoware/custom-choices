@@ -112,7 +112,7 @@ async function expectGroup(
 	for ( const text of [
 		/Length:\s*Long/,
 		/Sleeve:\s*Yes/,
-		/Label text:\s*BENCH/,
+		/Label text:\s*BENCH \(\$5\.00 once\)/,
 		/Total with choices:\s*\$121\.20/,
 	] ) {
 		await expect( host ).toContainText( text );
@@ -121,25 +121,21 @@ async function expectGroup(
 	await expect( cart.quantity( host ) ).toBeEditable();
 	await expect( cart.remover( host ) ).toBeVisible();
 
-	for ( const [ name, units ] of [
-		[ 'Len Long', 2 ],
-		[ 'Sleeve Blk', 2 ],
-		[ 'Label Set', 1 ],
-		[ 'Adapter', 1 ],
-	] as const ) {
-		const part = cart.row( name );
-		await expect( part ).toContainText( /Part of:\s*Cab . Black/ );
-		await expect( part ).toHaveClass( /cwchoice-part/ );
-		expect( await cart.units( part ) ).toBe( units );
-		await expect( cart.remover( part ) ).toHaveCount(
-			name === 'Adapter' ? 1 : 0
-		);
+	// What an answer adds has no row, whichever name it would have.
+	for ( const name of [ 'Len', 'Sleeve', 'Label' ] ) {
+		await expect( cart.row( name ) ).toHaveCount( 0 );
+	}
 
-		if ( kind === 'block' ) {
-			await expect( cart.quantity( part ) ).not.toBeEditable();
-		} else {
-			await expect( cart.quantity( part ) ).toHaveCount( 0 );
-		}
+	const part = cart.row( 'Adapter' );
+	await expect( part ).toContainText( /Part of:\s*Cab . Black/ );
+	await expect( part ).toHaveClass( /cwchoice-part/ );
+	expect( await cart.units( part ) ).toBe( 1 );
+	await expect( cart.remover( part ) ).toHaveCount( 1 );
+
+	if ( kind === 'block' ) {
+		await expect( cart.quantity( part ) ).not.toBeEditable();
+	} else {
+		await expect( cart.quantity( part ) ).toHaveCount( 0 );
 	}
 }
 
@@ -190,10 +186,10 @@ for ( const kind of CARTS ) {
 				await page.keyboard.press( 'Enter' );
 				await expect( cart.subtotal() ).toHaveText( '$109.00' );
 				expect( await rows( page ) ).toEqual( [
-					'8000',
-					'1800',
-					'600',
-					'500',
+					'10900',
+					'0',
+					'0',
+					'0',
 				] );
 				await expect( cart.message( 'Adapter' ) ).toBeVisible();
 				await expect( cart.row( 'Cab' ) ).toContainText( '$109.00' );
@@ -231,18 +227,16 @@ for ( const kind of CARTS ) {
 				await cart.change( cart.row( 'Cab' ), 3 );
 				await expect( cart.subtotal() ).toHaveText( '$171.20' );
 				expect( await rows( page ) ).toEqual( [
-					'11400',
-					'2700',
-					'900',
-					'500',
+					'15500',
+					'0',
+					'0',
+					'0',
 					'1620',
 				] );
 
 				// The label is set up once, and there is one adapter.
 				for ( const [ name, units ] of [
-					[ 'Len Long', 3 ],
-					[ 'Sleeve Blk', 3 ],
-					[ 'Label Set', 1 ],
+					[ 'Cab', 3 ],
 					[ 'Adapter', 1 ],
 				] as const ) {
 					await expect
@@ -281,7 +275,7 @@ for ( const kind of CARTS ) {
 			await redrawEnded( kind, cart.message( 'Cab' ) );
 			await cart.undo().focus();
 			await page.keyboard.press( 'Enter' );
-			await expect( cart.rows() ).toHaveCount( 6 );
+			await expect( cart.rows() ).toHaveCount( 3 );
 			await expect( cart.subtotal() ).toHaveText( '$130.20' );
 			await expectGroup( page, kind, cart );
 			await expectSaid( page, kind, cart );
@@ -289,7 +283,7 @@ for ( const kind of CARTS ) {
 
 			// The last thing in the cart leaves an empty page with the way back.
 			await cart.remover( cart.row( 'Demo Mat' ) ).click();
-			await expect( cart.rows() ).toHaveCount( 5 );
+			await expect( cart.rows() ).toHaveCount( 2 );
 			await redrawEnded( kind, cart.message( 'Demo Mat' ) );
 			await cart.remover( cart.row( 'Cab' ) ).focus();
 			await page.keyboard.press( 'Enter' );
@@ -299,7 +293,7 @@ for ( const kind of CARTS ) {
 				kind === 'classic' ? cart.message( 'Cab' ) : cart.undo()
 			).toBeFocused();
 			await cart.undo().click();
-			await expect( cart.rows() ).toHaveCount( 5 );
+			await expect( cart.rows() ).toHaveCount( 2 );
 			expect( await groups( page ) ).toMatchObject( [
 				{ state: 'ok', subtotal: 12120 },
 			] );
@@ -461,7 +455,7 @@ for ( const kind of CARTS ) {
 			await expect( page ).toHaveURL( /cart\/$/ );
 			await expect( cart.subtotal() ).toHaveText( '$115.20' );
 			await expect( cart.error() ).toHaveCount( 0 );
-			await expect( cart.row( 'Sleeve Blk' ) ).toHaveCount( 0 );
+			await expect( host ).toContainText( /Sleeve:\s*No/ );
 		} );
 	} );
 }
@@ -554,7 +548,7 @@ test.describe( 'without JavaScript', () => {
 		await cart.remover( cart.row( 'Cab' ) ).click();
 		await expect( cart.rows() ).toHaveCount( 0 );
 		await cart.undo().click();
-		await expect( cart.rows() ).toHaveCount( 5 );
+		await expect( cart.rows() ).toHaveCount( 2 );
 		await expect( cart.subtotal() ).toHaveText( '$123.20' );
 	} );
 } );

@@ -23,12 +23,15 @@ export class CartPage {
 		await expect( this.rows().first() ).toBeVisible();
 	}
 
+	/** Those that the shopper sees. The block has one for each choice, too. */
 	rows(): Locator {
-		return this.page.locator(
-			this.isBlock
-				? '.wc-block-cart-items__row[data-cart-item-key]'
-				: 'tr.cart_item'
-		);
+		return this.page
+			.locator(
+				this.isBlock
+					? '.wc-block-cart-items__row[data-cart-item-key]'
+					: 'tr.cart_item'
+			)
+			.filter( { visible: true } );
 	}
 
 	/**

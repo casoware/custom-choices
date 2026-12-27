@@ -50,7 +50,7 @@ export interface PreviewAnswer {
 			path: string;
 			label: string;
 			name: string;
-			units: number;
+			units: number | null;
 			price: string;
 			notes: string[];
 		}[];

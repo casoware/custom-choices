@@ -10,10 +10,14 @@ import { getSetting } from '@woocommerce/settings';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { speak } from '@wordpress/a11y';
 import { dispatch, select, subscribe } from '@wordpress/data';
+// The same.
+// eslint-disable-next-line import/no-extraneous-dependencies
+import { addFilter } from '@wordpress/hooks';
 import { RequestId } from '../configurator/request';
 import { editLink, refocus, rowInPlaceOf, shownKeys } from './focus';
 import {
 	canRemove,
+	isTold,
 	NAMESPACE,
 	removedBetween,
 	rowClass,
@@ -201,6 +205,14 @@ registerCheckoutFilters( NAMESPACE, {
 	cartItemClass: rowClass,
 	showRemoveItemLink: canRemove,
 } );
+
+for ( const event of [ 'removed', 'quantity_changed' ] ) {
+	addFilter(
+		`woocommerce_show_cart_item_${ event }_notice`,
+		NAMESPACE,
+		isTold
+	);
+}
 
 follow();
 subscribe( follow, STORE );

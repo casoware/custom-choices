@@ -316,7 +316,8 @@ function Summary( { answer }: { answer: PreviewAnswer } ) {
 						{ summary.lines.map( ( line ) => (
 							<tr key={ line.path }>
 								<td>
-									{ line.units } ×{ ' ' }
+									{ line.units !== null &&
+										`${ line.units } × ` }
 									{ line.label && line.label !== line.name
 										? `${ line.label }: ${ line.name }`
 										: line.name }

@@ -21,7 +21,8 @@ final readonly class KitPrices {
 	/** Kept for a product with a price of its own. */
 	private const OWN = 'own';
 
-	private const TYPES = array( 'simple', 'variable', 'variation' );
+	/** Not a variation: whoever chose one sees what it costs alone, and the total with the choices below the form. */
+	private const TYPES = array( 'simple', 'variable' );
 
 	public function __construct(
 		private QuoteService $quotes,
@@ -32,6 +33,7 @@ final readonly class KitPrices {
 		wp_cache_add_non_persistent_groups( self::CACHE );
 
 		add_filter( 'woocommerce_get_price_html', array( $this, 'text' ), 10, 2 );
+		add_filter( 'woocommerce_show_variation_price', array( $this, 'show_variation_price' ), 10, 2 );
 		add_filter( 'woocommerce_structured_data_product_offer', array( $this, 'offer' ), 10, 2 );
 	}
 
@@ -57,6 +59,11 @@ final readonly class KitPrices {
 		return self::decimal( $range->from ) === wc_format_decimal( wc_get_price_to_display( $product ), wc_get_price_decimals() ) && $product->get_price_suffix() === $suffix
 			? $html
 			: wc_price( (float) self::decimal( $range->from ) ) . $suffix;
+	}
+
+	/** Without this, the range would stay above the form when all variations cost the same. */
+	public function show_variation_price( mixed $is_shown, mixed $product ): mixed {
+		return true === $is_shown || null === $this->range( $product ) ? $is_shown : true;
 	}
 
 	/**
@@ -130,7 +137,9 @@ final readonly class KitPrices {
 
 		if ( false === $kept ) {
 			// The first price asks for the whole list.
-			foreach ( $this->quotes->price_ranges( $this->listed->with( $id, $product->is_type( 'variation' ) ? $product->get_parent_id() : 0, self::CACHE ) ) as $host => $range ) {
+			$hosts = array_filter( $this->listed->with( $id, 0, self::CACHE ), static fn( array $host ): bool => null === $host[1] );
+
+			foreach ( $this->quotes->price_ranges( $hosts ) as $host => $range ) {
 				wp_cache_set( $host, $range ?? self::OWN, self::CACHE );
 			}
 

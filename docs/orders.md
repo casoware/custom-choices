@@ -2,14 +2,14 @@
 
 Every choice that costs or supplies something is an ordinary item of the order, with its own product, SKU, price, tax and stock. Reports, exports, the REST API and extensions for shipping or accounting see such items as they see any other.
 
-The order also keeps a record of each configured product: its choices and answers, names as the customer saw them, the revision of the choices, and what was charged for each part. Order pages and emails read this record. They stay the same when a product is renamed or deleted, or when the choices change.
+The order also keeps a record of each configured product: its choices and answers, names as the customer saw them, the revision of the choices, and what was charged for each part. Order pages and emails read this record. They stay the same when a product is renamed or deleted, or when the choices change. An order from before the shop showed answers as choices lists all of its items, as it always did.
 
 ## What people see
 
 | Place | Shows |
 |---|---|
-| Order pages and emails to the customer | The main product with the answers, its parts below it. Parts have no link to a product page. |
-| Emails to the shop | The same as the customer gets |
+| Order pages and emails to the customer | The main product with the answers, and its price with the [choices](cart.md). Accessories and the parts of a kit or box are below it, without a link to a product page. |
+| Emails to the shop | Every item with its own price and SKU, so that you can pack from them. No private answers. |
 | Order screen of the staff | In addition private answers, codes, production instructions, questions without an answer, how each part is supplied, the revision of the choices, and the SKU when ordered if the product has another one now, and accessories that the customer bought as [items of their own](accessories.md) |
 
 An answer to a question that is set to private is not shown to customers and is in no email, because an email can be forwarded. Staff see it on the order screen and on the build sheet. **Other systems that may read orders get it too**: the REST API and the webhooks of WooCommerce, and extensions that export orders with their metadata, hand it out with the order. Give access to orders only to systems that may know private answers.

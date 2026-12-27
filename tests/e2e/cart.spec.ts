@@ -17,10 +17,10 @@ import { expect, test, type Store } from './store';
  */
 
 const MAT = '900';
-const TWO = [ '7600', '1800', '600', '500', '1620' ];
-const THREE = [ '11400', '2700', '900', '500', '1620' ];
+const TWO = [ '10500', '0', '0', '0', '1620' ];
+const THREE = [ '15500', '0', '0', '0', '1620' ];
 // Without the adapter there is no discount on the cable.
-const THREE_WITHOUT_ADAPTER = [ '12000', '2700', '900', '500' ];
+const THREE_WITHOUT_ADAPTER = [ '16100', '0', '0', '0' ];
 
 async function fillCart(
 	page: Page,
@@ -67,7 +67,7 @@ async function expectGroup(
 	] );
 }
 
-const PARTS = [ 'Len Long', 'Sleeve Blk', 'Label Set', 'Adapter' ];
+const CHOICES = [ 'Length', 'Sleeve', 'Label text', 'Len Long' ];
 
 for ( const kind of CARTS ) {
 	test( `${ kind } cart: quantity, remove and undo keep a group together`, async ( {
@@ -77,22 +77,21 @@ for ( const kind of CARTS ) {
 		const id = await fillCart( page, store, kind );
 		const cart = new CartPage( page, kind );
 
-		// The quantity of the main product is the quantity of the group. A part has none of its own.
+		// The quantity of the main product is the quantity of the group. An accessory has none of its own, and an answer has no row.
 		await cart.change( cart.row( 'Cab' ), 3 );
 		await expectRows( page, [ ...THREE, MAT ] );
-		await expect
-			.poll( () => cart.units( cart.row( 'Sleeve Blk' ) ) )
-			.toBe( 3 );
+		await expect.poll( () => cart.units( cart.row( 'Cab' ) ) ).toBe( 3 );
 		await expectGroup( page, id, 17120 );
 
-		for ( const part of PARTS ) {
-			await expect(
-				cart.row( part ).locator( 'input:not([readonly])' )
-			).toHaveCount( 0 );
+		await expect(
+			cart.row( 'Adapter' ).locator( 'input:not([readonly])' )
+		).toHaveCount( 0 );
+
+		for ( const choice of CHOICES ) {
+			await expect( cart.row( choice ) ).toHaveCount( 0 );
 		}
 
-		// The adapter was the choice of the shopper: it can go, and come back. The length is required.
-		await expect( cart.remover( cart.row( 'Len Long' ) ) ).toHaveCount( 0 );
+		// The adapter was picked by the shopper: it can go, and come back.
 		await cart.remover( cart.row( 'Adapter' ) ).click();
 		await expectRows( page, [ ...THREE_WITHOUT_ADAPTER, MAT ] );
 		await expectGroup( page, id, 16100 );

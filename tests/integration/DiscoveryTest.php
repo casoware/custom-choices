@@ -334,7 +334,8 @@ final class DiscoveryTest extends StoreTestCase {
 		}
 
 		foreach ( $texts as $place => $text ) {
-			$this->assertStringContainsString( 'Sleeve Blk', $text, $place );
+			$this->assertStringContainsString( 'Sleeve', $text, $place );
+			$this->assertSame( 'WC_Email_New_Order' === $place, str_contains( $text, 'Sleeve Blk' ), "$place: only staff read the name of the product" );
 			$this->assertStringNotContainsString( '/product/sleeve-blk', $text, $place );
 			$this->assertStringNotContainsString( 'p=601', $text, $place );
 		}

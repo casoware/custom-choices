@@ -84,10 +84,10 @@ for ( const way of [ 'the mouse', 'the keyboard alone' ] ) {
 			'Added to your cart.'
 		);
 		expect( await rows( page ) ).toEqual( [
-			'7600',
-			'1800',
-			'600',
-			'500',
+			'10500',
+			'0',
+			'0',
+			'0',
 			'1620',
 		] );
 	} );

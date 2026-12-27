@@ -12,6 +12,8 @@ import { expect, test, type Store } from './store';
 // The cable of C01 from the product page to the screens that show the order, in both themes with their own checkout.
 
 const NAMES = [ 'Cab', 'Len Long', 'Sleeve Blk', 'Label Set', 'Adapter' ];
+// What the answers add is a part of the cable for its customer.
+const SHOWN = [ 'Cab', 'Adapter' ];
 
 async function buyCable( page: Page, store: Store ): Promise< number > {
 	await openCable( page, store, 'classic' );
@@ -31,14 +33,14 @@ async function buyCable( page: Page, store: Store ): Promise< number > {
 }
 
 /**
- * Host first, its parts indented below it.
+ * Host first with the answers, the accessory indented below it.
  *
  * @param table
  */
 async function expectBuild( table: Locator ): Promise< void > {
 	const rows = table.locator( 'tbody tr' ).filter( { hasText: '×' } );
-	await expect( rows ).toHaveCount( NAMES.length );
-	await expect( rows ).toContainText( NAMES );
+	await expect( rows ).toHaveCount( SHOWN.length );
+	await expect( rows ).toContainText( SHOWN );
 	await expect( rows.first() ).toContainText( /Label text:\s*BENCH/ );
 
 	const indents = await rows.evaluateAll( ( list ) =>
@@ -73,7 +75,7 @@ test(
 		);
 		await page.setContent( String( receipt?.message ) );
 		const parts = page.locator( 'tr.cwchoice-part' );
-		await expect( parts ).toHaveCount( 4 );
+		await expect( parts ).toHaveCount( 1 );
 		await expect( parts.first().locator( 'td' ).first() ).toHaveCSS(
 			'padding-left',
 			'32px'

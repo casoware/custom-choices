@@ -20,7 +20,7 @@ final class IssueText {
 	public static function all( array $issues, ?Plan $plan = null ): array {
 		$labels = array_column( $plan->controls ?? array(), 'label', 'path' );
 
-		return array_values( array_unique( array_map( static fn( Issue $issue ): string => StockIssue::text( $issue, $plan ) ?? self::labeled( (string) ( $labels[ $issue->path ] ?? '' ), self::about_products( $issue, $plan ) ?? self::text( $issue ) ), $issues ) ) );
+		return array_values( array_unique( array_map( static fn( Issue $issue ): string => StockIssue::text( $issue, $plan ) ?? self::labeled( (string) ( $labels[ $issue->path ] ?? ChoiceText::of( $issue->path, $plan )?->text() ), self::about_products( $issue, $plan ) ?? self::text( $issue ) ), $issues ) ) );
 	}
 
 	/**

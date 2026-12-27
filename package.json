@@ -40,6 +40,14 @@
       ],
       "limit": "5 KiB",
       "gzip": true
+    },
+    {
+      "name": "Mini-Cart block",
+      "path": [
+        "build/mini-cart.js"
+      ],
+      "limit": "1 KiB",
+      "gzip": true
     }
   ],
   "devDependencies": {

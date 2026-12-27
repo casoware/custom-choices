@@ -338,7 +338,9 @@ final class ImportSwitchTest extends StoreTestCase {
 		$add = static function ( array $more ) use ( $host, $one, $source ): void {
 			LiveCart::add( Selection::of( $host, $one, array( 'length' => '1 m' ), 2, DocumentBuilder::key( $host ) . '@1', array( DocumentBuilder::node_id( $source ) => DocumentBuilder::option_id( $source, $source->options[1] ) ) + $more, array(), array() )->canonical_json() );
 		};
-		$this->assertStringContainsString( '25.00', wp_strip_all_tags( wc_get_product( $one )->get_price_html() ), 'The price with the dearest choice is known before anybody chooses.' );
+		// WooCommerce does this at the end of the request that saved the variations.
+		WC_Product_Variable::sync( $host );
+		$this->assertStringContainsString( '25.00', wp_strip_all_tags( wc_get_product( $host )->get_price_html() ), 'The price with the dearest choice is known before anybody chooses.' );
 
 		try {
 			$add( array() );
@@ -563,7 +565,8 @@ final class ImportSwitchTest extends StoreTestCase {
 		$this->next_request();
 		$this->assertSame( array( 6000, 800 ), array_column( array_values( LiveCart::rows() )[0], 3 ) );
 		$shown = $this->page( $order );
-		$this->assertStringContainsString( 'Demo Clip', $shown );
+		$this->assertStringNotContainsString( 'Demo Clip', $shown, 'Shown as a choice of the lamp' );
+		$this->assertStringContainsString( '34.00', $shown );
 
 		$this->be_manager();
 		$this->refused( fn() => $this->importer->roll_back( 800 ), 'cart_conflict', 'open_carts', 1 );

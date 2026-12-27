@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Casoware\CustomChoices\Order;
 
 use Casoware\CustomChoices\Cart\AnswerText;
+use Casoware\CustomChoices\Cart\ChosenAttributes;
 use Casoware\CustomChoices\Cart\Group;
 use Casoware\CustomChoices\Engine\Evaluator;
 use Casoware\CustomChoices\Engine\Json;
@@ -42,6 +43,10 @@ use stdClass;
  * | lines.item.paid           | What the item has in the total of the order: `net`, `taxes` by rate, and `gross`,   |
  * |                           | the sum of both. The amounts above are rounded one by one; these add up over the    |
  * |                           | whole order. Null when WooCommerce has an amount that is not a number               |
+ * | lines.shownIn             | Path of the line that shows this one as a choice, so that customers do not see an   |
+ * |                           | item of its own. Missing for an item, and for everything in an older order          |
+ * | lines.chosen              | Of such a line, `label` and `text` of each attribute that the customer chose.       |
+ * |                           | Missing without any                                                                 |
  * | adjustments, packages     | See Plan\Adjustment and Plan\Package                                                |
  * | independent               | Products that the customer chose here and bought as items of their own, when it was |
  * |                           | put into the cart. Missing without any. Such an item is not tied to the group and   |
@@ -79,7 +84,7 @@ final readonly class Snapshot {
 					static fn( Line $line ): array => $line->to_array() + array(
 						'role' => $group->role( $line->path ),
 						'item' => $items[ $line->path ] ?? null,
-					),
+					) + self::choice( $group, $line ),
 					$plan->lines
 				),
 				'subtotal'      => $plan->subtotal,
@@ -89,6 +94,18 @@ final readonly class Snapshot {
 		);
 
 		return new self( $json, json_decode( $json, true, 512, JSON_THROW_ON_ERROR ) );
+	}
+
+	/**
+	 * What a line needs that is a choice for the customer.
+	 *
+	 * @return array{shownIn?: string, chosen?: list<array{label: string, text: string}>}
+	 */
+	private static function choice( Group $group, Line $line ): array {
+		$place  = $group->shown_in( $line->path );
+		$chosen = null === $place ? array() : ChosenAttributes::of( $group->selection, $line->path, $line->product->product_id );
+
+		return ( null === $place ? array() : array( 'shownIn' => $place ) ) + ( array() === $chosen ? array() : array( 'chosen' => $chosen ) );
 	}
 
 	/**
@@ -300,7 +317,8 @@ final readonly class Snapshot {
 	}
 
 	private static function is_line( mixed $line ): bool {
-		if ( ! is_array( $line ) || ! self::has_texts( $line, array( 'path', 'role', 'label', 'name' ) ) || ! is_int( $line['units'] ?? null ) || ! is_bool( $line['independent'] ?? null ) || ! is_bool( $line['perHost'] ?? false ) ) {
+		if ( ! is_array( $line ) || ! self::has_texts( $line, array( 'path', 'role', 'label', 'name' ) ) || ! is_int( $line['units'] ?? null ) || ! is_bool( $line['independent'] ?? null ) || ! is_bool( $line['perHost'] ?? false )
+			|| ! is_string( $line['shownIn'] ?? '' ) || ! self::all( $line['chosen'] ?? array(), static fn( mixed $chosen ): bool => is_array( $chosen ) && self::has_texts( $chosen, array( 'label', 'text' ) ) ) ) {
 			return false;
 		}
 

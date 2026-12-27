@@ -62,14 +62,17 @@ use Casoware\CustomChoices\Fulfillment\WorkOrderEvents;
 use Casoware\CustomChoices\Fulfillment\WorkOrders;
 use Casoware\CustomChoices\Import\ActiveOwner;
 use Casoware\CustomChoices\Import\Importer;
+use Casoware\CustomChoices\Order\ChoiceView;
 use Casoware\CustomChoices\Order\Completeness;
 use Casoware\CustomChoices\Order\Events;
 use Casoware\CustomChoices\Order\ItemMeta;
 use Casoware\CustomChoices\Order\OrderView;
 use Casoware\CustomChoices\Order\RecordedGroupContext;
+use Casoware\CustomChoices\Order\PayMessages;
 use Casoware\CustomChoices\Order\Recorder;
 use Casoware\CustomChoices\Order\Reorder;
 use Casoware\CustomChoices\Order\ReorderSource;
+use Casoware\CustomChoices\Order\ShownItems;
 use Casoware\CustomChoices\Order\SnapshotRepository;
 use Casoware\CustomChoices\Order\StaffView;
 use Casoware\CustomChoices\Policy\ChildAddContext;
@@ -118,6 +121,7 @@ use Casoware\CustomChoices\Storefront\AcceptLink;
 use Casoware\CustomChoices\Storefront\ArchiveButtons;
 use Casoware\CustomChoices\Storefront\Block;
 use Casoware\CustomChoices\Storefront\CartText;
+use Casoware\CustomChoices\Storefront\ChoiceNames;
 use Casoware\CustomChoices\Storefront\ClassicCart;
 use Casoware\CustomChoices\Storefront\FormHandler;
 use Casoware\CustomChoices\Storefront\FormPlaces;
@@ -129,6 +133,7 @@ use Casoware\CustomChoices\Storefront\Placement;
 use Casoware\CustomChoices\Storefront\ReorderPage;
 use Casoware\CustomChoices\Storefront\Reviews;
 use Casoware\CustomChoices\Storefront\Shortcode;
+use Casoware\CustomChoices\Storefront\ShownCart;
 use Closure;
 use Throwable;
 use WC_Order;
@@ -218,6 +223,8 @@ final class Plugin {
 		( new Shortcode( $placement ) )->register();
 		( new Block( $placement ) )->register();
 		$cart_text->register();
+		( new ShownCart( $groups ) )->register();
+		( new ChoiceNames( $groups ) )->register();
 		( new ClassicCart( $groups, $cart_text, Definitions::were_published( ... ) ) )->register();
 		( new AcceptLink( $operations ) )->register();
 		( new FormRoute( $quotes, $limit ) )->register();
@@ -235,6 +242,8 @@ final class Plugin {
 
 		( new Recorder( $groups, $snapshots ) )->register();
 		( new OrderView( $snapshots ) )->register();
+		( new ChoiceView( $snapshots, new ShownItems( $snapshots ) ) )->register();
+		( new PayMessages( $snapshots, new ShownItems( $snapshots ) ) )->register();
 		( new StaffView( $snapshots ) )->register();
 		( new Completeness( $snapshots, self::lack_parts( $quotes ) ) )->register();
 		( new ShippingPackages( $snapshots ) )->register();
@@ -262,6 +271,7 @@ final class Plugin {
 	/** What happens with a recorded build after the checkout: others hear of it, and the customer can want it again. */
 	private static function start_reorders( SnapshotRepository $snapshots, Reorders $reorders, ReorderPage $page ): void {
 		require_once __DIR__ . '/Order/RecordedGroupFunction.php';
+		require_once __DIR__ . '/Order/ShownRowsFunction.php';
 
 		RecordedGroupContext::register();
 		( new Events( $snapshots ) )->register();

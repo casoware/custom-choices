@@ -10,7 +10,7 @@ Product options and accessories for WooCommerce, in which every paid or supplied
 - **Accessories:** offered at a product, with a price of their own and, if you like, a discount on the main product.
 - **Kits and boxes:** a product made of parts, or a box that the shopper fills, with a stock for every part.
 - **Component-only products:** parts and services that are sold only as part of another product.
-- **Cart and orders:** every choice that costs or supplies something is its own row with SKU, stock and tax. The shopper edits or removes the configured product as a whole.
+- **Cart and orders:** every choice that costs or supplies something is its own item with SKU, stock and tax. The shopper sees one product with its answers and one price. The shopper edits or removes the configured product as a whole.
 - **Refunds:** refund single units or an amount of a configured product; the money is divided for you.
 - **Order again:** the customer reviews an earlier configured product, at the price and stock of today, before it goes into the cart.
 - **Pick lists and build sheets:** on paper or as CSV.

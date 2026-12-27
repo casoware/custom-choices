@@ -280,14 +280,20 @@ export class View {
 				name.append(
 					line.label === '' || line.label === line.name
 						? line.name
-						: `${ line.label }: ${ line.name }`,
-					' ',
-					element(
-						'span',
-						'cwchoice-line__units',
-						`×\u00a0${ line.units }`
-					)
+						: `${ line.label }: ${ line.name }`
 				);
+
+				if ( line.units !== null ) {
+					name.append(
+						' ',
+						element(
+							'span',
+							'cwchoice-line__units',
+							`×\u00a0${ line.units }`
+						)
+					);
+				}
+
 				const item = element( 'li', 'cwchoice-line' );
 				item.append(
 					name,

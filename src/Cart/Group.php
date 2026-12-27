@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Cart;
 
+use Casoware\CustomChoices\Quote\Presentation;
+
 /**
  * One configured product in the cart: the host and everything that belongs to it.
  */
@@ -73,6 +75,18 @@ final readonly class Group {
 		}
 
 		return (string) strtok( substr( $path, strlen( $scope ) ), '/' );
+	}
+
+	/**
+	 * The row that shows a part as one of its choices. The stored selection says it, so it does not change when the
+	 * group cannot be evaluated.
+	 *
+	 * @return string|null Path; null for a part with a row of its own, and for every part when the host is missing.
+	 */
+	public function shown_in( string $path ): ?string {
+		$choices = null === $this->host_key ? null : json_decode( $this->selection, true )['choices'] ?? array();
+
+		return is_array( $choices ) ? Presentation::shown_in( $path, array_column( $choices, 'path' ) ) : null;
 	}
 
 	/**

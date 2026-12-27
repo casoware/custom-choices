@@ -249,7 +249,7 @@ test(
  */
 async function completeGroup( page: Page, cart: CartPage ): Promise< void > {
 	const host = cart.row( 'Cab' );
-	await expect( cart.rows() ).toHaveCount( 5 );
+	await expect( cart.rows() ).toHaveCount( 3 );
 	await expect( cart.error() ).toBeVisible();
 	await expect( host ).toContainText( 'Please check:' );
 	await expect( cart.remover( host ) ).toBeVisible();
@@ -300,7 +300,7 @@ for ( const kind of CARTS ) {
 			await expect( total( page ) ).toHaveText( '$121.20' );
 			await button( page ).click();
 			await expect( page ).toHaveURL( /cart\/$/ );
-			await expect( cart.rows() ).toHaveCount( 6 );
+			await expect( cart.rows() ).toHaveCount( 3 );
 			await expect( cart.error() ).toHaveCount( 0 );
 			await expect( cart.subtotal() ).toHaveText( '$130.20' );
 			await placeOrder( page, kind );
@@ -391,7 +391,7 @@ test.describe( 'without JavaScript', { tag: '@Q04' }, () => {
 			);
 			await button( page ).click();
 			await cart.open( store );
-			await expect( cart.rows() ).toHaveCount( 6 );
+			await expect( cart.rows() ).toHaveCount( 3 );
 			await expect( cart.subtotal() ).toHaveText( '$130.20' );
 			await expect( cart.error() ).toHaveCount( 0 );
 		} );

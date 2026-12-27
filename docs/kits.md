@@ -59,7 +59,7 @@ A kit or box with required parts that cost extra cannot be bought at the price o
 
 The same goes for every product with a required choice that can cost something, such as a dropdown with a longer cable. An optional extra never changes this price, and neither does what is in stock.
 
-A variable product shows the price of its cheapest variation with the cheapest of these choices, up to its dearest variation with the dearest. It says "Configure for price" until a variation is chosen when:
+A variable product shows the price of its cheapest variation with the cheapest of these choices, up to its dearest variation with the dearest. Once a variation is chosen, its own price stands above the form, and the total with the choices below it. It says "Configure for price" until a variation is chosen when:
 
 - its variations do not have the same choices,
 - a choice costs a percentage of the product, and the variation with the lowest price is not the one with the lowest regular price or price before tax, or the same with the highest,

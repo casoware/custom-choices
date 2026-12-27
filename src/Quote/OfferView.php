@@ -53,9 +53,10 @@ final readonly class OfferView {
 	}
 
 	/**
-	 * The price in lines, as it is displayed. Null while there is no price.
+	 * The price in lines, as it is displayed: the main product first. What an answer adds is one line with the question
+	 * and the answer, however many products that are, and without units. Null while there is no price.
 	 *
-	 * @return array{lines: list<array{path: string, label: string, name: string, units: int, price: string, notes: list<string>}>, total: string, suffix: string}|null
+	 * @return array{lines: list<array{path: string, label: string, name: string, units: int|null, price: string, notes: list<string>}>, total: string, suffix: string}|null
 	 */
 	public function summary(): ?array {
 		$plan = $this->offer->plan;
@@ -64,26 +65,29 @@ final readonly class OfferView {
 			return null;
 		}
 
-		$text  = new PriceText( $plan->prices->decimals );
-		$total = 0;
-		$lines = array();
+		$text    = new PriceText( $plan->prices->decimals );
+		$picked  = array_column( $plan->selection->choices, 'path' );
+		$amounts = array();
+		$lines   = array();
 
 		foreach ( $plan->lines as $line ) {
-			$amount  = $text->displayed( $line->amount, $line->product->concrete_id() );
-			$total  += $amount;
-			$lines[] = array(
-				'path'  => $line->path,
-				'label' => $line->label,
-				'name'  => $line->name,
-				'units' => $line->units,
-				'price' => 0 === $line->amount ? __( 'included', 'casoware-custom-choices' ) : $text->write( $amount ),
-				'notes' => self::notes( $line, $text ),
+			$choice         = null === Presentation::shown_in( $line->path, $picked ) ? null : ChoiceText::of( $line->path, $plan );
+			$id             = $choice->id ?? "$line->path/";
+			$amounts[ $id ] = ( $amounts[ $id ] ?? 0 ) + $text->displayed( $line->amount, $line->product->concrete_id() );
+			$notes          = array( ...$lines[ $id ]['notes'] ?? array(), ...self::notes( $line, $text ) );
+			$lines[ $id ]   = array(
+				'path'  => $lines[ $id ]['path'] ?? $line->path,
+				'label' => null === $choice ? $line->label : ( '' === $choice->answer ? '' : $choice->question ),
+				'name'  => null === $choice ? $line->name : ( '' === $choice->answer ? $choice->question : $choice->answer ),
+				'units' => null === $choice ? $line->units : null,
+				'price' => 0 === $amounts[ $id ] ? __( 'included', 'casoware-custom-choices' ) : $text->write( $amounts[ $id ] ),
+				'notes' => array_values( array_unique( $notes ) ),
 			);
 		}
 
 		return array(
-			'lines'  => $lines,
-			'total'  => $text->write( $total ),
+			'lines'  => array_values( $lines ),
+			'total'  => $text->write( array_sum( $amounts ) ),
 			'suffix' => self::suffix( $plan ),
 		);
 	}

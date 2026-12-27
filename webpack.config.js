@@ -9,6 +9,7 @@ module.exports = {
 		editor: './assets/src/editor/index.tsx',
 		cart: './assets/src/cart/index.ts',
 		'cart-classic': './assets/src/cart-classic/index.ts',
+		'mini-cart': './assets/src/mini-cart/index.ts',
 		'block/index': './assets/src/block/index.ts',
 		'product-panel': './assets/src/product-panel/index.ts',
 		import: './assets/src/import/index.ts',

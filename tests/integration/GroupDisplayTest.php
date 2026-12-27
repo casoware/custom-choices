@@ -32,16 +32,25 @@ final class GroupDisplayTest extends StoreTestCase {
 			array(
 				'Length'             => 'Long',
 				'Sleeve'             => 'Yes',
-				'Label text'         => 'BENCH',
+				'Label text'         => 'BENCH ($5.00 once)',
 				'Total with choices' => '$121.20',
 				''                   => 'Edit choices',
 			),
 			self::details( $items['host'] )
 		);
 
-		foreach ( array( 'length', 'sleeve', 'setup', 'offer' ) as $path ) {
-			$this->assertSame( array( 'Part of' => 'Cab - Black' ), self::details( $items[ $path ] ) );
-		}
+		$this->assertSame( array( 'Part of' => 'Cab - Black' ), self::details( $items['offer'] ) );
+		$this->assertSame(
+			array(
+				'host'   => null,
+				'length' => $items['host']['key'],
+				'sleeve' => $items['host']['key'],
+				'setup'  => $items['host']['key'],
+				'offer'  => null,
+			),
+			array_map( static fn( array $item ): ?string => ( (array) ( (array) $item['extensions'] )['casoware-custom-choices'] )['shownIn'], $items ),
+			'What an answer adds is shown by the main product'
+		);
 
 		$this->assertSame(
 			array(
@@ -74,7 +83,7 @@ final class GroupDisplayTest extends StoreTestCase {
 
 		$host = $this->items()['host'];
 		$html = array_column( $host['item_data'], 'display', 'key' )['Label text'];
-		$this->assertSame( '<i>A&amp;', html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ) );
+		$this->assertSame( '<i>A&amp; ($5.00 once)', html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ) );
 		$this->assertStringNotContainsString( '<i>', $html );
 	}
 
@@ -89,7 +98,7 @@ final class GroupDisplayTest extends StoreTestCase {
 
 		// Until the shopper decides, there is only all or nothing.
 		$this->assertSame( 1, substr_count( $page, 'class="remove"' ) );
-		$this->assertSame( 4, substr_count( $page, 'cwchoice-part"' ) );
+		$this->assertSame( 1, substr_count( $page, 'cwchoice-part"' ) );
 		$this->assertSame( 0, substr_count( $page, 'type="number"' ) );
 	}
 

@@ -2,14 +2,20 @@
 
 A configured product is one thing in the cart, although it consists of several products. This is the same on the cart page and in the checkout, as shortcodes and as blocks.
 
-![The cart with a configured product: the cable with its answers and "Edit choices", and its parts below it](images/cart.png)
+![The cart with a configured product: the cable with its answers, its full price and "Edit choices", and the accessory below it](images/cart.png)
+
+What an answer adds is a choice of the main product: an option, a toggle, a text or a number with a product behind it. The shopper reads the question and the answer, such as "Length: Long", and no name, picture or price of that product. Accessories, the parts of a kit and the content of a box are products that the shopper picked, and have rows.
 
 | The shopper sees | Where |
 |---|---|
-| The answers, and "Total with choices" when there are parts, at the main product | Cart, checkout, small carts |
-| "Part of" with the name of the main product at every part | Cart, checkout, small carts |
+| The answers at the main product, with the attributes that were chosen for them | Cart, checkout, small carts |
+| The price of the main product with its choices, for one unit and for all | Cart, checkout, small carts |
+| "($8.00 once)" at an answer whose product is there once, however many units are bought. The price of one unit leaves it out when there are more. | Cart, checkout, small carts |
+| "Total with choices" at the main product, when there are rows for parts, too | Cart, checkout, small carts |
+| "Part of" with the name of the main product at every row of a part | Cart, checkout, small carts |
 | "Choice" with the name of the choice, when one product is there for two of them | Cart, checkout, small carts |
-| Parts below their main product, and indented; in the Cart block on a phone only below it | Cart, checkout, Mini-Cart block |
+| Rows of parts below their main product, and indented; in the Cart block on a phone only below it | Cart, checkout, Mini-Cart block |
+| A number that counts the main product and the rows of parts, and not the choices | Small carts |
 | "Edit choices", which opens the form with everything filled in | Cart page, Checkout block, Mini-Cart block |
 
 ## Adding
@@ -40,12 +46,12 @@ An undo calculates everything again. When a part is sold out in the meantime, no
 
 ## When something changed
 
-A configured product that waits in a cart is checked again with every page.
+A configured product that waits in a cart is checked again with every page. The message stands at the main product and calls a choice by its question and answer, such as "Sleeve: Red is out of stock".
 
 | What happened | What the shopper sees |
 |---|---|
 | It became cheaper | The new price and a message. Nothing to do. |
-| It became more expensive | "Please check", the new total, and "Accept new price" or "Reconfigure". The old price stays in the cart, and the checkout is closed. |
+| It became more expensive | "Please check", the choices whose price is another one now, the new total, and "Accept new price" or "Reconfigure". The old price stays in the cart, and the checkout is closed. |
 | A choice is gone or sold out | "Please check" with the reason and "Reconfigure". The checkout is closed. |
 | A part comes in another fixed number now, such as 3 instead of 2 for each main product | The same. "Reconfigure" has the new number filled in and names it: there is nothing to choose. |
 | The definition that brings its parts [is paused](operate.md#pause-or-remove-one-definition) | The same sentence as in the next row. The checkout is closed until the definition is back. |
@@ -69,14 +75,14 @@ When a part is missing, for example because other code took its row out of the c
 
 ## Taxes
 
-Every row is a product with its own tax class, and WooCommerce calculates its tax like that of any other product: with prices entered with or without tax, several rates, another address in the checkout, or a customer who pays none.
+Every part, whether it is a choice or has a row, is a product with its own tax class, and WooCommerce calculates its tax like that of any other product: with prices entered with or without tax, several rates, another address in the checkout, or a customer who pays none.
 
 - A part that costs extra is taxed at the rate of its own class. The cart and the order show each rate.
 - A part that is included costs nothing in its own row. Its share of the price is taxed with the main product. Ask your tax adviser when the two have different rates, or give the part a price.
 
 ## Coupons
 
-A coupon works on rows, not on the configured product as a whole. It never changes what a choice costs, only what is taken off at the end.
+A coupon works on the products, not on the configured product as a whole. In this table, a choice counts as a row, too. It never changes what a choice costs, only what is taken off at the end.
 
 | Coupon | Takes off |
 |---|---|
@@ -92,8 +98,8 @@ The editor says under "To know before publishing" when a tax class or one of you
 
 ## Checkout and stock
 
-The order has one item for every row of the cart, and WooCommerce holds and takes their stock as for any other product.
+The order has one item for every product, also for those that the shopper sees as a choice. WooCommerce calculates their tax, and holds and takes their stock, as for any other product.
 
-- When two shoppers check out the last unit of a part at the same time, one gets the order. The other one reads that there are not enough units, and nothing is charged. The classic checkout can leave that attempt as an order "Pending payment", which holds and takes no stock.
+- When two shoppers check out the last unit of a part at the same time, one gets the order. The other one reads that there are not enough units, and nothing is charged. This message is the only one that has the name of the product also when it is a choice. The classic checkout can leave that attempt as an order "Pending payment", which holds and takes no stock.
 - With backorders allowed, both get their order.
 - A cancelled order returns each part to stock once. A refund that restocks returns what it names, and a later cancellation the rest. See [refunds](refunds.md).

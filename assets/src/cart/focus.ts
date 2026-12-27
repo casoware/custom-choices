@@ -48,10 +48,11 @@ export const editLink = ( group: string ) =>
 		),
 	].find( isVisible );
 
-/** The rows of the Cart block. They take the focus. */
-const rows = () => [
-	...document.querySelectorAll< HTMLElement >( '[data-cart-item-key]' ),
-];
+/** The rows of the Cart block that are shown. They take the focus. */
+const rows = () =>
+	[
+		...document.querySelectorAll< HTMLElement >( '[data-cart-item-key]' ),
+	].filter( isVisible );
 
 /**
  * The keys of the rows as they are shown.

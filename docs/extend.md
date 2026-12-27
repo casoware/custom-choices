@@ -128,6 +128,30 @@ add_action(
 
 `cwchoice_get_work_order( int $order_id )` returns the order as it is now, with the parts of the [route for work orders](api.md#work-orders), or `null` when it is not one to work on. When its revision is higher than the one of the event, another event follows. In a request, the user has to be staff who may edit the order. A scheduled action needs no user. Private answers are part of it.
 
+## What a shopper sees as one row: `cwchoice_shown_rows()`
+
+Since 0.1.0. A product that comes with an answer is a line of its own in the cart and in the order, and the shopper sees it [as a choice of the main product](cart.md). Ask this function when you show a cart or an order to a customer, or count what they see:
+
+```php
+foreach ( WC()->cart->get_cart() as $row ) {
+	$rows = cwchoice_shown_rows( $row );
+
+	if ( array() !== $rows ) {
+		my_plugin_show( $rows[0], array_sum( array_column( $rows, 'line_total' ) ) );
+	}
+}
+```
+
+`cwchoice_shown_rows( array|WC_Order_Item $row )` takes a row of the cart or an item of an order, and returns a list of the same kind:
+
+| Row | Result |
+|---|---|
+| A main product | Itself first, then what is shown as its choices |
+| A choice | An empty list |
+| Any other, also an accessory or a part of a kit | Only itself |
+
+It changes nothing. A row of the cart needs its `key`; one that is not in the cart comes back alone, and so does every item of an order from before the shop showed answers as choices.
+
 ## Templates
 
 Since 0.1.0. A theme can replace each part of the form with a file of the same name in its folder `casoware-custom-choices/`.

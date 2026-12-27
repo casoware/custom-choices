@@ -32,7 +32,7 @@ final class CartVectorsTest extends HttpTestCase {
 
 		$cart = $shopper->store( 'GET', 'cart' )->json();
 		$this->assertCount( $vector->expect->groups, $cart['extensions']['casoware-custom-choices']['groups'] );
-		$this->assertSame( $vector->expect->rows, self::rows( $cart, $cart['extensions']['casoware-custom-choices']['groups'][0]['id'] ) );
+		$this->assert_rows( $vector->expect->rows, $cart, $cart['extensions']['casoware-custom-choices']['groups'][0]['id'] );
 	}
 
 	/** C21: seven cables are in the cart already. The group of two becomes three, because its own two do not count. */
@@ -65,7 +65,7 @@ final class CartVectorsTest extends HttpTestCase {
 			)
 		);
 		$this->assertSame( 200, $done->status, $done->body );
-		$this->assertSame( $vector->expect->rows, self::rows( $done->json(), $group['id'] ) );
+		$this->assert_rows( $vector->expect->rows, $done->json(), $group['id'] );
 	}
 
 	private static function vector( string $id ): stdClass {
@@ -73,21 +73,33 @@ final class CartVectorsTest extends HttpTestCase {
 	}
 
 	/**
-	 * @param array<mixed> $cart Of the Store API.
-	 * @return list<array{string, int, int, int}> Path, product, units and minor units of the rows of a group, as the vectors have them.
+	 * The rows of a group. The amount of a choice is in the row that shows it.
+	 *
+	 * @param list<array{string, int, int, int}> $expected Path, product, units and minor units, as the vectors have them.
+	 * @param array<mixed>                       $cart     Of the Store API.
 	 */
-	private static function rows( array $cart, string $group_id ): array {
-		$rows = array();
+	private function assert_rows( array $expected, array $cart, string $group_id ): void {
+		$rows    = array();
+		$paths   = array();
+		$shown   = array();
+		$amounts = array_column( $expected, 3, 0 );
 
 		foreach ( $cart['items'] as $item ) {
 			$mark = $item['extensions']['casoware-custom-choices'] ?? array();
 
 			if ( ( $mark['groupId'] ?? null ) === $group_id ) {
-				$rows[] = array( $mark['path'], $item['id'], $item['quantity'], (int) $item['totals']['line_subtotal'] );
+				$rows[]                = array( $mark['path'], $item['id'], $item['quantity'], (int) $item['totals']['line_subtotal'] );
+				$paths[ $item['key'] ] = $mark['path'];
+				$shown                += array( $mark['path'] => $mark['shownIn'] );
 			}
 		}
 
-		return $rows;
+		foreach ( array_filter( $shown ) as $path => $key ) {
+			$amounts[ $paths[ $key ] ] += $amounts[ $path ];
+			$amounts[ $path ]           = 0;
+		}
+
+		$this->assertSame( array_map( static fn( array $row ): array => array( ...array_slice( $row, 0, 3 ), $amounts[ $row[0] ] ), $expected ), $rows );
 	}
 
 	private function add( Shopper $shopper, string $request_id, string $selection ): void {

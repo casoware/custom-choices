@@ -571,13 +571,19 @@ final class OrderTest extends StoreTestCase {
 			'staff'      => $this->staff_screen( $order ),
 		) as $place => $html ) {
 			$text  = self::text( $html );
-			$names = array_values( array_map( static fn( WC_Order_Item $item ): string => $item->get_name(), $order->get_items() ) );
+			$items = array_values( $order->get_items() );
+			// Customers see the main product and the accessory, staff every item.
+			$names = array_map( static fn( WC_Order_Item $item ): string => $item->get_name(), 'staff' === $place ? $items : array( $items[0], $items[4] ) );
 			$last  = 0;
 
 			foreach ( $names as $name ) {
 				$found = strpos( $text, $name, $last );
 				$this->assertIsInt( $found, "$place: $name" );
 				$last = $found;
+			}
+
+			if ( 'staff' !== $place ) {
+				$this->assertStringNotContainsString( $items[1]->get_name(), $text, $place );
 			}
 
 			$this->assertStringContainsString( 'Label text: BENCH', $text, $place );

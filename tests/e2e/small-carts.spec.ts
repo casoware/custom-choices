@@ -11,7 +11,8 @@ import { expect, test } from './store';
 
 // The Mini-Cart block, the cart widget of the classic theme and the cart page tell the same about the same cart.
 
-const PART = 'Sleeve Blk';
+const PART = 'Adapter';
+const CHOICE = 'Sleeve';
 
 /**
  * Open the Mini-Cart block.
@@ -58,13 +59,13 @@ test( 'small carts show the count, the amount and the rows of the cart page', as
 		const units = await Promise.all(
 			( await cart.rows().all() ).map( ( row ) => cart.units( row ) )
 		);
-		expect( units.reduce( ( sum, count ) => sum + count ) ).toBe( 8 );
+		expect( units.reduce( ( sum, count ) => sum + count ) ).toBe( 3 );
 	}
 
 	const drawer = await openDrawer( page );
 	await expect(
 		page.locator( '.wc-block-mini-cart__badge' ).first()
-	).toHaveText( '8' );
+	).toHaveText( '3' );
 	await expect(
 		drawer.locator( '.wc-block-mini-cart__footer-subtotal' )
 	).toContainText( '$119.20' );
@@ -77,8 +78,8 @@ test( 'small carts show the count, the amount and the rows of the cart page', as
 	const remover = ( name: string ) =>
 		row( name ).locator( '.wc-block-cart-item__remove-link' );
 	await expect( row( PART ) ).toContainText( /Part of:\s*Cab . Black/ );
-	await expect( remover( PART ) ).toBeHidden();
-	await expect( remover( 'Adapter' ) ).toBeVisible();
+	await expect( remover( PART ) ).toBeVisible();
+	await expect( row( CHOICE ) ).toBeHidden();
 	await expect(
 		row( 'Cab' ).first().getByRole( 'link', { name: 'Edit choices' } )
 	).toBeVisible();
@@ -90,12 +91,12 @@ test( 'small carts show the count, the amount and the rows of the cart page', as
 		// Storefront shows the widget in its header.
 		await page.goto( '/shop/' );
 		await expect( page.locator( '.site-header-cart .count' ) ).toHaveText(
-			'8 items'
+			'3 items'
 		);
 		await page.locator( '.site-header-cart' ).hover();
 		const widget = page.locator( '.widget_shopping_cart' ).first();
 		await expect( widget.locator( '.total' ) ).toContainText( '$119.20' );
-		await expect( widget.locator( '.cwchoice-part' ) ).toHaveCount( 4 );
+		await expect( widget.locator( '.cwchoice-part' ) ).toHaveCount( 1 );
 		await expect( widget.locator( 'a.remove' ) ).toHaveCount( 2 );
 		await page.screenshot( {
 			path: 'test-results/screens/classic-widget.png',

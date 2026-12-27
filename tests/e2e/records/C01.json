@@ -302,6 +302,7 @@
 					},
 					"removable": false,
 					"role": "length",
+					"shownIn": "host",
 					"units": 2
 				},
 				{
@@ -354,6 +355,7 @@
 					},
 					"removable": false,
 					"role": "sleeve",
+					"shownIn": "host",
 					"units": 2
 				},
 				{
@@ -406,6 +408,7 @@
 					},
 					"removable": false,
 					"role": "setup",
+					"shownIn": "host",
 					"units": 1
 				},
 				{

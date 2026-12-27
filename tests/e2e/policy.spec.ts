@@ -38,29 +38,31 @@ for ( const cart of [ 'classic', 'block' ] as const ) {
 				page.locator( '[data-cwchoice-status]' )
 			).toContainText( 'Added to your cart.' );
 			expect( await rows( page ) ).toEqual( [
-				'7600',
-				'1800',
-				'600',
-				'500',
+				'10500',
+				'0',
+				'0',
+				'0',
 				'1620',
 			] );
 
-			// The cart names the part, and nothing leads to a page that does not exist for the shopper.
+			// The cart and the order name the answer, and not a product that does not exist for the shopper.
 			await page.goto( cart === 'classic' ? '/classic-cart/' : '/cart/' );
 			await expect(
-				page.getByText( 'Sleeve Blk' ).first()
+				page
+					.getByText( /Sleeve:/ )
+					.filter( { visible: true } )
+					.first()
 			).toBeVisible();
-			await expect(
-				page.getByRole( 'link', { name: /Sleeve Blk/ } )
-			).toHaveCount( 0 );
+			await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
 
 			await placeOrder( page, cart );
 			await expect(
-				page.getByText( 'Sleeve Blk' ).first()
+				page
+					.getByText( /Sleeve:/ )
+					.filter( { visible: true } )
+					.first()
 			).toBeVisible();
-			await expect(
-				page.getByRole( 'link', { name: /Sleeve Blk/ } )
-			).toHaveCount( 0 );
+			await expect( page.getByText( 'Sleeve Blk' ) ).toHaveCount( 0 );
 			expect( await store.stock( 601 ) ).toBe( 3 );
 		}
 	);

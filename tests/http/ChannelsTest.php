@@ -26,7 +26,7 @@ final class ChannelsTest extends HttpTestCase {
 		$answer = $shopper->post( $this->path( 100 ), $form->fields() );
 		$this->assertSame( array( 302, 'http://shop.test' . $this->path( 100 ) ), array( $answer->status, $answer->headers['location'] ) );
 		$this->assertStringContainsString( 'added to your cart', $shopper->get( $this->path( 100 ) )->body );
-		$this->assertSame( array( 7600, 1800, 600, 500, 1620 ), $this->amounts( $shopper ) );
+		$this->assertSame( array( 10500, 0, 0, 0, 1620 ), $this->amounts( $shopper ), 'The main product has the price of its choices' );
 	}
 
 	/** A double click sends the confirmation twice, and a browser may repeat it later. */

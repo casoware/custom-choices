@@ -91,7 +91,8 @@ final readonly class CartExtension {
 			return array();
 		}
 
-		$path = $group->paths[ $row['key'] ];
+		$path  = $group->paths[ $row['key'] ];
+		$place = $group->shown_in( $path );
 
 		return array(
 			'groupId'     => $group->id,
@@ -100,6 +101,8 @@ final readonly class CartExtension {
 			'fulfillment' => $row['cwchoice']['fulfillment'] ?? null,
 			'removable'   => $group->can_remove( $path ),
 			'answers'     => $group->answers( $path ),
+			// Its amounts are in that row, too, see Storefront\ShownCart.
+			'shownIn'     => null === $place ? null : (string) array_search( $place, $group->paths, true ),
 		);
 	}
 
@@ -144,6 +147,7 @@ final readonly class CartExtension {
 			'fulfillment' => self::property( 'Whether the item is installed, loose or virtual.', array( 'string', 'null' ) ),
 			'removable'   => self::property( 'Whether the shopper can take the row out of the cart. For the main product, everything goes with it.', array( 'boolean', 'null' ) ),
 			'answers'     => self::property( 'Answers of the shopper that belong to the row, without private ones.', array( 'array', 'null' ) ),
+			'shownIn'     => self::property( 'Key of the row that shows this one as a choice and has its amounts. Do not show this row. Null for a row of its own.', array( 'string', 'null' ) ),
 		);
 	}
 

@@ -304,9 +304,12 @@ test( 'images of a purchase and of what follows it', async ( { page } ) => {
 
 	await page.goto( '/cart/' );
 	const cart = page.locator( '.wp-block-woocommerce-cart' );
+	// The cable with its answers, and the adapter.
 	await expect(
-		cart.locator( '.wc-block-cart-items__row[data-cart-item-key]' )
-	).toHaveCount( 5 );
+		cart
+			.locator( '.wc-block-cart-items__row[data-cart-item-key]' )
+			.filter( { visible: true } )
+	).toHaveCount( 2 );
 	await expect(
 		cart.getByRole( 'link', { name: /Edit choices/ } )
 	).toBeVisible();

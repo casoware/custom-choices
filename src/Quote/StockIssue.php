@@ -8,7 +8,6 @@ use Casoware\CustomChoices\Engine\Evaluation\Occurrence;
 use Casoware\CustomChoices\Engine\Issue;
 use Casoware\CustomChoices\Engine\IssueCode;
 use Casoware\CustomChoices\Engine\Plan;
-use Casoware\CustomChoices\Engine\Plan\Answer;
 use Casoware\CustomChoices\Engine\Plan\ControlView;
 use Casoware\CustomChoices\Engine\Plan\StockDemand;
 
@@ -121,69 +120,22 @@ final class StockIssue {
 	}
 
 	/**
-	 * A product as the shopper knows it: the main product and what is chosen from a list by its name, and what an answer
-	 * adds with the answer. Empty when it may not be named.
+	 * What is short as the shopper knows it: the main product and what is chosen from a list by its name, and what an
+	 * answer adds by the question and the answer. Empty when it may not be named.
 	 */
 	private static function name( string $path, ?Plan $plan ): string {
-		$name    = $plan->names[ $path ] ?? '';
-		$control = '' === $name ? null : self::control_of( $path, $plan );
+		$name = $plan->names[ $path ] ?? '';
 
-		if ( null === $control || self::is_list( $control ) ) {
-			return $name;
-		}
-
-		$answer = self::answer( $control, $path, $plan );
-
-		return match ( true ) {
-			'' === $answer, is_int( mb_stripos( $name, $answer ) ) => $name,
-			is_int( mb_stripos( $answer, $name ) )                 => $answer,
-			/* translators: 1: a choice, 2: the product that it adds. */
-			default                                                => sprintf( __( '%1$s (%2$s)', 'casoware-custom-choices' ), $answer, $name ),
-		};
-	}
-
-	/** The chosen option that adds a product, or else the question. */
-	private static function answer( ControlView $control, string $path, ?Plan $plan ): string {
-		$chosen = array_column( array_filter( $plan->answers ?? array(), static fn( Answer $answer ): bool => $control->path === $answer->path ), 'value' )[0] ?? null;
-
-		foreach ( $control->details['options'] ?? array() as $option ) {
-			if ( in_array( $option['id'], (array) $chosen, true ) && in_array( $path, self::paths( $control, $option['products'] ), true ) ) {
-				return $option['label'];
-			}
-		}
-
-		return $control->label;
+		return '' === $name ? '' : ChoiceText::of( $path, $plan )?->text() ?? $name;
 	}
 
 	/** The control that a product comes from. */
 	private static function control_of( string $path, ?Plan $plan ): ?ControlView {
-		foreach ( $plan->controls ?? array() as $control ) {
-			$products = array_merge( self::is_list( $control ) ? array() : $control->details['products'] ?? array(), ...array_column( $control->details['options'] ?? array(), 'products' ) );
-
-			if ( in_array( $path, self::paths( $control, $products ), true ) ) {
-				return $control;
-			}
-		}
-
-		return OfferedProducts::control_of( $path, $plan );
-	}
-
-	/**
-	 * @param list<array<string, mixed>> $products That the answers of a control add.
-	 * @return list<string>
-	 */
-	private static function paths( ControlView $control, array $products ): array {
-		$scope = substr( $control->path, 0, (int) strrpos( "/$control->path", '/' ) );
-
-		return array_map( static fn( array $product ): string => $scope . $product['role'], $products );
+		return ChoiceText::control_of( $path, $plan ) ?? OfferedProducts::control_of( $path, $plan );
 	}
 
 	/** Whether the shopper can answer in another way. */
 	private static function is_open( ?ControlView $control ): bool {
 		return null !== $control && $control->enabled && ( ! $control->required || count( $control->details['options'] ?? $control->details['products'] ?? array() ) > 1 );
-	}
-
-	private static function is_list( ControlView $control ): bool {
-		return in_array( $control->kind, OfferedProducts::LISTS, true );
 	}
 }

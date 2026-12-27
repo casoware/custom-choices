@@ -4,6 +4,8 @@ interface About {
 	groupId?: string | null;
 	path?: string | null;
 	removable?: boolean | null;
+	/** Key of the row that shows this one as a choice. */
+	shownIn?: string | null;
 }
 
 /** The part of a cart of the Store API that this script reads. */
@@ -44,16 +46,30 @@ export function rowClass(
 	value: string,
 	extensions: Record< string, unknown >
 ): string {
-	const { path } = about( extensions );
+	const { path, shownIn } = about( extensions );
 
 	if ( ! path ) {
 		return value;
 	}
 
-	return [ value, `cwchoice-${ path === HOST ? 'host' : 'part' }` ]
+	const own = path === HOST ? 'host' : 'part';
+
+	return [ value, `cwchoice-${ shownIn ? 'hidden' : own }` ]
 		.filter( Boolean )
 		.join( ' ' );
 }
+
+/**
+ * Whether the blocks may tell the shopper that something became of a row. Nobody knows a row that is not shown.
+ *
+ * @param value           Of others.
+ * @param item            Of the cart.
+ * @param item.extensions
+ */
+export const isTold = (
+	value: boolean,
+	{ extensions }: { extensions: Record< string, unknown > }
+): boolean => value && ! about( extensions ).shownIn;
 
 /**
  * Whether a row can be taken out of the cart by itself. The server decides it, here and when somebody tries.
@@ -78,9 +94,9 @@ function groupsOf( { items }: Cart ): Map< string, Group > {
 	const groups = new Map< string, Group >();
 
 	for ( const { name, quantity, extensions } of items ) {
-		const { groupId, path } = about( extensions );
+		const { groupId, path, shownIn } = about( extensions );
 
-		if ( ! groupId || ! path ) {
+		if ( ! groupId || ! path || shownIn ) {
 			continue;
 		}
 

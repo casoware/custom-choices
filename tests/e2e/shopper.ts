@@ -59,7 +59,7 @@ export async function groups( page: Page ): Promise< Group[] > {
 }
 
 /**
- * The amount of every row in the cart of this shopper.
+ * The amount of every row in the cart of this shopper. The row of a choice has none: the main product has its price.
  *
  * @param page
  */
