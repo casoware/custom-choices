@@ -158,9 +158,10 @@ final class ImportTest extends HttpTestCase {
 		$this->assertSame( array( 900 ), $this->prices( $late ) );
 		$late = $this->shopper();
 
-		// The new form adds the product and its part, and only the definition charges.
+		// The new form adds the product and its part, and only the definition charges. The product shows both prices.
 		$this->add_with_definition( $late );
-		$this->assertSame( array( 900, 400 ), $this->prices( $late ) );
+		$this->assertSame( array( 1300, 0 ), $this->prices( $late ) );
+		$this->assertSame( 1300, $this->total( $late ) );
 		$this->assertSame( array(), Log::read( 'price-owner' ) );
 
 		// Back: the group in the cart waits, and the old dropdown charges once.
@@ -183,7 +184,8 @@ final class ImportTest extends HttpTestCase {
 		$row = array_column( Vectors::get( 'V21' )->legacy['groups'], null, 'host' )['850'];
 		ImportStore::put( 850, array( ImportStore::group( $row, array( 'default' => '1' ) ) ) );
 
-		$this->assertSame( array( 900, 400 ), $this->prices( $before ), 'The other plugin adds nothing to what the definition says.' );
+		$this->assertSame( array( 1300, 0 ), $this->prices( $before ), 'The other plugin adds nothing to what the definition says.' );
+		$this->assertSame( 1300, $this->total( $before ) );
 		$this->assertSame( 409, $this->checkout( $before )->status );
 		$next = $this->shopper();
 		$this->add_with_dropdown( $next );
@@ -194,6 +196,8 @@ final class ImportTest extends HttpTestCase {
 		delete_post_meta( 850, ImportStore::LEGACY );
 		$this->assertSame( 200, $this->checkout( $before )->status );
 		$this->assertSame( array( '13.00' ), $this->subtotals() );
+		$order = $this->placed_orders()[0];
+		$this->assertSame( array( '9.00', '4.00' ), array_map( static fn( \WC_Order_Item $item ): string => wc_format_decimal( $order->get_line_subtotal( $item ), 2 ), array_values( $order->get_items() ) ) );
 	}
 
 	/** Parts are created one after the other, here and in the editor. */
@@ -319,6 +323,11 @@ final class ImportTest extends HttpTestCase {
 	/** @return list<int> */
 	private function prices( Shopper $shopper ): array {
 		return array_map( static fn( array $item ): int => (int) $item['prices']['price'], $shopper->store( 'GET', 'cart' )->json()['items'] );
+	}
+
+	/** What WooCommerce charges for all rows, whatever each of them shows. */
+	private function total( Shopper $shopper ): int {
+		return (int) $shopper->store( 'GET', 'cart' )->json()['totals']['total_items'];
 	}
 
 	/** @return list<string> Of every order. */

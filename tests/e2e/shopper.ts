@@ -77,7 +77,11 @@ export async function rows( page: Page ): Promise< string[] > {
  * @param page
  */
 export async function chooseCable( page: Page ) {
-	await page.getByLabel( /length/i ).selectOption( 'long' );
+	// The mini-cart can have buttons with the same word.
+	await page
+		.locator( '[data-cwchoice-configurator]' )
+		.getByLabel( /length/i )
+		.selectOption( 'long' );
 	await page.locator( '#cwchoice-100-sleeve' ).check();
 	await page.locator( '#cwchoice-100-label' ).fill( 'BENCH' );
 	await page

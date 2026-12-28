@@ -19,8 +19,10 @@ import {
 } from './shopper';
 import { expect, test, type Store } from './store';
 
-/** The host and what the answers add, in the order of the form. */
-const ROWS = [ '4000', '900', '1000', '300', '123450', '1800' ];
+/** What the order has for the host, for what the answers add in the order of the form, and for the accessory. */
+const LINES = [ '4000', '900', '1000', '300', '123450', '1800' ];
+/** The same in the cart, where the host has the price of what the answers add. */
+const ROWS = [ '129650', '0', '0', '0', '0', '1800' ];
 const TOTAL = '$1,314.50';
 const REASON = 'Steel cannot be printed or engraved.';
 
@@ -97,7 +99,7 @@ for ( const form of FORMS ) {
 
 		await placeOrder( page, 'classic' );
 		expect( await store.orders() ).toMatchObject( [
-			{ lines: ROWS.map( ( row ) => ( { subtotal: decimal( row ) } ) ) },
+			{ lines: LINES.map( ( row ) => ( { subtotal: decimal( row ) } ) ) },
 		] );
 	} );
 

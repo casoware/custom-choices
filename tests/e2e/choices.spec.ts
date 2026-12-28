@@ -56,12 +56,7 @@ for ( const form of FORMS ) {
 				'data-told',
 				'1'
 			);
-			expect( await rows( page ) ).toEqual( [
-				'8000',
-				'1800',
-				'600',
-				'500',
-			] );
+			expect( await rows( page ) ).toEqual( [ '10900', '0', '0', '0' ] );
 		}
 	);
 
@@ -92,12 +87,7 @@ for ( const form of FORMS ) {
 		await button( page ).click();
 		await expect( page ).toHaveURL( /\/(classic-)?cart\// );
 
-		expect( await rows( page ) ).toEqual( [
-			'7600',
-			'1800',
-			'500',
-			'1620',
-		] );
+		expect( await rows( page ) ).toEqual( [ '9900', '0', '0', '1620' ] );
 		expect( await groups( page ) ).toMatchObject( [
 			{ id: group?.id, version: 2, state: 'ok', subtotal: 11520 },
 		] );
@@ -264,10 +254,10 @@ test.describe( 'without JavaScript', () => {
 				page.getByText( /added to your cart/i ).first()
 			).toBeVisible();
 			expect( await rows( page ) ).toEqual( [
-				'7600',
-				'1800',
-				'600',
-				'500',
+				'10500',
+				'0',
+				'0',
+				'0',
 				'1620',
 			] );
 		}
