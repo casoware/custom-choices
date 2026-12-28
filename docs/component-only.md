@@ -1,6 +1,6 @@
 # Products that are only sold as part of another
 
-A sleeve, a label or a service can be a real product with its own SKU, price and stock without being for sale alone. Shoppers choose it at the products that offer it, and nowhere else.
+A spare part, a gift wrap or a service can be a real product with its own SKU, price and stock without being for sale alone. Shoppers choose it at the products that offer it, and nowhere else.
 
 ## Modes
 

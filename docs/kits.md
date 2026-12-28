@@ -1,6 +1,6 @@
 # Kits and boxes
 
-A kit is a product made of other products: a cable kit with a left and a right end, for example. A box is a product that the shopper fills with a number of items, such as any six of ten kinds. In both, every part is a real product with its own SKU, price and stock, and one click puts all of it into the cart.
+A kit is a product made of other products: a camera set with a body, a lens and a bag, for example. A box is a product that the shopper fills with a number of items, such as any six of ten kinds. In both, every part is a real product with its own SKU, price and stock, and one click puts all of it into the cart.
 
 Both are ordinary definitions that start with a template. Whatever [other choices](fields.md) and [accessories](accessories.md) can do works in them, too.
 
@@ -76,7 +76,7 @@ A box, and a kit in which the shopper chooses between products for a required pa
 An order with a kit or a box has a [build sheet](picking.md#pick-lists-and-build-sheets), on the screen, on paper and as data. For each part it says:
 
 - how many units are in every kit, "2 each", and how many there are in all. "once" is a part that is there once, however many kits were bought.
-- its SKU and its label, such as "Left end",
+- its SKU and its label, such as "Lens",
 - how it travels: "Installed in the main product", "Supplied separately", or "Not shipped",
 - the codes and instructions of the answers that the customer gave.
 

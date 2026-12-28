@@ -10,10 +10,12 @@
 
 ## Install
 
-There is no release yet. To try the current code, build the zip from a clone of the [repository](https://github.com/casoware/custom-choices) with `bin/build-zip.sh`; it needs Git, Docker, Node 24 and Python 3. The result is `dist/casoware-custom-choices.zip`. Do not install GitHub's "Source code" archives: they lack the compiled scripts.
+1. Download `casoware-custom-choices.zip` from the [latest release](https://github.com/casoware/custom-choices/releases/latest). Do not take GitHub's "Source code" archives: they lack the compiled scripts.
+2. In WordPress, go to **Plugins → Add Plugin → Upload Plugin**, choose the zip and install it.
+3. Activate WooCommerce, then **Casoware Custom Choices**.
+4. Go on with the [first configuration](first-configuration.md).
 
-1. In WordPress, go to **Plugins → Add Plugin → Upload Plugin**, choose the zip and install it.
-2. Activate WooCommerce, then **Casoware Custom Choices**.
+To try code that is not released, build the zip from a clone of the [repository](https://github.com/casoware/custom-choices) with `bin/build-zip.sh`. It needs Git, Docker, Node 24 and Python 3.
 
 ## Who can do what
 
@@ -34,7 +36,7 @@ The plugin gives two permissions (WordPress calls them capabilities) to administ
 
 ## Updates
 
-Once releases exist, the plugin checks them through WordPress's own update system, and a new version installs from the **Plugins** screen.
+The plugin looks for new releases on GitHub through WordPress's own update system, and a new version installs from the **Plugins** screen.
 
 - Drafts and prereleases are ignored.
 - A successful check is cached for one hour, a failed one for 15 minutes.

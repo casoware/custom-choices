@@ -28,7 +28,7 @@ Let shoppers choose options and accessories on the product page. Whatever costs 
 * A pause for new configured products, checks in Site Health, export and erasure of private answers, and commands for WP-CLI.
 * Import of option lists stored in the product field `_product_addons`, one product at a time, after a price comparison. It can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
 
-Guided builds are not part of it yet.
+It has no guided, step-by-step builds.
 
 Works with High-Performance Order Storage and the older order storage, with the Cart and Checkout blocks and the shortcode pages.
 
@@ -42,9 +42,10 @@ The files in `build/` are compiled from the TypeScript in `assets/src/`, which i
 
 == Installation ==
 
-1. Get `casoware-custom-choices.zip`.
+1. Download `casoware-custom-choices.zip` from https://github.com/casoware/custom-choices/releases/latest
 2. In WordPress, go to Plugins > Add Plugin > Upload Plugin.
 3. Select the ZIP, install it, and activate Casoware Custom Choices.
+4. Open Casoware > Custom Choices. The first configuration is explained at https://casoware.github.io/custom-choices/first-configuration/
 
 == Changelog ==
 

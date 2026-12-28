@@ -1,6 +1,6 @@
 # First configuration
 
-From an empty list to a product that a shopper configures and buys. The example is a patch cable that comes in two lengths, with a sleeve, a printed label and an adapter.
+From an empty list to a product that a shopper configures and buys. The example is a desk lamp with a standard or a long arm, a dimmer, an engraving and a bulb. A gift box, a bike or a camera set works the same way.
 
 ## Before you start
 
@@ -8,13 +8,13 @@ Whatever adds something to the price or the parcel is a product of its own. Crea
 
 | Product | SKU in the images | Price |
 |---|---|---|
-| Patch Cable, in the finishes black and blue | `CAB` | $40.00 and $45.00 |
-| Extra Length, virtual | `LEN-LONG` | $9.00 |
-| Protective Sleeve | `SLEEVE-BLK` | $3.00 |
-| Label Printing, virtual | `LABEL-SET` | $5.00 |
-| Right-Angle Adapter | `ADAPTER` | $18.00 |
+| Desk Lamp, in the finishes black and blue | `LAMP` | $40.00 and $45.00 |
+| Long Arm | `ARM-LONG` | $9.00 |
+| Touch Dimmer | `DIMMER` | $12.00 |
+| Engraving Setup, virtual | `ENGRAVING` | $5.00 |
+| LED Bulb | `BULB` | $8.00 |
 
-The last four are offered by the first one. A product has to allow that, otherwise publishing names it as a problem. In each of them, open **Choices** and set **Sales channels**: **Component only** for parts that nobody can buy alone, and **Both** for the adapter. [Component-only products](component-only.md) explains the difference.
+The last four are offered by the first one. A product has to allow that, otherwise publishing names it as a problem. In each of them, open **Choices** and set **Sales channels**: **Component only** for parts that nobody can buy alone, and **Both** for the bulb. [Component-only products](component-only.md) explains the difference.
 
 You can also skip this and create the parts later, where you need them: the search for a product in the editor has the button **Create a product…**.
 
@@ -28,33 +28,33 @@ Enter a title. Only staff sees it. Every change is saved as a draft a moment lat
 
 ## 2. Say where it applies
 
-Under **For these products** press **Product** and pick the cable. A category, a tag or all products of a type work the same way: see [Which products get which choices](targets.md).
+Under **For these products** press **Product** and pick the lamp. A category, a tag or all products of a type work the same way: see [Which products get which choices](targets.md).
 
-![The part Where it applies, with the patch cable as the product](images/first-targets.png)
+![The part Where it applies, with the desk lamp as the product](images/first-targets.png)
 
 ## 3. Add the choices
 
 Press **Add** beside **Choices**, choose a type and enter the label that shoppers read.
 
-1. **Dropdown**, label *Length*, **Required**. The option *Standard* has the effect **Included in base**: it costs nothing and needs no product. The option *Long* has the effect **Adds products**. Press **Use existing product** and pick *Extra Length*.
-2. **Yes or no**, label *Sleeve*, with the product *Protective Sleeve*.
-3. **Text**, label *Label text*, with the product *Label Printing*. Set **Counted** to **once per purchase**, so that ten cables pay for one setup, and **Most characters** to 12.
+1. **Dropdown**, label *Arm*, **Required**. The option *Standard* has the effect **Included in base**: it costs nothing and needs no product. The option *Long* has the effect **Adds products**. Press **Use existing product** and pick *Long Arm*. It is built in, so set **Supply** to **Installed in the product**.
+2. **Yes or no**, label *Dimmer*, with the product *Touch Dimmer*, installed in the product as well.
+3. **Text**, label *Engraving*, with the product *Engraving Setup*. Set **Counted** to **once per purchase**, so that ten lamps pay for one setup, **Supply** to **Service, nothing to ship**, and **Most characters** to 12.
 
-![The dropdown Length with its two options](images/first-options.png)
+![The dropdown Arm with its two options](images/first-options.png)
 
 ## 4. Offer an accessory
 
-Add a choice of the type **Products**, label *Add an adapter*, and pick the adapter. Here it costs 90% of its price, and whoever takes it gets 5% off the cable.
+Add a choice of the type **Products**, label *Add a bulb*, and pick the bulb. Here it costs 90% of its price, $7.20, and whoever takes it gets 5% off the lamp.
 
 ![The settings of the accessory: products, units, price and discount](images/first-products.png)
 
-The price stays connected to the catalog. When the adapter goes on sale, so does the offer. [Accessories and offers](accessories.md) explains the other settings.
+The price stays connected to the catalog. When the bulb goes on sale, so does the offer. [Accessories and offers](accessories.md) explains the other settings.
 
 ## 5. Add a rule
 
 A rule changes the form after an answer. Press **Add a rule**, then choose when it applies and what happens.
 
-![A rule that hides the sleeve when the length is Standard](images/first-rule.png)
+![A rule that hides the dimmer when the arm is Standard](images/first-rule.png)
 
 ## 6. Try it
 
@@ -72,7 +72,7 @@ Press **Publish**. The form is on the product page now, and every part becomes a
 
 A definition for thousands of products takes a while, because each of them is checked. The dialog says how many are done. Keep it open: the shop changes only at the end, all at once. **Cancel** stops the check and leaves the shop as it is, and so does closing the tab.
 
-![The product page with the choices, the prices and the total](images/first-product.png)
+![The product page with the choices, the prices and the subtotal](images/first-product.png)
 
 ## Later
 

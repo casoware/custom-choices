@@ -2,9 +2,9 @@
 
 A configured product is one thing in the cart, although it consists of several products. This is the same on the cart page and in the checkout, as shortcodes and as blocks.
 
-![The cart with a configured product: the cable with its answers, its full price and "Edit choices", and the accessory below it](images/cart.png)
+![The cart with a configured product: the lamp with its answers, its full price and "Edit choices", and the accessory below it](images/cart.png)
 
-What an answer adds is a choice of the main product: an option, a toggle, a text or a number with a product behind it. The shopper reads the question and the answer, such as "Length: Long", and no name, picture or price of that product. Accessories, the parts of a kit and the content of a box are products that the shopper picked, and have rows. A question can give the products that it adds [rows of their own](fields.md#what-every-field-can-have), too. Such a row belongs to the main product: nobody can change its number or take it out alone. When you change this setting, products that wait in a cart look the new way with the next page, and nobody has to do anything.
+What an answer adds is a choice of the main product: an option, a toggle, a text or a number with a product behind it. The shopper reads the question and the answer, such as "Arm: Long", and no name, picture or price of that product. Accessories, the parts of a kit and the content of a box are products that the shopper picked, and have rows. A question can give the products that it adds [rows of their own](fields.md#what-every-field-can-have), too. Such a row belongs to the main product: nobody can change its number or take it out alone. When you change this setting, products that wait in a cart look the new way with the next page, and nobody has to do anything.
 
 | The shopper sees | Where |
 |---|---|
@@ -46,7 +46,7 @@ An undo calculates everything again. When a part is sold out in the meantime, no
 
 ## When something changed
 
-A configured product that waits in a cart is checked again with every page. The message stands at the main product and calls a choice by its question and answer, such as "Sleeve: Red is out of stock".
+A configured product that waits in a cart is checked again with every page. The message stands at the main product and calls a choice by its question and answer, such as "Shade: Red is out of stock".
 
 | What happened | What the shopper sees |
 |---|---|
@@ -88,7 +88,7 @@ A coupon works on the products, not on the configured product as a whole. In thi
 |---|---|
 | Percentage | The percentage of every row it applies to, the parts included |
 | Fixed amount for the cart | The amount once, spread over all rows |
-| Fixed amount for a product | The amount for every unit of every row it applies to: 2.00 is taken off the cable and again off its adapter |
+| Fixed amount for a product | The amount for every unit of every row it applies to: 2.00 is taken off the lamp and again off its bulb |
 | Only for certain products or categories | Something only off the rows with these products. Name the main product and its parts to cover all of it. |
 | Not for products on sale | Nothing off rows whose product is on sale in the shop. A part that is only cheaper here through an offer counts as not on sale. |
 | Fixed amount for the cart, but not for products on sale or excluded ones | Nothing at all once such a product is in the cart: WooCommerce then refuses the coupon |

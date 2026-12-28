@@ -19,7 +19,7 @@ You need the same permission as for the refund of WooCommerce.
 4. Choose **Preview**. You see units, amounts and taxes of each item, what goes back into stock, and what is left afterwards.
 5. Confirm. **Refund … via** *payment method* returns the money through the payment provider, if it can do that. The preview names the payment method and the transaction ID that it will ask. **Refund … manually** only notes the refund, and you return the money yourself.
 
-![The preview of a refund of one cable with its length and sleeve, with tax, stock and what is left](images/refund.png)
+![The preview of a refund of one lamp with its arm and dimmer, with tax, stock and what is left](images/refund.png)
 
 Units go back into stock only where they were taken from. If the order names another product or variation now than the customer bought, or if the units are counted elsewhere since WooCommerce took them, for example because the variation has a stock of its own now, the preview says so. You can still refund the money. Correct the stock at the product yourself then. A new name, SKU or price of the product makes no difference.
 

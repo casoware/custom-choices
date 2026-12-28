@@ -17,8 +17,8 @@ Optional: `variation` with the ID of the chosen variation, and `locale`, such as
   "sequence": 12,
   "selection": {
     "hostId": 100, "variationId": 101, "attributes": {"pa_finish": "black"}, "quantity": 2,
-    "definitionRevision": "cable@7",
-    "answers": {"length": "long", "sleeve": true, "label": "BENCH"},
+    "definitionRevision": "lamp@7",
+    "answers": {"arm": "long", "dimmer": true, "engraving": "FOR ALEX"},
     "choices": [{"path": "offer", "productId": 300, "units": 1}]
   }
 }
@@ -88,7 +88,7 @@ The cart lists its configured products in `extensions["casoware-custom-choices"]
 **`shownIn` is the key of another row** when the product is there because of an answer and its question does not [show it as an item](fields.md#what-every-field-can-have), and `null` otherwise. The cart then shows it as a choice of that row:
 
 - The amounts of the other row, `prices` and `totals`, include it, and its own are 0. So the rows still add up to the total of the cart. What it costs alone is in `lines` of a quote.
-- Its `name` is the question and the answer, such as "Length: Long".
+- Its `name` is the question and the answer, such as "Arm: Long".
 - Leave it out when you list the cart, and keep it when you count what is sold: `id`, `sku` and `quantity` are those of the product.
 
 An order has all items with their own amounts, in the Store API and in the REST API of WooCommerce.
@@ -195,7 +195,7 @@ Each of `items` is a definition with `editUrl` and `targets`, the names of what 
 `GET /wp-json/wc/v3/orders/{id}` of WooCommerce, and its webhooks, have the public answers in the `meta_data` of each item, one entry for each answered question:
 
 ```json
-{ "key": "Length", "value": "Long", "display_key": "Length", "display_value": "Long" }
+{ "key": "Arm", "value": "Long", "display_key": "Arm", "display_value": "Long" }
 ```
 
 [Orders](orders.md#answers-for-other-systems) has the value for each type of question. The names are those that the shop gives its questions, so they change when somebody rewrites a question, and another extension can have an entry with the same name. `_cwchoice_group` ties the items of a configured product together: `group` is the same for all of them, and `path` is `host` for the main product. Private answers and those to optional questions that were left empty are only in the [work order](#work-orders).

@@ -39,7 +39,7 @@ wp casoware-custom-choices import --apply --plan=plan.json --user=admin
 Neither the editor nor a command reads an exported definition: `import` is only for [dropdowns of another plugin](import.md). The [route for definitions](api.md#definitions) does. It needs an application password, which you make in your profile in WordPress. With `curl` and `jq`:
 
 ```
-jq -n --rawfile document d_4k2m9x7q1abc.json '{title: "Patch cable", $document}' |
+jq -n --rawfile document d_4k2m9x7q1abc.json '{title: "Gift box", $document}' |
   curl -u admin:APPLICATION-PASSWORD --json @- https://shop.example/wp-json/casoware-custom-choices/v1/definitions
 wp casoware-custom-choices publish d_4k2m9x7q1abc --expected-revision=0 --user=admin
 ```

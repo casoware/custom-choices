@@ -22,7 +22,7 @@ A system that reads orders line by line, such as one for production, finds the a
 
 | Question | Value |
 |---|---|
-| One choice, also one without a product of its own | The option as it is written: `None`, `Stereo (20" cable)` |
+| One choice, also one without a product of its own | The option as it is written: `None`, `Large (12" shade)` |
 | Several choices | One entry with all of them: `Navy blue, Sand` |
 | Yes or no | `Yes` or `No`, in the language of the order |
 | Text, email address, web address | What the customer typed |

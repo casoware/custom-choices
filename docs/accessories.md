@@ -1,6 +1,6 @@
 # Accessories and offers
 
-A product can offer others to go with it: an adapter for a cable, or a case for a device. The shopper ticks one, and both are in the cart with one click. The merchant decides what the accessory costs there, whether it makes the main product cheaper, and whether it belongs to the main product.
+A product can offer others to go with it: a bulb for a lamp, a bottle cage for a bike, or a case for a camera. The shopper ticks one, and both are in the cart with one click. The merchant decides what the accessory costs there, whether it makes the main product cheaper, and whether it belongs to the main product.
 
 In the [editor](first-configuration.md), an offer is a choice of the type **Products**.
 
@@ -56,7 +56,7 @@ Limits and steps apply to the number in the field, not to the total.
 
 ## How many are in stock
 
-When a slot is required and offers a single product, every unit of the main product needs that product. The same goes for several products of which the shopper has to take all. The product page then names the number that all these stocks allow together, and the quantity field stops there. With 5 sleeves, 2 for each main product and 10 main products, it says "2 in stock". Whether a number is shown at all follows your WooCommerce setting "Stock display format".
+When a slot is required and offers a single product, every unit of the main product needs that product. The same goes for several products of which the shopper has to take all. The product page then names the number that all these stocks allow together, and the quantity field stops there. With 5 lights, 2 for each main product and 10 main products, it says "2 in stock". Whether a number is shown at all follows your WooCommerce setting "Stock display format".
 
 - Two parts that share one stock, such as variations of one product, share it here as well.
 - What the shopper can leave out does not count. When the shopper decides which product a required slot gets, or a rule changes a required slot, the page shows the stock of the main product alone.

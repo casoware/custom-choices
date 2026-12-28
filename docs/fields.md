@@ -4,7 +4,7 @@ What a product can ask for, which answers it accepts, and what happens to an ans
 
 Set them up in the [editor](first-configuration.md): press **Add** beside **Choices** and choose a type. The names in `code style` below are only needed in code and in exported files.
 
-![A product page with color swatches, radio buttons, a dropdown, a yes or no, a text, an accessory, pictures and a long text](images/form-fields.png)
+![The page of a mug with color swatches, radio buttons, a dropdown, a yes or no, a text, an accessory, pictures and a long text](images/form-fields.png)
 
 ## Types
 
@@ -45,7 +45,7 @@ These parts have no answer: **Section title** and **Heading** for titles, **Para
 
 When answers add products, there is also **Show in the cart**. "As a choice of the product" is the default: the shopper reads the question and the answer, and the price is in the one of the main product. "As an item of its own" gives each of these products a [row](cart.md) with its own name and price. What is charged, the stock and the items of the order are the same either way.
 
-An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which length to use. **Not offered any more** keeps an option for older orders without offering it.
+An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which arm to mount. **Not offered any more** keeps an option for older orders without offering it.
 
 ## Limits of an answer
 

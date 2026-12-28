@@ -1,8 +1,8 @@
 # Limits and compatibility
 
-## Status
+## Guided builds
 
-No version has been released. Guided builds are not included yet. A definition that already contains guided steps or questions inside a choice opens in the editor, and those parts stay unchanged.
+Guided, step-by-step builds are not included. A definition that already contains guided steps or questions inside a choice opens in the editor, and those parts stay unchanged.
 
 ## Compatibility
 
@@ -53,7 +53,7 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 
 ## Product form
 
-- Dates, times and files cannot be asked for yet. [Fields](fields.md) lists what can.
+- Dates, times and files cannot be asked for. [Fields](fields.md) lists what can.
 - Defaults apply to the questions of the product itself, not to questions about a product that the shopper adds.
 - The Add to Cart + Options block needs JavaScript to choose a variation. Without JavaScript, use the classic add form for products with variations.
 - A page with the price of a shopper is never cached. The product page itself can be cached for guests.

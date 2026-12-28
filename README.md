@@ -2,7 +2,9 @@
 
 Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
 
-**In development.** No version has been released yet.
+For shops that sell things people put together or have made for them: a lamp with a longer arm, a mug with an engraving, a bike with lights, a gift box to fill. The choices are on the product page, and the parts behind them are counted, taxed and picked like everything else in the shop.
+
+<img src="docs/images/first-product.png" width="420" alt="The product page of a desk lamp with a longer arm, a dimmer, an engraving and a bulb, the price of each and the subtotal">
 
 ## What it does
 
@@ -17,13 +19,21 @@ Product options and accessories for WooCommerce, in which every paid or supplied
 - **Operation:** a pause for new configured products, checks in Site Health, export and erasure of private answers, and commands for WP-CLI.
 - **Import of old dropdowns:** turns option lists stored in the product field `_product_addons` into choices, one product at a time, after a price comparison, and can be taken back. Percentage and flat fees, other field types and groups for many products are not converted.
 
-Guided builds are not part of it yet.
+It has no guided, step-by-step builds.
 
 **[Documentation](https://casoware.github.io/custom-choices/)**: [installation](https://casoware.github.io/custom-choices/install/), [first configuration](https://casoware.github.io/custom-choices/first-configuration/) and [limits and compatibility](https://casoware.github.io/custom-choices/limits/).
 
 ## Requirements
 
 PHP 8.3, WordPress 7.1 and WooCommerce 11.3, or newer. Tested with WordPress 7.1.5 and WooCommerce 11.3.2, and with WordPress 7.2.0 and WooCommerce 11.4.1.
+
+## Install
+
+1. Download `casoware-custom-choices.zip` from the [latest release](https://github.com/casoware/custom-choices/releases/latest). GitHub's "Source code" archives do not work: they lack the compiled scripts.
+2. In WordPress, go to **Plugins → Add Plugin → Upload Plugin**, choose the zip, install it and activate it.
+3. Open **Casoware → Custom Choices** and follow the [first configuration](https://casoware.github.io/custom-choices/first-configuration/).
+
+New versions appear on the **Plugins** screen like those of any other plugin.
 
 ## Development
 

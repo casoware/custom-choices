@@ -2,11 +2,9 @@
 
 Let shoppers choose options and accessories for a product in WooCommerce. Whatever costs or supplies something is a real product with its own SKU, price and stock, so stock, tax and reports stay right.
 
-!!! warning "In development"
+It is for shops that sell things people put together or have made for them: a lamp with a longer arm, a mug with an engraving, a bike with lights, a gift box to fill. It needs PHP 8.3, WordPress 7.1 and WooCommerce 11.3, or newer.
 
-    No version has been released.
-
-![A product page with a length, a sleeve, a label text and an adapter, and the total](images/first-product.png)
+![A desk lamp with a longer arm, a dimmer, an engraving and a bulb, the price of each and the subtotal](images/first-product.png)
 
 ## For your shoppers
 
@@ -27,7 +25,7 @@ Let shoppers choose options and accessories for a product in WooCommerce. Whatev
 - [A pause, health checks and privacy tools](operate.md): private answers can be exported and erased.
 - [Commands](command-line.md) for WP-CLI.
 
-Guided builds are not included yet.
+Guided, step-by-step builds are not included.
 
 ## Where to start
 

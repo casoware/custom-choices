@@ -2,7 +2,7 @@
 
 Every simple and variable product has the tab **Choices** in its product data. It shows where the product is sold, which choices it has, and where other products need it.
 
-![The tab Choices of the patch cable, with its definition and the buttons](images/product-choices.png)
+![The tab Choices of the desk lamp, with its definition and the buttons](images/product-choices.png)
 
 ## Sales channels
 
@@ -28,7 +28,7 @@ Attaching changes only the draft of the definition. The shop shows the choices w
 
 The definitions that offer or add this product or one of its variations, also in drafts. Each entry names the main products, the choice, the price and whether the part can become an item of its own.
 
-![Where the protective sleeve is used: on the patch cable, in the choice Sleeve](images/product-used.png)
+![Where the touch dimmer is used: on the desk lamp, in the choice Dimmer](images/product-used.png)
 
 ## Create a part where you need it
 

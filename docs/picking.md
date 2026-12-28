@@ -74,7 +74,7 @@ The main product of a definition with **Assembled in one package** says how it i
 
 **Show** leaves out what you do not need. **Print** gives the sheets without the menus, in black on white, with boxes to tick off. With **Print each order and build on its own page** you can hand them to different people. A list that is longer than a page repeats the number of the order.
 
-![A pick list and a build sheet for an order with two configured cables](images/pick-list.png)
+![A pick list and a build sheet for an order with two configured lamps](images/pick-list.png)
 
 Prices, names and addresses of customers are on none of them. Private answers are on the build sheet, marked *private*, because it is for your staff.
 
