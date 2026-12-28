@@ -137,9 +137,10 @@ final readonly class KitPrices {
 
 		if ( false === $kept ) {
 			// The first price asks for the whole list.
-			$hosts = array_filter( $this->listed->with( $id, 0, self::CACHE ), static fn( array $host ): bool => null === $host[1] );
+			$listed = $this->listed->with( $id, 0, self::CACHE );
+			$hosts  = array_filter( $listed, static fn( array $host ): bool => null === $host[1] );
 
-			foreach ( $this->quotes->price_ranges( $hosts ) as $host => $range ) {
+			foreach ( $this->quotes->price_ranges( $hosts, array_diff_key( $listed, $hosts ) ) as $host => $range ) {
 				wp_cache_set( $host, $range ?? self::OWN, self::CACHE );
 			}
 

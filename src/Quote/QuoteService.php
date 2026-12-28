@@ -324,11 +324,12 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * every list asks.
 	 *
 	 * @template K of array-key
-	 * @param array<K, array{int, int|null}> $hosts Product and variation.
+	 * @param array<K, array{int, int|null}> $hosts  Product and variation.
+	 * @param array<array{int, int|null}>    $others What the page will ask about next, without a price: see decisive().
 	 * @return array<K, PriceRange|null> By the same key. Null for a product whose own price is what the shopper pays at least,
 	 *                              and when nobody can say what has to be chosen.
 	 */
-	public function price_ranges( array $hosts ): array {
+	public function price_ranges( array $hosts, array $others = array() ): array {
 		$found = array_map( static fn(): null => null, $hosts );
 
 		try {
@@ -338,7 +339,7 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 			$nothing = array();
 			$known   = array();
 
-			foreach ( $this->decisive( $hosts, $prices ) as $key => $definitions ) {
+			foreach ( $this->decisive( $hosts, $prices, $others ) as $key => $definitions ) {
 				$found[ $key ] = is_array( $definitions ) ? PriceRange::unknown() : $definitions;
 
 				if ( is_array( $definitions ) ) {
@@ -377,10 +378,11 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	 * @template K of array-key
 	 * @param array<K, array{int, int|null}>  $hosts
 	 * @param array<K, VariationPrices|null>  $prices By the same key, for a variable product.
+	 * @param array<array{int, int|null}>     $others Hosts that the buttons of the same page ask about.
 	 * @return array<K, non-empty-list<Definition>|PriceRange|null> By the same key. A price that is not known when the
 	 *                                                              variations of a product do not have the same definitions.
 	 */
-	private function decisive( array $hosts, array $prices ): array {
+	private function decisive( array $hosts, array $prices, array $others ): array {
 		$sold = array();
 
 		foreach ( $hosts as $key => list( $product_id, $variation_id ) ) {
@@ -392,9 +394,9 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 		$sets    = array();
 		$matters = array();
 
-		// The buttons of the same page ask about a variable product and not about its variations. Looked up together, it is
-		// one statement for both.
-		$shown = $this->targets->shown( array( ...$sold, ...array_values( $hosts ) ) );
+		// The buttons of the same page ask about a variable product and not about its variations, and about variations that
+		// are in the list themselves. Looked up together, it is one statement for all.
+		$shown = $this->targets->shown( array( ...$sold, ...array_values( $hosts ), ...array_values( $others ) ) );
 
 		foreach ( array_keys( $sold ) as $name ) {
 			$definitions = $shown[ $name ] instanceof UnclearHost ? array() : $shown[ $name ];
