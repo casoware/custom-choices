@@ -8,7 +8,7 @@ Requires Plugins: woocommerce
 License: MIT
 License URI: https://opensource.org/license/mit
 Version marker: x-release-please-start-version
-Stable tag: 0.0.0
+Stable tag: 0.1.0
 Version marker: x-release-please-end
 
 Product options and accessories for WooCommerce, where every paid or supplied choice is a real product with its own SKU, price and stock.
