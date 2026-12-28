@@ -31,6 +31,11 @@ final class TakenFrom {
 
 		// The item of a refund is a copy, for which nothing was taken and nothing went back.
 		if ( $item->meta_exists( '_refunded_item_id' ) ) {
+			// In WooCommerce 11.3, a new copy still has the IDs of the original rows. Without this, the note of the original item goes.
+			foreach ( 0 === $item->get_id() ? $item->get_meta_data() : array() as $row ) {
+				$row->id = Restocked::KEY === $row->key ? 0 : $row->id;
+			}
+
 			$item->delete_meta_data( Restocked::KEY );
 			return;
 		}
