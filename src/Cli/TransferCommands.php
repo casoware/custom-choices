@@ -165,7 +165,7 @@ final readonly class TransferCommands {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp casoware-custom-choices rollback cable --to-revision=6 --expected-revision=7 --user=admin
+	 *     wp casoware-custom-choices rollback lamp --to-revision=6 --expected-revision=7 --user=admin
 	 *     wp casoware-custom-choices rollback --product=800 --user=admin
 	 *
 	 * @param array<array-key, mixed> $arguments

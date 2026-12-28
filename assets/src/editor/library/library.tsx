@@ -229,7 +229,7 @@ const Empty = () => (
 				<strong>{ __( 'Fields', 'casoware-custom-choices' ) }</strong>
 				<span>
 					{ __(
-						'Questions about the product, such as a length, a color or a text to print. An answer can add a product with its own SKU and price.',
+						'Questions about the product, such as a size, a color or a text to print. An answer can add a product with its own SKU and price.',
 						'casoware-custom-choices'
 					) }
 				</span>
@@ -240,7 +240,7 @@ const Empty = () => (
 				</strong>
 				<span>
 					{ __(
-						'Products to buy with it, at a price of their own, such as an adapter with 10% off.',
+						'Products to buy with it, at a price of their own, such as a bag with 10% off.',
 						'casoware-custom-choices'
 					) }
 				</span>
@@ -249,7 +249,7 @@ const Empty = () => (
 				<strong>{ __( 'Kit', 'casoware-custom-choices' ) }</strong>
 				<span>
 					{ __(
-						'A product made of parts that have stock of their own, such as a kit with a left and a right end.',
+						'A product made of parts that have stock of their own, such as a camera set with a lens and a bag.',
 						'casoware-custom-choices'
 					) }
 				</span>

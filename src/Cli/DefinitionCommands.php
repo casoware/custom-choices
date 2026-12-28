@@ -44,8 +44,8 @@ final readonly class DefinitionCommands {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp casoware-custom-choices validate cable
-	 *     wp casoware-custom-choices validate --file=cable.json
+	 *     wp casoware-custom-choices validate lamp
+	 *     wp casoware-custom-choices validate --file=lamp.json
 	 *
 	 * @param array<array-key, mixed> $arguments
 	 * @param array<array-key, mixed> $options
@@ -154,7 +154,7 @@ final readonly class DefinitionCommands {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp casoware-custom-choices simulate cable --product=300 --quantity=2
+	 *     wp casoware-custom-choices simulate lamp --product=300 --quantity=2
 	 *
 	 * @param array<array-key, mixed> $arguments
 	 * @param array<array-key, mixed> $options
@@ -195,7 +195,7 @@ final readonly class DefinitionCommands {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp casoware-custom-choices publish cable --expected-revision=7 --user=admin
+	 *     wp casoware-custom-choices publish lamp --expected-revision=7 --user=admin
 	 *
 	 * @param array<array-key, mixed> $arguments
 	 * @param array<array-key, mixed> $options
