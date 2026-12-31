@@ -30,7 +30,7 @@ final class DefinitionsAnswer {
 	 * @param int|null $status Null for the one of the first issue.
 	 */
 	public static function because( Rejection $refusal, ?int $status = null ): WP_REST_Response {
-		return self::error( self::PREFIX . $refusal->code(), self::message( array_map( static fn( object $issue ): string => DefinitionsText::issue( $issue->error->value ), $refusal->issues ) ), $status ?? $refusal->http_status(), self::issues( $refusal->issues ) );
+		return self::error( self::PREFIX . $refusal->code(), self::message( array_map( static fn( object $issue ): string => DefinitionsText::issue( $issue->error->value, $issue->path ), $refusal->issues ) ), $status ?? $refusal->http_status(), self::issues( $refusal->issues ) );
 	}
 
 	/**
@@ -117,7 +117,7 @@ final class DefinitionsAnswer {
 	 * @return list<array<string, mixed>>
 	 */
 	public static function issues( array $issues ): array {
-		return array_map( static fn( object $issue ): array => $issue->to_array() + array( 'message' => DefinitionsText::issue( $issue->error->value ) ), $issues );
+		return array_map( static fn( object $issue ): array => $issue->to_array() + array( 'message' => DefinitionsText::issue( $issue->error->value, $issue->path ) ), $issues );
 	}
 
 	/**

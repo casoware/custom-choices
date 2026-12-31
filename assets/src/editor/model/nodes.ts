@@ -105,6 +105,21 @@ export const relatives = ( type: NodeType ): readonly NodeType[] =>
 export const isMultiple = ( type: string ) => isIn( MULTIPLE_TYPES, type );
 export const isChoice = ( type: string ) => familyOf( type ) === 'choice';
 
+/**
+ * Whether an answer is one option at most, so that amounts can be relative to one of them.
+ *
+ * @param node Of the document.
+ */
+export const takesOneOption = ( node: JsonObject ): boolean => {
+	const type = textAt( node, 'type' );
+
+	return (
+		isIn( SINGLE_TYPES, type ) ||
+		( type === 'images' &&
+			objectAt( node, 'constraints' ).maxSelected === 1 )
+	);
+};
+
 export const offersProducts = ( type: string | null ) =>
 	isIn( PRODUCT_KINDS, type ?? '' );
 
@@ -208,6 +223,7 @@ export function withType( node: JsonObject, type: NodeType ): JsonObject {
 
 	return withMembers( next, {
 		default: fallback,
+		relativeTo: takesOneOption( next ) ? next.relativeTo : undefined,
 		constraints: isMultiple( type ) ? next.constraints : undefined,
 		options:
 			type === 'swatch'

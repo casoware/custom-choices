@@ -140,6 +140,8 @@ final class ReorderChanges {
 			$texts[] = __( 'The shop calculates its prices in another way now. The prices of your order cannot be compared with them.', 'casoware-custom-choices' );
 		}
 
+		$more = array();
+
 		foreach ( $after as $path => $line ) {
 			$old = $before[ $path ] ?? null;
 
@@ -162,9 +164,15 @@ final class ReorderChanges {
 				$texts[] = sprintf( __( '%1$s: %2$s units instead of %3$s', 'casoware-custom-choices' ), $name( $line ), number_format_i18n( $line['units'] ), number_format_i18n( $old['units'] ) );
 			}
 
-			if ( $is_comparable && $amount( $old ) !== $amount( $line ) ) {
+			if ( $is_comparable && isset( $names[ $path ] ) && null !== ChoiceText::control_of( $path, $plan )?->reference ) {
+				$more[ $name( $line ) ] = ( $more[ $name( $line ) ] ?? 0 ) + $amount( $line ) - $amount( $old );
+			} elseif ( $is_comparable && $amount( $old ) !== $amount( $line ) ) {
 				$texts[] = self::price( $name( $line ), $prices->write( $amount( $line ) ), $prices->write( $amount( $old ) ) );
 			}
+		}
+
+		foreach ( array_filter( $more ) as $choice => $difference ) {
+			$texts[] = $prices->changed( (string) $choice, $difference );
 		}
 
 		$totals = array_map( static fn( array $lines ): int => array_sum( array_map( $amount, $lines ) ), array( $after, $before ) );

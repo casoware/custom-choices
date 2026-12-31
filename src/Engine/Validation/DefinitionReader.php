@@ -148,7 +148,8 @@ final readonly class DefinitionReader {
 			),
 			array_map( $this->option( ... ), $data->options ?? array() ),
 			array_map( $this->binding( ... ), $data->bindings ?? array() ),
-			'item' === ( $data->shownAs ?? 'choice' )
+			'item' === ( $data->shownAs ?? 'choice' ),
+			$data->relativeTo ?? null
 		);
 	}
 

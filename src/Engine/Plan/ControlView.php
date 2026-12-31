@@ -17,6 +17,8 @@ final readonly class ControlView {
 	 * @param array<string, string> $hidden_options Why a rule hid an option, by option ID.
 	 * @param bool                  $is_as_preset   Whether the answer is the default of the merchant and costs nothing.
 	 *                                              When the question goes, the shopper loses nothing with it.
+	 * @param list<array{product: int, amount: int}>|null $reference What the option costs that amounts are shown relative
+	 *                                              to, by product and for the whole quantity. Null without one.
 	 */
 	public function __construct(
 		public string $path,
@@ -32,6 +34,7 @@ final readonly class ControlView {
 		public array $details,
 		public array $hidden_options = array(),
 		public bool $is_as_preset = false,
+		public ?array $reference = null,
 	) {}
 
 	/**

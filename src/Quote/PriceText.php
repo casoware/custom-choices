@@ -62,12 +62,32 @@ final readonly class PriceText {
 	}
 
 	/**
-	 * The same beside other amounts, where nothing is an amount as well.
+	 * The same beside other amounts, where nothing is an amount as well, and one relative to another can be less: "- $3.00".
 	 *
 	 * @param int $amount As it is displayed.
 	 */
 	public function plus( int $amount ): string {
+		if ( $amount < 0 ) {
+			/* translators: %s: how much less a choice costs than the one that the prices are relative to. */
+			return sprintf( __( '- %s', 'casoware-custom-choices' ), $this->write( -$amount ) );
+		}
+
 		/* translators: %s: price of a choice, added to the price of the product. */
 		return sprintf( __( '+ %s', 'casoware-custom-choices' ), $this->write( $amount ) );
+	}
+
+	/**
+	 * How the price of a choice has changed, where shoppers know it only relative to another one: that one may have changed,
+	 * too, and what it was is not stored.
+	 *
+	 * @param string $choice What costs something else now.
+	 * @param int    $more   As it is displayed, not zero.
+	 */
+	public function changed( string $choice, int $more ): string {
+		return $more < 0
+			/* translators: 1: a choice, such as "Length: Long", 2: amount of money. */
+			? sprintf( __( '%1$s: %2$s less than before', 'casoware-custom-choices' ), $choice, $this->write( -$more ) )
+			/* translators: 1: a choice, such as "Length: Long", 2: amount of money. */
+			: sprintf( __( '%1$s: %2$s more than before', 'casoware-custom-choices' ), $choice, $this->write( $more ) );
 	}
 }

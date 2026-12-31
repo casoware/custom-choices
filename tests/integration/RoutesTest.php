@@ -8,6 +8,7 @@ use Casoware\CustomChoices\Tests\Support\DefinitionStore;
 use Casoware\CustomChoices\Tests\Support\LiveCart;
 use Casoware\CustomChoices\Tests\Support\Selections;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use WP_REST_Response;
 
@@ -35,6 +36,102 @@ final class RoutesTest extends StoreTestCase {
 		$this->assertSame( LiveCart::fingerprint( Selections::cable() ), $quote['quoteFingerprint'] );
 		$this->assert_public( $quote );
 		$this->assertSame( array(), WC()->cart->get_cart() );
+	}
+
+	/**
+	 * Amounts relative to an option are another way to say the same: the lines still add up to what is charged, to the
+	 * cent. Three units, one part without tax, a main product on sale, two such questions. Short and plain add no product.
+	 *
+	 * @param list<list<string>> $expected Prices of the lines, for each set of answers.
+	 */
+	#[TestWith( array( 'excl', array( array( '$109.98', '- $9.99' ), array( '$121.09', '$0.00', '- $11.11' ), array( '$121.09', '$14.16', '$0.00' ) ) ) )]
+	#[TestWith( array( 'incl', array( array( '$120.98', '- $10.99' ), array( '$133.20', '$0.00', '- $12.22' ), array( '$133.20', '$13.16', '$0.00' ) ) ) )]
+	public function test_the_lines_add_up_with_amounts_relative_to_an_option( string $tax, array $expected ): void {
+		update_option( 'woocommerce_calc_taxes', 'yes' );
+		update_option( 'woocommerce_tax_display_shop', $tax );
+		WC()->customer->set_billing_location( 'US', 'IL', '62701', 'Springfield' );
+		WC()->customer->set_shipping_location( 'US', 'IL', '62701', 'Springfield' );
+		$part = wc_get_product( 601 );
+		$part->set_tax_class( 'zero-rate' );
+		$part->save();
+		$host = wc_get_product( 101 );
+		$host->set_sale_price( '33.33' );
+		$host->save();
+
+		$option = static fn( string $question, string $id, ?int $product, array $price ): array => array(
+			'id'      => $id,
+			'label'   => ucfirst( $id ),
+			'outcome' => null === $product ? 'none' : 'bindings',
+		) + ( null === $product ? array() : array(
+			'bindings' => array(
+				array(
+					'role'        => "$question-part",
+					'productId'   => $product,
+					'units'       => array(
+						'per'   => 'host',
+						'count' => 1,
+					),
+					'price'       => $price,
+					'fulfillment' => 'virtual',
+				),
+			),
+		) );
+		$fixed  = static fn( int $amount ): array => array(
+			'mode'   => 'fixed',
+			'amount' => $amount,
+		);
+		$nodes  = static fn( array $setting ): array => array(
+			array(
+				'id'       => 'length',
+				'kind'     => 'field',
+				'type'     => 'select',
+				'label'    => 'Length',
+				'required' => true,
+				'options'  => array( $option( 'length', 'short', null, array() ), $option( 'length', 'usual', 600, $fixed( 333 ) ), $option( 'length', 'long', 601, $fixed( 805 ) ) ),
+			) + array_intersect_key( $setting, array( 'relativeTo' => true ) ),
+			array(
+				'id'      => 'finish',
+				'kind'    => 'field',
+				'type'    => 'radio',
+				'label'   => 'Finish',
+				'options' => array(
+					$option( 'finish', 'plain', null, array() ),
+					$option(
+						'finish',
+						'polished',
+						602,
+						array(
+							'mode' => 'percentOfHost',
+							'bps'  => 1111,
+						)
+					),
+				),
+			) + ( array() === $setting ? array() : array( 'relativeTo' => 'polished' ) ),
+		);
+		$cents  = static fn( string $price ): int => ( str_starts_with( $price, '- ' ) ? -1 : 1 ) * (int) preg_replace( '/[^0-9]/', '', $price );
+		$found  = array();
+		$shown  = array();
+
+		foreach ( array( array(), array( 'relativeTo' => 'usual' ) ) as $setting ) {
+			$revision = DefinitionStore::publish_next( 'cable@7', array( 'nodes' => $nodes( $setting ) ) )->published_revision;
+
+			foreach ( array( array( 'length' => 'short' ), array( 'length' => 'usual', 'finish' => 'plain' ), array( 'length' => 'long', 'finish' => 'polished' ) ) as $answers ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short.
+				$selection                     = json_decode( Selections::cable( 3 ) );
+				$selection->definitionRevision = "cable@$revision";
+				$selection->answers            = $answers;
+				$selection->choices            = array();
+				$quote                         = $this->quote( $selection )->get_data();
+				$prices                        = array_column( $quote['summary']['lines'] ?? array(), 'price' );
+
+				$this->assertTrue( $quote['valid'], (string) wp_json_encode( $quote['issues'] ) );
+				$this->assertSame( $cents( $quote['summary']['total'] ), array_sum( array_map( $cents, $prices ) ) );
+				$found[ (string) wp_json_encode( $setting ) ][] = array( $quote['summary']['total'], $quote['preCouponSubtotal'], $quote['lines'] );
+				$shown[]                                        = $prices;
+			}
+		}
+
+		$this->assertSame( ...array_values( $found ) );
+		$this->assertSame( $expected, array_slice( $shown, 3 ) );
 	}
 
 	/** The form goes on working: it gets the issue and the controls. */

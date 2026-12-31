@@ -133,7 +133,7 @@ final class DefinitionCopyTest extends StoreTestCase {
 		}
 	}
 
-	/** Translations of all texts, and a preselected option wherever there can be one. */
+	/** Translations of all texts, and a preselected option, and one that amounts are relative to, wherever there can be one. */
 	private static function with_texts( stdClass $document ): stdClass {
 		$document = Vectors::copy( $document );
 		$texts    = array();
@@ -147,7 +147,8 @@ final class DefinitionCopyTest extends StoreTestCase {
 				}
 
 				if ( isset( $node->options ) ) {
-					$node->default ??= 'checkboxes' === $node->type ? array( $node->options[0]->id ) : $node->options[0]->id;
+					$node->default  ??= 'checkboxes' === $node->type ? array( $node->options[0]->id ) : $node->options[0]->id;
+					$node->relativeTo = $node->options[0]->id;
 				}
 
 				$walk( $node->children ?? array() );

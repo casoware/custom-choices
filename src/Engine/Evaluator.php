@@ -111,7 +111,7 @@ final readonly class Evaluator {
 			),
 			$evaluation->prices,
 			$issues,
-			array_map( static fn( Control $control ): ControlView => self::view( $control, $details[ $control->path ] ), $evaluation->controls->all() ),
+			array_map( static fn( Control $control ): ControlView => self::view( $control, $details[ $control->path ], $showcase, $selection->quantity ), $evaluation->controls->all() ),
 			$answers,
 			$is_valid ? $evaluation->lines : array(),
 			$is_valid ? $evaluation->adjustments : array(),
@@ -129,7 +129,7 @@ final readonly class Evaluator {
 	/**
 	 * @param array<string, mixed> $details
 	 */
-	private static function view( Control $control, array $details ): ControlView {
+	private static function view( Control $control, array $details, Showcase $showcase, int $quantity ): ControlView {
 		$node       = $control->node;
 		$is_visible = ! $control->is_hidden();
 
@@ -146,7 +146,8 @@ final readonly class Evaluator {
 			$control->reason(),
 			$is_visible ? $details : array(),
 			$control->hidden_options(),
-			$node instanceof FieldNode && self::is_as_preset( $control, $node, $details )
+			$node instanceof FieldNode && self::is_as_preset( $control, $node, $details ),
+			$is_visible && $node instanceof FieldNode && isset( $details['relativeTo'] ) ? $showcase->amounts( $node->reference()->bindings ?? array(), $quantity ) : null
 		);
 	}
 

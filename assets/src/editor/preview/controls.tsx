@@ -41,16 +41,43 @@ const priced = ( label: string, products: Offered[] ) =>
 			),
 	].join( ' ' );
 
+const sumOf = ( products: Offered[] ) =>
+	products.reduce(
+		( sum, { unitAmount, count = 1 } ) => sum + ( unitAmount ?? 0 ) * count,
+		0
+	);
+
 /**
- * Options as the shopper reads them: as soon as one of them costs something, each says what it costs.
+ * Options as the shopper reads them: as soon as one of them costs something, each says what it costs, or how much more
+ * or less than the one that amounts are relative to.
  *
- * @param options Of one question.
+ * @param control            A question.
+ * @param control.options
+ * @param control.relativeTo
  */
-function optionTexts( options: { label: string; products: Offered[] }[] ) {
+function optionTexts( { options = [], relativeTo }: FormControl ) {
 	const costs = ( { unitAmount }: Offered ) => unitAmount !== 0;
 	const hasPrices = options.some( ( { products } ) =>
 		products.some( ( { unitAmount } ) => unitAmount )
 	);
+
+	const reference = options.find( ( { id } ) => id === relativeTo );
+
+	if ( hasPrices && reference ) {
+		const base = sumOf( reference.products );
+
+		return options.map( ( { label, products } ) => {
+			if ( products.some( ( { unitAmount } ) => unitAmount === null ) ) {
+				return label;
+			}
+
+			const more = sumOf( products ) - base;
+			return `${ label } ${ more < 0 ? '-' : '+' } ${ money(
+				Math.abs( more ),
+				moneyFormat
+			) }`;
+		} );
+	}
 
 	return options.map( ( { label, products } ) =>
 		hasPrices && ! products.some( costs )
@@ -172,7 +199,7 @@ function Answer( {
 	const common = { label, path, tip: control.help || undefined };
 	const write = ( answer: Json ) => onAnswer( control, answer );
 	const chosen = Array.isArray( now ) ? now : [ now ];
-	const texts = optionTexts( options ?? [] );
+	const texts = optionTexts( control );
 	const asks = options
 		? options
 				.filter( ( { id } ) => chosen.includes( id ) )

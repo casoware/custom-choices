@@ -81,6 +81,10 @@ export const shownAsLabels = (): Record< string, string > => ( {
 	item: __( 'As an item of its own', 'casoware-custom-choices' ),
 } );
 
+/** What amounts are relative to when no option is chosen for it. */
+export const productPriceLabel = () =>
+	__( 'The price of the product', 'casoware-custom-choices' );
+
 export const charsetLabels = (): Record< string, string > => ( {
 	any: __( 'Any characters', 'casoware-custom-choices' ),
 	letters: __( 'Letters', 'casoware-custom-choices' ),

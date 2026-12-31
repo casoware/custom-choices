@@ -34,12 +34,19 @@ final readonly class AddedProducts {
 	 * What each option of one question adds. As soon as one of them costs something, those that cost nothing say so in the
 	 * same form. When none does, there is nothing to compare.
 	 *
-	 * @param list<list<array<string, mixed>>> $options Products of each option.
-	 * @return list<string>
+	 * @param array<string, list<array<string, mixed>>> $options   Products of each option, by its ID.
+	 * @param string|null                               $reference Option that the amounts are relative to. Null for the
+	 *                                                             price of the main product.
+	 * @return array<string, string>
 	 */
-	public function prices( array $options ): array {
+	public function prices( array $options, ?string $reference ): array {
 		$amounts = array_map( $this->amounts( ... ), $options );
 		$nothing = array() === array_filter( $amounts ) ? '' : $this->prices->plus( 0 );
+
+		// Such a question has no amounts that are there once, see FieldNode::is_comparable().
+		if ( '' !== $nothing && isset( $amounts[ $reference ?? '' ] ) ) {
+			return array_map( fn( ?array $of_option ): string => null === $of_option ? '' : $this->prices->plus( array_sum( $of_option ) - array_sum( $amounts[ $reference ] ) ), $amounts );
+		}
 
 		return array_map( fn( ?array $of_option ): string => null === $of_option ? '' : $this->write( $of_option, $nothing ), $amounts );
 	}

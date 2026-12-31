@@ -49,6 +49,23 @@ An option can also have a color or a picture, an **Internal code** and a **Note 
 
 As soon as one option of a question costs something, all of them show an amount: "+ $9.00", and "+ $0.00" for one that costs nothing. A question in which nothing costs anything shows no amounts.
 
+### Amounts relative to an option
+
+Normally each amount is what the option adds to the price of the product. With **Show amounts relative to** (`relativeTo`), one option is the reference, and the others say how much more or less they cost. An example with a lamp for $40.00 and arms that cost $0.00, $3.00 and $8.00:
+
+| | The price of the product (default) | Relative to "Medium" |
+|---|---|---|
+| Short | + $0.00 | - $3.00 |
+| Medium | + $3.00 | + $0.00 |
+| Long | + $8.00 | + $5.00 |
+| Price below the form with "Short" | Lamp $40.00, total $40.00 | Lamp $43.00, Short - $3.00, total $40.00 |
+
+- Only what the page says changes. The total, the cart, the order and the price in lists are the same either way.
+- The option stays the reference when it is sold out, or disabled by a rule. While a rule hides it, or while its price is not known, the question shows its amounts as by default.
+- Several questions can have a reference. Below the form, the main product then has the amounts of all of them that are answered.
+- This is for questions with one answer: **Dropdown**, **Radio buttons**, **Swatches**, and **Images** with 1 as the most options. The products have to be shown as a choice of the product, and none that costs something may be there "once per purchase". A definition with the setting elsewhere, or with an option that is not offered any more, cannot be published.
+- To select the reference at first as well, set **Selected at first**.
+
 ## Limits of an answer
 
 | Setting in the editor | In code | For | Meaning |

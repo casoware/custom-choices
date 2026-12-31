@@ -1,6 +1,6 @@
 import { __ } from '@wordpress/i18n';
-import { shownAsLabels, typeLabels } from '../labels';
-import { nodeLabel } from '../model/describe';
+import { productPriceLabel, shownAsLabels, typeLabels } from '../labels';
+import { nodeLabel, optionLabel } from '../model/describe';
 import { changeType, removeProduct, withNode, withRules } from '../model/edits';
 import {
 	flagAt,
@@ -14,10 +14,12 @@ import {
 import {
 	bindingsOf,
 	familyOf,
+	isHidden as isWithdrawn,
 	isMultiple,
 	type NodeType,
 	offersProducts,
 	relatives,
+	takesOneOption,
 	typeOf,
 } from '../model/nodes';
 import { BoxSettings } from '../kit/box';
@@ -230,6 +232,11 @@ function NodeSettings( { node, index, type }: NodeProps & { type: NodeType } ) {
 			{ ! offersProducts( type ) && bindingsOf( node ).length > 0 && (
 				<ShownAs { ...part } />
 			) }
+			{ ( node.relativeTo !== undefined ||
+				( takesOneOption( node ) &&
+					bindingsOf( node ).length > 0 ) ) && (
+				<RelativeTo { ...part } />
+			) }
 			<Answer { ...part } type={ type } />
 			{ dialog }
 		</>
@@ -347,6 +354,45 @@ const ShownAs = ( { value, onChange, path }: PartProps ) => (
 		/>
 	</div>
 );
+
+/**
+ * The option that the amounts of the others are shown relative to.
+ *
+ * @param part
+ */
+const RelativeTo = ( part: PartProps ) => {
+	const { value, path } = part;
+	const now = textAt( value, 'relativeTo' );
+	const options = objectsAt( value, 'options' ).filter(
+		( option ) => ! isWithdrawn( option ) || option.id === now
+	);
+
+	return (
+		<div className="cwchoice-row">
+			<SelectField
+				label={ __(
+					'Show amounts relative to',
+					'casoware-custom-choices'
+				) }
+				tip={ __(
+					'The other options then say how much more or less they cost than this one. Below the form, its amount is part of the price of the main product. What is charged is the same either way.',
+					'casoware-custom-choices'
+				) }
+				path={ `${ path }/relativeTo` }
+				value={ now }
+				empty={ productPriceLabel() }
+				options={ options.map(
+					( option ) =>
+						[
+							textAt( option, 'id' ),
+							optionLabel( option ),
+						] as const
+				) }
+				onChange={ setters( part ).chosen( 'relativeTo' ) }
+			/>
+		</div>
+	);
+};
 
 const Answer = ( { type, ...part }: PartProps & { type: NodeType } ) => {
 	const family = familyOf( type );

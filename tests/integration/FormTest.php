@@ -29,6 +29,12 @@ final class FormTest extends StoreTestCase {
 		$this->assertSame( array( '100', 'cable@7' ), array( $form->fields()['cwchoice']['hostId'], $form->fields()['cwchoice']['definitionRevision'] ) );
 		$this->assertSame( array(), $form->errors() );
 		$this->assert_every_control_has_a_name( $form );
+
+		// The same amounts relative to the long one.
+		$nodes                = json_decode( DefinitionStore::fixture( 'cable@7' ) )->nodes;
+		$nodes[0]->relativeTo = 'long';
+		DefinitionStore::publish_next( 'cable@7', array( 'nodes' => $nodes ) );
+		$this->assertSame( array( 'Please choose', 'Standard (- $9.00)', 'Long (+ $0.00)' ), $this->channel->show( 100 )->texts( '//select[@name="cwchoice[answers][length]"]/option' ) );
 	}
 
 	public function test_a_product_without_choices_keeps_its_form(): void {

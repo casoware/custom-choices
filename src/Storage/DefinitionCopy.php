@@ -120,6 +120,8 @@ final class DefinitionCopy {
 				$node->default = self::renamed( $node->default, $options );
 			}
 
+			self::rename( $node, 'relativeTo', $options );
+
 			self::rename( $node, 'id', $this->names );
 			$this->roles( $node->bindings ?? null );
 

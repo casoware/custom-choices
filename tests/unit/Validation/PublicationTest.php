@@ -69,6 +69,7 @@ final class PublicationTest extends TestCase {
 			'257 nodes with a child'                    => array( 'guided@3', self::add( '/nodes', $nodes ) . self::add( '/nodes/-', (string) json_encode( Vectors::read( 'definitions.json' )->definitions->{'guided@3'}->nodes[1] ) ) . self::add( '/nodes/-', '{"id":"x1","kind":"display","type":"separator"}' ) . self::add( '/nodes/-', '{"id":"x2","kind":"display","type":"separator"}' ), array( 'limit_exceeded nodes' ) ),
 			'257 nodes'                                 => array( 'guided@3', self::add( '/nodes', $nodes ) . implode( '', array_fill( 0, 4, self::add( '/nodes/-', '{"id":"x","kind":"display","type":"separator"}' ) ) ), array( 'limit_exceeded nodes' ) ),
 			'a color outside a swatch'                  => array( 'cable@7', self::add( '/nodes/0/options/1/color', '"#c08040"' ), array( 'unexpected_property nodes/0/options/1/color' ) ),
+			'a text with amounts relative to something' => array( 'cable@7', self::add( '/nodes/2/relativeTo', '"standard"' ), array( 'unexpected_property nodes/2/relativeTo' ) ),
 			'a color of a node'                         => array( 'cable@7', self::add( '/nodes/0/color', '"#c08040"' ), array( 'unexpected_property nodes/0/color' ) ),
 			'a color by name'                           => array( 'cable@7', $swatch( ',"color":"red"' ), array( 'malformed_input nodes/4/options/0/color' ) ),
 			'a color in capitals'                       => array( 'cable@7', $swatch( ',"color":"#C08040"' ), array( 'malformed_input nodes/4/options/0/color' ) ),
@@ -102,11 +103,12 @@ final class PublicationTest extends TestCase {
 	 * @return array<string, array{string, string, list<string>}>
 	 */
 	public static function unpublishable(): array {
-		$rule   = static fn( string $when, string $then, string $id = 'r' ): string => self::add( '/rules/-', "{\"id\":\"$id\",\"when\":$when,\"then\":[$then]}" );
-		$field  = static fn( string $type, string $more ): string => self::add( '/nodes/-', "{\"id\":\"new\",\"kind\":\"field\",\"type\":\"$type\",$more}" );
-		$alpha  = '{"eq":[{"field":"source"},"alpha"]}';
-		$choice = '"options":[{"id":"a","label":"A","outcome":"bindings","bindings":[' . self::BINDING . ']},{"id":"b","label":"B","outcome":"bindings","bindings":[' . self::BINDING . ']},{"id":"c","label":"C","outcome":"none","visible":false}]';
-		$per    = static fn( string $path, string $value ): string => str_replace( $path, $value, self::BINDING );
+		$rule    = static fn( string $when, string $then, string $id = 'r' ): string => self::add( '/rules/-', "{\"id\":\"$id\",\"when\":$when,\"then\":[$then]}" );
+		$field   = static fn( string $type, string $more ): string => self::add( '/nodes/-', "{\"id\":\"new\",\"kind\":\"field\",\"type\":\"$type\",$more}" );
+		$alpha   = '{"eq":[{"field":"source"},"alpha"]}';
+		$choice  = '"options":[{"id":"a","label":"A","outcome":"bindings","bindings":[' . self::BINDING . ']},{"id":"b","label":"B","outcome":"bindings","bindings":[' . self::BINDING . ']},{"id":"c","label":"C","outcome":"none","visible":false}]';
+		$several = '"options":[{"id":"a","label":"A","outcome":"none"},{"id":"b","label":"B","outcome":"bindings","bindings":[' . self::BINDING . ']}]';
+		$per     = static fn( string $path, string $value ): string => str_replace( $path, $value, self::BINDING );
 
 		return array(
 			// IDs.
@@ -135,6 +137,16 @@ final class PublicationTest extends TestCase {
 			'an answer as price of an amount'          => array( 'cable@7', $field( 'amount', '"bindings":[' . $per( '"catalog"', '"answer"' ) . ']' ), array() ),
 			'a definition that replaces itself'        => array( 'cable@7', self::add( '/replaces', '"cable"' ), array( 'invalid_reference replaces' ) ),
 			'an example that is no selection'          => array( 'cable@7', self::add( '/example', '{"hostId":100,"quantity":1,"definitionRevision":"cable@7","answers":{},"choices":[],"price":1}' ), array( 'unexpected_property example/price' ) ),
+
+			// The option that amounts are relative to.
+			'amounts relative to an option'            => array( 'cable@7', self::add( '/nodes/0/relativeTo', '"long"' ), array() ),
+			'relative to an option that is gone'       => array( 'cable@7', self::add( '/nodes/0/relativeTo', '"gone"' ), array( 'unknown_option nodes/0/relativeTo' ) ),
+			'relative to a hidden option'              => array( 'lamp@1', self::add( '/nodes/0/relativeTo', '"legacy"' ), array( 'hidden_option nodes/0/relativeTo' ) ),
+			'relative, with several answers'           => array( 'cable@7', $field( 'checkboxes', '"relativeTo":"a",' . $several ), array( 'unexpected_property nodes/4/relativeTo' ) ),
+			'relative, with several images'            => array( 'cable@7', $field( 'images', '"relativeTo":"a","constraints":{"maxSelected":2},' . $several ), array( 'unexpected_property nodes/4/relativeTo' ) ),
+			'relative, with one image'                 => array( 'cable@7', $field( 'images', '"relativeTo":"a","constraints":{"maxSelected":1},' . $several ), array() ),
+			'relative, with items'                     => array( 'cable@7', $field( 'radio', '"relativeTo":"a","shownAs":"item",' . $choice ), array( 'unexpected_property nodes/4/relativeTo' ) ),
+			'relative, with a price once'              => array( 'cable@7', $field( 'radio', '"relativeTo":"a",' . str_replace( '"per":"host"', '"per":"group"', $choice ) ), array( 'unexpected_property nodes/4/relativeTo' ) ),
 
 			// Defaults.
 			'a default without its option'             => array( 'cable@7', self::add( '/nodes/0/default', '"gone"' ), array( 'invalid_default nodes/0/default' ) ),

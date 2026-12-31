@@ -246,7 +246,7 @@ export function withNode(
 }
 
 /**
- * The answer at first after an option is gone.
+ * The answer at first, or the option that amounts are relative to, after an option is gone.
  *
  * @param value
  * @param option
@@ -264,7 +264,7 @@ function defaultWithout(
 }
 
 /**
- * The document without an option, also in the default, the rules and the translations.
+ * The document without an option, also in the settings of its question, the rules and the translations.
  *
  * @param document Of the definition.
  * @param index    Of the node.
@@ -303,6 +303,7 @@ export function removeOption(
 				withMembers( node, {
 					options,
 					default: defaultWithout( node.default, option ),
+					relativeTo: defaultWithout( node.relativeTo, option ),
 				} )
 			),
 			{ node: id, option }
@@ -501,6 +502,10 @@ function renewNodes( nodes: Json[] ): {
 				next.default = Array.isArray( node.default )
 					? node.default.map( newName )
 					: newName( node.default );
+			}
+
+			if ( node.relativeTo !== undefined ) {
+				next.relativeTo = newName( node.relativeTo );
 			}
 		}
 

@@ -100,6 +100,14 @@ final class GroupDisplayTest extends StoreTestCase {
 		$this->assertSame( 1, substr_count( $page, 'class="remove"' ) );
 		$this->assertSame( 1, substr_count( $page, 'cwchoice-part"' ) );
 		$this->assertSame( 0, substr_count( $page, 'type="number"' ) );
+
+		// Where the page says amounts relative to an option, the old one is not known.
+		$nodes                = json_decode( DefinitionStore::fixture( 'cable@7' ) )->nodes;
+		$nodes[0]->relativeTo = 'standard';
+		DefinitionStore::publish_next( 'cable@7', array( 'nodes' => $nodes ) );
+		$this->patch_catalog( array( 600 => array( 'active' => 1050, 'regular' => 1050 ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short.
+		$this->next_request();
+		$this->assertStringContainsString( 'Length: Long: $3.00 more than before', $this->classic_cart() );
 	}
 
 	/**

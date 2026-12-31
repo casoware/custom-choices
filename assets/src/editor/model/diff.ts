@@ -350,7 +350,10 @@ class Comparison {
 		const value = part[ key ];
 		const id = textAt( part, 'id' );
 
-		if ( key === 'default' && value !== undefined ) {
+		if (
+			( key === 'default' || key === 'relativeTo' ) &&
+			value !== undefined
+		) {
 			return words.value( { source: 'field', name: id }, value );
 		}
 

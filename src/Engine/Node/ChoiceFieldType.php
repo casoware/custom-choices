@@ -31,7 +31,10 @@ final class ChoiceFieldType extends FieldType {
 	}
 
 	public function properties( DefinitionShapes $shapes ): array {
-		return parent::properties( $shapes ) + array( 'options' => Shape::list_of( $shapes->option() ) );
+		return parent::properties( $shapes ) + array(
+			'options'    => Shape::list_of( $shapes->option() ),
+			'relativeTo' => $shapes->id(),
+		);
 	}
 
 	public function shape( DefinitionShapes $shapes ): Shape {
@@ -49,6 +52,24 @@ final class ChoiceFieldType extends FieldType {
 					}
 				}
 			}
+		);
+	}
+
+	public function check( Node $node, string $path, Issues $issues ): void {
+		parent::check( $node, $path, $issues );
+
+		if ( ! $node instanceof FieldNode || null === $node->relative_to || null !== $node->reference() ) {
+			return;
+		}
+
+		$option = $node->option( $node->relative_to );
+		$issues->add(
+			match ( true ) {
+				! $node->is_comparable() => IssueCode::UnexpectedProperty,
+				null === $option         => IssueCode::UnknownOption,
+				default                  => IssueCode::HiddenOption,
+			},
+			"$path/relativeTo"
 		);
 	}
 
@@ -119,9 +140,23 @@ final class ChoiceFieldType extends FieldType {
 				'options'     => $options,
 				'minSelected' => $node->constraints->min_selected,
 				'maxSelected' => $node->constraints->max_selected,
-			),
+			) + self::relative_to( $node, $options ),
 			$description->answer
 		);
+	}
+
+	/**
+	 * The option that amounts are relative to, while its amount is there to compare with. Stock and rules that only disable
+	 * it change nothing.
+	 *
+	 * @param list<array<string, mixed>> $options That the form shows.
+	 * @return array{relativeTo?: string}
+	 */
+	private static function relative_to( FieldNode $node, array $options ): array {
+		$id    = $node->reference()?->id;
+		$shown = array_column( $options, 'products', 'id' )[ $id ?? '' ] ?? null;
+
+		return null === $id || null === $shown || in_array( null, array_column( $shown, 'unitAmount' ), true ) ? array() : array( 'relativeTo' => $id );
 	}
 
 	/**

@@ -179,19 +179,35 @@ final readonly class GroupRow {
 	 * @return list<string>
 	 */
 	private function new_choice_prices(): array {
-		$plan  = 'quote_changed' === $this->group->assessment?->reason?->code() ? $this->group->assessment->offer?->plan : null;
-		$text  = null === $plan ? null : new PriceText( $plan->prices->decimals, 'cart' );
-		$texts = array();
+		$plan = 'quote_changed' === $this->group->assessment?->reason?->code() ? $this->group->assessment->offer?->plan : null;
 
-		foreach ( null === $text ? array() : $plan->lines as $line ) {
+		if ( null === $plan ) {
+			return array();
+		}
+
+		$text  = new PriceText( $plan->prices->decimals, 'cart' );
+		$texts = array();
+		$more  = array();
+
+		foreach ( $plan->lines as $line ) {
 			$before = $this->group->amounts[ $line->path ] ?? null;
 
 			if ( null !== $before && $before !== $line->amount && null !== $this->group->shown_in( $line->path ) ) {
-				$amounts = array_map( static fn( int $amount ): string => $text->write( $text->displayed( $amount, $line->product->concrete_id() ) ), array( $line->amount, $before ) );
+				$amounts = array_map( static fn( int $amount ): int => $text->displayed( $amount, $line->product->concrete_id() ), array( $line->amount, $before ) );
+				$name    = ChoiceText::of( $line->path, $plan )?->text() ?? $line->label;
+
+				if ( null !== ChoiceText::control_of( $line->path, $plan )?->reference ) {
+					$more[ $name ] = ( $more[ $name ] ?? 0 ) + $amounts[0] - $amounts[1];
+					continue;
+				}
 
 				/* translators: 1: name of a product, 2: price now, 3: price in an earlier order. */
-				$texts[] = sprintf( __( '%1$s: %2$s instead of %3$s', 'casoware-custom-choices' ), ChoiceText::of( $line->path, $plan )?->text() ?? $line->label, ...$amounts );
+				$texts[] = sprintf( __( '%1$s: %2$s instead of %3$s', 'casoware-custom-choices' ), $name, ...array_map( $text->write( ... ), $amounts ) );
 			}
+		}
+
+		foreach ( array_filter( $more ) as $name => $amount ) {
+			$texts[] = $text->changed( (string) $name, $amount );
 		}
 
 		return $texts;

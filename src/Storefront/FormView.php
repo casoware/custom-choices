@@ -239,9 +239,10 @@ final readonly class FormView {
 		$answer      = (array) $this->values->answer( $path );
 		$is_multiple = in_array( $control['type'], array( 'checkboxes', 'multiselect', 'images' ), true );
 		$options     = array();
-		$prices      = $this->added->prices( array_map( fn( array $option ): array => $this->priced[ $control['node'] ][ $option['id'] ] ?? $option['products'], $control['options'] ) );
+		$priced      = $this->priced[ $control['node'] ] ?? array();
+		$prices      = $this->added->prices( array_column( array_map( static fn( array $option ): array => array( $option['id'], $priced[ $option['id'] ] ?? $option['products'] ), $control['options'] ), 1, 0 ), $control['relativeTo'] ?? null );
 
-		foreach ( $control['options'] as $at => $option ) {
+		foreach ( $control['options'] as $option ) {
 			$is_chosen = in_array( $option['id'], $answer, true );
 			$missing   = AnswerParts::missing( $option );
 			$options[] = array(
@@ -251,7 +252,7 @@ final readonly class FormView {
 				'help'     => $option['help'],
 				'color'    => $option['color'] ?? '',
 				'image'    => self::image( $option['imageId'], 'images' === $control['type'] ? 'woocommerce_thumbnail' : 'thumbnail' ),
-				'price'    => $prices[ $at ],
+				'price'    => $prices[ $option['id'] ],
 				'enabled'  => $option['enabled'] && array() === $missing,
 				'reason'   => AddedProducts::reason( $option['reason'], $missing ),
 				'selected' => $is_chosen,
@@ -281,6 +282,11 @@ final readonly class FormView {
 		$loud    = array();
 
 		foreach ( $this->offer->plan?->form() ?? array() as $control ) {
+			// Where amounts are relative to an option, each belongs to the question that it is said at.
+			if ( isset( $control['relativeTo'] ) ) {
+				$loud += array_fill_keys( array( $control['node'], ...array_column( array_merge( ...array_column( $control['options'], 'next' ) ), 'node' ) ), true );
+			}
+
 			foreach ( $control['options'] ?? array() as $option ) {
 				if ( isset( $option['next'] ) ) {
 					$options[] = array( $control['node'], $option );

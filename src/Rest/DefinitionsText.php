@@ -9,8 +9,19 @@ namespace Casoware\CustomChoices\Rest;
  * words, see Quote\IssueText. Whoever prints the text escapes it.
  */
 final class DefinitionsText {
-	/** @param string $code Of an issue. */
-	public static function issue( string $code ): string {
+	/**
+	 * @param string $code Of an issue.
+	 * @param string $path Of the same, where its place says more than the code.
+	 */
+	public static function issue( string $code, string $path = '' ): string {
+		if ( str_ends_with( $path, '/relativeTo' ) ) {
+			return match ( $code ) {
+				'unknown_option' => __( 'The option that the amounts are relative to does not exist any more. Choose another one, or the price of the product.', 'casoware-custom-choices' ),
+				'hidden_option'  => __( 'The option that the amounts are relative to is not offered any more. Choose another one, or the price of the product.', 'casoware-custom-choices' ),
+				default          => __( 'Amounts can be relative to an option only where the shopper chooses one option, the products are shown as a choice, and none of them has a price once per purchase.', 'casoware-custom-choices' ),
+			};
+		}
+
 		return match ( $code ) {
 			'malformed_input'         => __( 'This entry is missing or has the wrong form.', 'casoware-custom-choices' ),
 			'unexpected_property'     => __( 'There is something here that a definition cannot have.', 'casoware-custom-choices' ),

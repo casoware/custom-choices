@@ -12,6 +12,7 @@ import {
 	priceLabels,
 	targetLabels,
 	productTypeLabels,
+	productPriceLabel,
 	shownAsLabels,
 	typeLabels,
 	weightLabels,
@@ -146,6 +147,7 @@ export const propertyLabels = (): Record< string, string > => ( {
 	visible: __( 'Shown', 'casoware-custom-choices' ),
 	privacy: __( 'Private answer', 'casoware-custom-choices' ),
 	shownAs: __( 'Show in the cart', 'casoware-custom-choices' ),
+	relativeTo: __( 'Show amounts relative to', 'casoware-custom-choices' ),
 	default: __( 'Selected at first', 'casoware-custom-choices' ),
 	imageId: __( 'Picture', 'casoware-custom-choices' ),
 	color: __( 'Color', 'casoware-custom-choices' ),
@@ -206,6 +208,7 @@ export function valueText(
 			{
 				visible: yesNo( true ),
 				shownAs: shownAsLabels().choice,
+				relativeTo: productPriceLabel(),
 			}[ key ] ?? ''
 		);
 	}

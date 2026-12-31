@@ -25,6 +25,8 @@ export interface Offered {
 	enabled?: boolean;
 	reason?: string;
 	role?: string;
+	/** Units for each main product, of a product that an answer adds. */
+	count?: number;
 }
 
 /** A control of the form route. */
@@ -51,6 +53,8 @@ export interface FormControl {
 		reason: string;
 		products: Offered[];
 	}[];
+	/** ID of the option that amounts are shown relative to. */
+	relativeTo?: string;
 	products?: Offered[];
 	units?: { min: number; max: number; step: number; default: number };
 	/** Of a box: how many items it takes, and how many are in it. */

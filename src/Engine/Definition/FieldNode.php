@@ -22,6 +22,7 @@ final readonly class FieldNode extends Node {
 	 * @param list<Option>                  $options  Of a choice.
 	 * @param list<Binding>                 $bindings In force when the field has an answer; never of a choice.
 	 * @param bool                          $as_items Whether shoppers see the products that an answer adds as items of their own.
+	 * @param string|null                   $relative_to ID of the option that amounts are shown relative to. See reference().
 	 */
 	public function __construct(
 		string $id,
@@ -37,6 +38,7 @@ final readonly class FieldNode extends Node {
 		public array $options,
 		public array $bindings,
 		public bool $as_items,
+		public ?string $relative_to = null,
 	) {
 		parent::__construct( $id, 'field', $type, $label, $help, $required, $visible );
 	}
@@ -47,6 +49,26 @@ final readonly class FieldNode extends Node {
 
 	public function is_multiple(): bool {
 		return in_array( $this->type, self::MULTI_CHOICE_TYPES, true );
+	}
+
+	/**
+	 * Whether the amounts of the options can be shown relative to one of them. That is only true for one answer whose
+	 * products are part of the price of one main product: an item has a price of its own beside it, and an amount that is
+	 * there once is no difference between two prices of one unit.
+	 */
+	public function is_comparable(): bool {
+		$bindings = array_merge( ...array_map( static fn( Option $option ): array => $option->bindings, $this->visible_options() ) );
+
+		return ( in_array( $this->type, self::SINGLE_CHOICE_TYPES, true ) || ( 'images' === $this->type && 1 === $this->constraints->max_selected ) )
+			&& ! $this->as_items
+			&& array() === array_filter( $bindings, static fn( Binding $binding ): bool => UnitBasis::Host !== $binding->per && PriceMode::Included !== $binding->price->mode );
+	}
+
+	/** The option that amounts are shown relative to. Only for showing: what is charged does not depend on it. */
+	public function reference(): ?Option {
+		$option = null === $this->relative_to || ! $this->is_comparable() ? null : $this->option( $this->relative_to );
+
+		return true === $option?->visible ? $option : null;
 	}
 
 	public function is_number(): bool {

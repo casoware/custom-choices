@@ -7,8 +7,10 @@ namespace Casoware\CustomChoices\Engine\Evaluation;
 use Casoware\CustomChoices\Engine\Catalog\Product;
 use Casoware\CustomChoices\Engine\Catalog\ProductType;
 use Casoware\CustomChoices\Engine\CatalogSnapshot;
+use Casoware\CustomChoices\Engine\Definition\Binding;
 use Casoware\CustomChoices\Engine\Definition\PriceRule;
 use Casoware\CustomChoices\Engine\Definition\ProductRef;
+use Casoware\CustomChoices\Engine\Money;
 use Casoware\CustomChoices\Engine\Overflow;
 
 /**
@@ -38,6 +40,38 @@ final readonly class Showcase {
 			'onSale'      => $product->on_sale ?? false,
 			'available'   => null !== $product && $this->is_available( $product ),
 		);
+	}
+
+	/**
+	 * What the products of an answer cost when it is given, each as its line is calculated and rounded.
+	 *
+	 * @param list<Binding> $bindings Of an option, counted for each main product or included.
+	 * @param int           $quantity Of the main product.
+	 * @return list<array{product: int, amount: int}>|null Null when one has no exact price.
+	 */
+	public function amounts( array $bindings, int $quantity ): ?array {
+		$amounts = array();
+
+		foreach ( $bindings as $binding ) {
+			$product = $this->catalog->product( $binding->product->concrete_id() );
+
+			try {
+				$amount = null === $product ? null : UnitPrice::of( $binding->price, $product, $this->host )?->times( Money::multiply( $binding->count, $quantity ) )->round();
+			} catch ( Overflow ) {
+				$amount = null;
+			}
+
+			if ( null === $amount ) {
+				return null;
+			}
+
+			$amounts[] = array(
+				'product' => $binding->product->concrete_id(),
+				'amount'  => $amount,
+			);
+		}
+
+		return $amounts;
 	}
 
 	/**

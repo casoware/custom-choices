@@ -247,7 +247,7 @@ describe( 'Deleting', () => {
 		expect( afterRemoval( unknown ) ).toEqual( unknown );
 	} );
 
-	it( 'takes an option out of the default and the comparisons', () => {
+	it( 'takes an option out of the settings and the comparisons', () => {
 		const document = withRule( {
 			any: [
 				{ in: [ source, [ 'alpha', 'beta' ] ] },
@@ -259,7 +259,10 @@ describe( 'Deleting', () => {
 		const after = removeOption(
 			{
 				...document,
-				nodes: [ { ...first, default: 'alpha' }, ...nodes ],
+				nodes: [
+					{ ...first, default: 'alpha', relativeTo: 'alpha' },
+					...nodes,
+				],
 			},
 			0,
 			0
@@ -270,6 +273,9 @@ describe( 'Deleting', () => {
 		} );
 		expect( objectsAt( after, 'nodes' )[ 0 ] ).not.toHaveProperty(
 			'default'
+		);
+		expect( objectsAt( after, 'nodes' )[ 0 ] ).not.toHaveProperty(
+			'relativeTo'
 		);
 	} );
 
@@ -293,7 +299,13 @@ describe( 'Copies', () => {
 				clipOf(
 					{
 						...source,
-						nodes: [ { ...nodes[ 0 ], default: 'loose' } ],
+						nodes: [
+							{
+								...nodes[ 0 ],
+								default: 'loose',
+								relativeTo: 'loose',
+							},
+						],
 					},
 					0
 				)
@@ -310,6 +322,7 @@ describe( 'Copies', () => {
 		expect( copy.id ).toMatch( /^n_[0-9a-z]{12}$/ );
 		expect( new Set( options.map( ( { id } ) => id ) ).size ).toBe( 6 );
 		expect( copy.default ).toBe( options[ 2 ]?.id );
+		expect( copy.relativeTo ).toBe( options[ 2 ]?.id );
 		// The options of one choice share the role of the clip, and still do.
 		expect( roles[ 2 ]?.[ 0 ] ).toMatch( /^b_/ );
 		expect( roles[ 2 ]?.[ 0 ] ).toBe( roles[ 3 ]?.[ 0 ] );
@@ -357,7 +370,19 @@ describe( 'Copies', () => {
 	} );
 
 	it( 'lets rules follow a choice that takes several answers now', () => {
-		const after = changeType( fixture( 'guided@3' ), 0, 'checkboxes' );
+		const before = fixture( 'guided@3' );
+		const [ first = {}, ...nodes ] = objectsAt( before, 'nodes' );
+		const after = changeType(
+			{
+				...before,
+				nodes: [ { ...first, relativeTo: 'beta' }, ...nodes ],
+			},
+			0,
+			'checkboxes'
+		);
+		expect( objectsAt( after, 'nodes' )[ 0 ] ).not.toHaveProperty(
+			'relativeTo'
+		);
 		expect( objectsAt( after, 'rules' )[ 0 ]?.when ).toEqual( {
 			contains: [ { field: 'source' }, 'alpha' ],
 		} );
