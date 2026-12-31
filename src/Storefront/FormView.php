@@ -239,8 +239,9 @@ final readonly class FormView {
 		$answer      = (array) $this->values->answer( $path );
 		$is_multiple = in_array( $control['type'], array( 'checkboxes', 'multiselect', 'images' ), true );
 		$options     = array();
+		$prices      = $this->added->prices( array_map( fn( array $option ): array => $this->priced[ $control['node'] ][ $option['id'] ] ?? $option['products'], $control['options'] ) );
 
-		foreach ( $control['options'] as $option ) {
+		foreach ( $control['options'] as $at => $option ) {
 			$is_chosen = in_array( $option['id'], $answer, true );
 			$missing   = AnswerParts::missing( $option );
 			$options[] = array(
@@ -250,7 +251,7 @@ final readonly class FormView {
 				'help'     => $option['help'],
 				'color'    => $option['color'] ?? '',
 				'image'    => self::image( $option['imageId'], 'images' === $control['type'] ? 'woocommerce_thumbnail' : 'thumbnail' ),
-				'price'    => $this->added->price( $this->priced[ $control['node'] ][ $option['id'] ] ?? $option['products'] ),
+				'price'    => $prices[ $at ],
 				'enabled'  => $option['enabled'] && array() === $missing,
 				'reason'   => AddedProducts::reason( $option['reason'], $missing ),
 				'selected' => $is_chosen,

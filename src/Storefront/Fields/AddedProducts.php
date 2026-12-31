@@ -25,11 +25,35 @@ final readonly class AddedProducts {
 	 * @param list<array<string, mixed>> $products
 	 */
 	public function price( array $products ): string {
+		$amounts = $this->amounts( $products );
+
+		return null === $amounts || array() === $products ? '' : $this->write( $amounts, $this->prices->extra( 0 ) );
+	}
+
+	/**
+	 * What each option of one question adds. As soon as one of them costs something, those that cost nothing say so in the
+	 * same form. When none does, there is nothing to compare.
+	 *
+	 * @param list<list<array<string, mixed>>> $options Products of each option.
+	 * @return list<string>
+	 */
+	public function prices( array $options ): array {
+		$amounts = array_map( $this->amounts( ... ), $options );
+		$nothing = array() === array_filter( $amounts ) ? '' : $this->prices->plus( 0 );
+
+		return array_map( fn( ?array $of_option ): string => null === $of_option ? '' : $this->write( $of_option, $nothing ), $amounts );
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $products
+	 * @return array<string, int>|null As displayed, by what they are charged for, without zeros. Null when one is not known.
+	 */
+	private function amounts( array $products ): ?array {
 		$amounts = array();
 
 		foreach ( $products as $product ) {
 			if ( null === $product['unitAmount'] ) {
-				return '';
+				return null;
 			}
 
 			// Each product can have a tax rate of its own.
@@ -38,13 +62,17 @@ final readonly class AddedProducts {
 			$amounts[ $product['per'] ] = ( $amounts[ $product['per'] ] ?? 0 ) + $amount;
 		}
 
-		if ( array() !== $amounts && 0 === array_sum( $amounts ) ) {
-			return $this->prices->extra( 0 );
-		}
+		return array_filter( $amounts );
+	}
 
+	/**
+	 * @param array<string, int> $amounts See amounts().
+	 * @param string             $nothing Without any.
+	 */
+	private function write( array $amounts, string $nothing ): string {
 		$parts = array();
 
-		foreach ( array_filter( $amounts ) as $per => $amount ) {
+		foreach ( $amounts as $per => $amount ) {
 			$parts[] = match ( $per ) {
 				/* translators: %s: price that is charged once, whatever the quantity is. */
 				'group'  => sprintf( __( '%s once', 'casoware-custom-choices' ), $this->prices->extra( $amount ) ),
@@ -54,7 +82,7 @@ final readonly class AddedProducts {
 			};
 		}
 
-		return implode( ', ', $parts );
+		return array() === $parts ? $nothing : implode( ', ', $parts );
 	}
 
 	/**

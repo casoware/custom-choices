@@ -47,6 +47,8 @@ When answers add products, there is also **Show in the cart**. "As a choice of t
 
 An option can also have a color or a picture, an **Internal code** and a **Note for production** for your staff, such as which arm to mount. **Not offered any more** keeps an option for older orders without offering it.
 
+As soon as one option of a question costs something, all of them show an amount: "+ $9.00", and "+ $0.00" for one that costs nothing. A question in which nothing costs anything shows no amounts.
+
 ## Limits of an answer
 
 | Setting in the editor | In code | For | Meaning |

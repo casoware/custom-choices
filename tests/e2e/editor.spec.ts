@@ -506,7 +506,9 @@ test( 'a rule made of labels works in the preview and is explained to staff', as
 
 	const form = preview( page );
 	await expect( form.getByLabel( /^Sleeve/ ) ).toBeVisible();
-	await form.getByLabel( /^Length/ ).selectOption( { label: 'Standard' } );
+	await form
+		.getByLabel( /^Length/ )
+		.selectOption( { label: 'Standard + $0.00' } );
 	await expect( form.getByLabel( /^Sleeve/ ) ).toBeHidden();
 	await expect(
 		form.getByRole( 'row', { name: /Length.*Standard.*Sleeve.*applies/ } )

@@ -223,7 +223,9 @@ export async function answerEverything(
 	await at( 'length' ).getByLabel( 'Length' ).selectOption( 'long' );
 	await at( 'width' ).getByRole( 'textbox' ).fill( width );
 	await at( 'labels' ).getByRole( 'textbox' ).fill( '2' );
-	await at( 'material' ).getByLabel( 'Cotton', { exact: true } ).check();
+	await at( 'material' )
+		.getByRole( 'radio', { name: /^Cotton \+/ } )
+		.check();
 	await at( 'tint' ).getByLabel( 'Gray blue' ).check();
 	await at( 'motifs' ).getByLabel( 'Anchor' ).check();
 	await at( 'motifs' ).getByLabel( 'Moon' ).check();

@@ -42,6 +42,24 @@ const priced = ( label: string, products: Offered[] ) =>
 	].join( ' ' );
 
 /**
+ * Options as the shopper reads them: as soon as one of them costs something, each says what it costs.
+ *
+ * @param options Of one question.
+ */
+function optionTexts( options: { label: string; products: Offered[] }[] ) {
+	const costs = ( { unitAmount }: Offered ) => unitAmount !== 0;
+	const hasPrices = options.some( ( { products } ) =>
+		products.some( ( { unitAmount } ) => unitAmount )
+	);
+
+	return options.map( ( { label, products } ) =>
+		hasPrices && ! products.some( costs )
+			? `${ label } + ${ money( 0, moneyFormat ) }`
+			: priced( label, products )
+	);
+}
+
+/**
  * A product with its price, and with the one that it has alone when that is higher.
  *
  * @param product Of a slot.
@@ -154,6 +172,7 @@ function Answer( {
 	const common = { label, path, tip: control.help || undefined };
 	const write = ( answer: Json ) => onAnswer( control, answer );
 	const chosen = Array.isArray( now ) ? now : [ now ];
+	const texts = optionTexts( options ?? [] );
 	const asks = options
 		? options
 				.filter( ( { id } ) => chosen.includes( id ) )
@@ -169,9 +188,9 @@ function Answer( {
 				<Checks
 					label={ label }
 					path={ path }
-					items={ options.map( ( option ) => ( {
+					items={ options.map( ( option, index ) => ( {
 						key: option.id,
-						text: priced( option.label, option.products ),
+						text: texts[ index ] ?? option.label,
 						isDisabled: ! option.enabled,
 						reason: option.reason,
 					} ) ) }
@@ -191,14 +210,12 @@ function Answer( {
 					value={ typeof now === 'string' ? now : '' }
 					empty={ __( 'No choice', 'casoware-custom-choices' ) }
 					options={ options
+						.map( ( option, index ) => ( {
+							...option,
+							text: texts[ index ] ?? option.label,
+						} ) )
 						.filter( ( { enabled, id } ) => enabled || id === now )
-						.map(
-							( option ) =>
-								[
-									option.id,
-									priced( option.label, option.products ),
-								] as const
-						) }
+						.map( ( { id, text } ) => [ id, text ] as const ) }
 					onChange={ ( next ) => write( next || null ) }
 				/>
 				{ questions }

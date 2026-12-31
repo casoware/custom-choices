@@ -81,7 +81,7 @@ final readonly class OfferView {
 				'label' => null === $choice ? $line->label : ( '' === $choice->answer ? '' : $choice->question ),
 				'name'  => null === $choice ? $line->name : ( '' === $choice->answer ? $choice->question : $choice->answer ),
 				'units' => null === $choice ? $line->units : null,
-				'price' => 0 === $amounts[ $id ] ? __( 'included', 'casoware-custom-choices' ) : $text->write( $amounts[ $id ] ),
+				'price' => 0 === $amounts[ $id ] && true !== $choice?->has_prices ? __( 'included', 'casoware-custom-choices' ) : $text->write( $amounts[ $id ] ),
 				'notes' => array_values( array_unique( $notes ) ),
 			);
 		}

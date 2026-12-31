@@ -18,11 +18,13 @@ final readonly class ChoiceText {
 	 * @param string $question Label of the control.
 	 * @param string $answer   The chosen option, or the number that was entered. Empty when the question says it all, such
 	 *                         as "Gift wrap", and for a private answer.
+	 * @param bool   $has_prices Whether an option of the question costs something. Then the form shows an amount at each.
 	 */
 	private function __construct(
 		public string $id,
 		public string $question,
 		public string $answer,
+		public bool $has_prices,
 	) {}
 
 	/**
@@ -36,19 +38,20 @@ final readonly class ChoiceText {
 			return null;
 		}
 
-		$given = array_values( array_filter( $plan->answers ?? array(), static fn( Answer $answer ): bool => $control->path === $answer->path ) )[0] ?? null;
+		$has_prices = array() !== array_filter( array_column( array_merge( ...array_column( $control->details['options'] ?? array(), 'products' ) ), 'unitAmount' ) );
+		$given      = array_values( array_filter( $plan->answers ?? array(), static fn( Answer $answer ): bool => $control->path === $answer->path ) )[0] ?? null;
 
 		if ( null === $given || $given->is_private ) {
-			return new self( $control->path, $control->label, '' );
+			return new self( $control->path, $control->label, '', $has_prices );
 		}
 
 		foreach ( $control->details['options'] ?? array() as $option ) {
 			if ( in_array( $option['id'], (array) $given->value, true ) && in_array( $path, self::paths( $control, $option['products'] ), true ) ) {
-				return new self( "$control->path {$option['id']}", $control->label, $option['label'] );
+				return new self( "$control->path {$option['id']}", $control->label, $option['label'], $has_prices );
 			}
 		}
 
-		return new self( $control->path, $control->label, 'number' === $control->type && is_string( $given->value ) ? str_replace( '.', wc_get_price_decimal_separator(), $given->value ) : '' );
+		return new self( $control->path, $control->label, 'number' === $control->type && is_string( $given->value ) ? str_replace( '.', wc_get_price_decimal_separator(), $given->value ) : '', $has_prices );
 	}
 
 	/** The question whose answer adds a product. */

@@ -170,7 +170,7 @@ for ( const form of FORMS ) {
 
 		// Nothing comes back by itself, and the explanation goes with the next change.
 		await control( page, 'material' )
-			.getByLabel( 'Cotton', { exact: true } )
+			.getByRole( 'radio', { name: /^Cotton \+/ } )
 			.check();
 		await expect( removed( page ).getByRole( 'listitem' ) ).toHaveCount(
 			0
