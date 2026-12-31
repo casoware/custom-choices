@@ -24,6 +24,9 @@ final readonly class FormHandler {
 	/** Field of a form that the merchant placed by hand. The shopper stays on its page. */
 	public const PLACED = 'cwchoice_placed';
 
+	/** Field with the paths of the questions that the form has. The script keeps it up to date. */
+	public const SHOWN = 'cwchoice_shown';
+
 	public function __construct(
 		private QuoteService $quotes,
 		private QuoteLimit $limit,
@@ -118,7 +121,7 @@ final readonly class FormHandler {
 			}
 		}
 
-		$token = $this->reviews->keep( $submission, $group, $version, $messages, $request, $review['again'] ?? '' );
+		$token = $this->reviews->keep( $submission, $group, $version, $messages, $request, $review['again'] ?? '', shown: self::shown( $fields ) );
 
 		return add_query_arg( self::REVIEW, $token, self::page( $submission, $fields ) ) . '#' . FormView::id( $submission->host_id(), 'messages' );
 	}
@@ -149,6 +152,16 @@ final readonly class FormHandler {
 	 */
 	private static function page( Submission $submission, array $fields ): string {
 		return '1' === self::text( $fields, self::PLACED ) ? remove_query_arg( array( self::REVIEW, self::EDIT ) ) : (string) get_permalink( $submission->host_id() );
+	}
+
+	/**
+	 * The questions that were in the form when it was sent, see Defaults.
+	 *
+	 * @param array<mixed> $fields Without slashes.
+	 * @return list<string>|null Their paths. Null when the form does not say so.
+	 */
+	public static function shown( array $fields ): ?array {
+		return isset( $fields[ self::SHOWN ] ) ? array_values( array_filter( explode( ' ', self::text( $fields, self::SHOWN ) ) ) ) : null;
 	}
 
 	/**

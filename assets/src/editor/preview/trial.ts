@@ -40,7 +40,9 @@ export interface FormControl {
 	required?: boolean;
 	reason?: string;
 	content?: string;
+	default?: Json;
 	multiple?: boolean;
+	minSelected?: number | null;
 	link?: string;
 	options?: {
 		id: string;
@@ -67,8 +69,8 @@ export interface Choice {
 	answers?: Record< string, Json >;
 }
 
-/** What somebody tries in the preview. */
-export interface Trial {
+/** What the server is asked about. */
+export interface Tried {
 	/** By node ID. Null for an answer that was taken back, so that the default does not return. */
 	answers: Record< string, Json >;
 	choices: Choice[];
@@ -76,10 +78,17 @@ export interface Trial {
 	bindingAttributes: Record< string, Record< string, string > >;
 }
 
+/** What somebody tries in the preview. */
+export interface Trial extends Tried {
+	/** IDs of the nodes that the last form did not show. They get their defaults when they appear. */
+	hidden: string[];
+}
+
 export const newTrial = (): Trial => ( {
 	answers: {},
 	choices: [],
 	bindingAttributes: {},
+	hidden: [],
 } );
 
 /**
@@ -96,6 +105,7 @@ export const trialOf = ( example: JsonObject ): Trial => ( {
 		example,
 		'bindingAttributes'
 	) as unknown as Trial[ 'bindingAttributes' ],
+	hidden: [],
 } );
 
 /**
@@ -128,7 +138,7 @@ function fits( node: JsonObject, answer: Json ): boolean {
 }
 
 /**
- * What the server is asked: the answers of the trial, and the defaults of what is untouched.
+ * What the server is asked: the answers of the trial, and the defaults of what is shown and untouched.
  *
  * @param trial
  * @param document The draft.
@@ -138,7 +148,7 @@ export function selectionOf(
 	trial: Trial,
 	document: JsonObject,
 	gone: ( id: string ) => boolean
-): Trial {
+): Tried {
 	const nodes = objectsAt( document, 'nodes' );
 	const own = new Map(
 		nodes.map( ( node ) => [ textAt( node, 'id' ), node ] )
@@ -147,6 +157,10 @@ export function selectionOf(
 
 	for ( const [ id, node ] of own ) {
 		const now = id in trial.answers ? trial.answers[ id ] : node.default;
+
+		if ( ! ( id in trial.answers ) && trial.hidden.includes( id ) ) {
+			continue;
+		}
 
 		if ( now !== undefined && now !== null && fits( node, now ) ) {
 			answers[ id ] = now;
@@ -167,7 +181,78 @@ export function selectionOf(
 			: ! gone( id );
 	} );
 
-	return { ...trial, answers, choices };
+	return { answers, choices, bindingAttributes: trial.bindingAttributes };
+}
+
+/**
+ * What the form of the shop selects at first: the default without what cannot be had now.
+ *
+ * @param control With a default.
+ */
+function possibleDefault( control: FormControl ): Json {
+	const { default: value = null, options, minSelected } = control;
+
+	if ( ! options ) {
+		return value;
+	}
+
+	const offered = options
+		.filter(
+			( { enabled, products } ) =>
+				enabled && products.every( ( { available } ) => available )
+		)
+		.map( ( { id } ) => id );
+
+	if ( ! Array.isArray( value ) ) {
+		return offered.includes( String( value ) ) ? value : null;
+	}
+
+	const left = value.filter( ( id ) => offered.includes( String( id ) ) );
+	return left.length < Math.max( 1, minSelected ?? 1 ) ? null : left;
+}
+
+/**
+ * The trial after an answer of the server, as the form of the shop does it: without what rules have ruled out, and with
+ * the defaults of the questions that appear. A question that is hidden forgets what was done with it.
+ *
+ * @param trial
+ * @param form    Of that answer.
+ * @param refused Paths of controls with an answer that is not possible.
+ */
+export function withForm(
+	trial: Trial,
+	form: FormControl[],
+	refused: string[]
+): Trial {
+	const left = refused.length > 0 ? withoutAnswers( trial, refused ) : trial;
+	const hidden = form
+		.filter( ( { path, visible } ) => ! visible && ! path.includes( '/' ) )
+		.map( ( { path } ) => path );
+	const answers = Object.fromEntries(
+		Object.entries( left.answers ).filter(
+			( [ id ] ) => ! hidden.includes( id )
+		)
+	);
+
+	for ( const control of form ) {
+		const { path, visible, default: value } = control;
+
+		if (
+			visible &&
+			value !== undefined &&
+			value !== null &&
+			! path.includes( '/' ) &&
+			! ( path in answers )
+		) {
+			const possible = possibleDefault( control );
+
+			if ( JSON.stringify( possible ) !== JSON.stringify( value ) ) {
+				answers[ path ] = possible;
+			}
+		}
+	}
+
+	return withForced( { ...left, answers, hidden }, form );
 }
 
 /**
@@ -176,7 +261,7 @@ export function selectionOf(
  * @param trial
  * @param paths Of controls that are hidden or disabled.
  */
-export function withoutAnswers( trial: Trial, paths: string[] ): Trial {
+function withoutAnswers( trial: Trial, paths: string[] ): Trial {
 	return {
 		...trial,
 		answers: {
@@ -232,7 +317,7 @@ export const firstChoice = (
  * @param trial
  * @param form  Of the last answer.
  */
-export function withForced( trial: Trial, form: FormControl[] ): Trial {
+function withForced( trial: Trial, form: FormControl[] ): Trial {
 	const forced = form.filter(
 		( { path, kind, visible, enabled, required, products = [], select } ) =>
 			kind === 'slot' &&
@@ -279,7 +364,7 @@ export function withForced( trial: Trial, form: FormControl[] ): Trial {
  */
 export function exampleOf(
 	document: JsonObject,
-	selection: Trial,
+	selection: Tried,
 	host: {
 		hostId: number;
 		variationId?: number;

@@ -54,7 +54,6 @@ The plugin is compatible with High-Performance Order Storage, with the older sto
 ## Product form
 
 - Dates, times and files cannot be asked for. [Fields](fields.md) lists what can.
-- Defaults apply to the questions of the product itself, not to questions about a product that the shopper adds.
 - The Add to Cart + Options block needs JavaScript to choose a variation. Without JavaScript, use the classic add form for products with variations.
 - A page with the price of a shopper is never cached. The product page itself can be cached for guests.
 - A few dozen products to choose from in one definition are quick, and hundreds are slow for a busy shop. In a measurement on two processors, with 100 fields and 50 rules, a price for 24 products took about 0.2 seconds, also with ten shoppers at once. For 500 products it took about 0.4 seconds with one shopper and 3 seconds with ten.

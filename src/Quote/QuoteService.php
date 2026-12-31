@@ -513,27 +513,47 @@ final readonly class QuoteService implements HostRules, RequiredChoices {
 	}
 
 	/**
-	 * What the merchant preselected. An answer that a rule does not allow is left out, as the form does it.
+	 * What the merchant preselected, also in the questions that a default shows. An answer that a rule does not allow is
+	 * left out, as the form does it.
 	 *
 	 * @param list<Definition> $definitions
 	 */
 	private function preselected( array $definitions, Selection $empty, ShopView $view ): Plan {
-		$plan    = $this->evaluate( $definitions, $empty, $view );
-		$answers = Preselection::answers( $plan->form() );
-		$choices = Preselection::choices( $plan->form() );
+		$plan = $this->evaluate( $definitions, $empty, $view );
+		$seen = array();
 
-		while ( array() !== $answers || array() !== $choices ) {
-			$answered = $this->evaluate( $definitions, Selection::of( $empty->host_id, $empty->variation_id, $empty->attributes, $empty->quantity, $empty->revisions, $answers, array(), $choices ), $view );
-			$denied   = array_filter( $answered->issues, static fn( Issue $issue ): bool => isset( $answers[ $issue->path ] ) && in_array( $issue->error, array( IssueCode::InactiveAnswer, IssueCode::HiddenOption ), true ) );
-
-			if ( array() === $denied ) {
-				return $answered;
-			}
-
-			$answers = array_diff_key( $answers, array_column( $denied, 'error', 'path' ) );
-		}
+		do {
+			$new    = array_filter( $plan->form(), static fn( array $control ): bool => $control['visible'] && ! isset( $seen[ $control['path'] ] ) );
+			$seen  += array_column( $new, 'path', 'path' );
+			$filled = $this->with_defaults( $definitions, $plan, $new, $view );
+			$plan   = $filled ?? $plan;
+		} while ( null !== $filled );
 
 		return $plan;
+	}
+
+	/**
+	 * @param list<Definition>                $definitions
+	 * @param array<int, array<string, mixed>> $controls    Of the form.
+	 * @return Plan|null Null when nothing is preselected in them.
+	 */
+	private function with_defaults( array $definitions, Plan $plan, array $controls, ShopView $view ): ?Plan {
+		do {
+			$selection = Preselection::add( Json::decode( $plan->selection->canonical_json(), null, SelectionReader::MAX_DEPTH ), array_values( $controls ) );
+
+			if ( null === $selection ) {
+				return null;
+			}
+
+			$filled   = $this->evaluate( $definitions, Selection::from_data( $selection ), $view );
+			$denied   = array_column( array_filter( $filled->issues, static fn( Issue $issue ): bool => in_array( $issue->error, array( IssueCode::InactiveAnswer, IssueCode::HiddenOption ), true ) ), 'path', 'path' );
+			$possible = array_filter( $controls, static fn( array $control ): bool => ! isset( $denied[ $control['path'] ] ) );
+			$is_same  = count( $possible ) === count( $controls );
+			$controls = $possible;
+		} while ( ! $is_same );
+
+		// Not in place of one that is there already.
+		return array() === $denied ? $filled : null;
 	}
 
 	/**

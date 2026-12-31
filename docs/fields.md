@@ -38,7 +38,7 @@ These parts have no answer: **Section title** and **Heading** for titles, **Para
 | **Label** | The name of the field |
 | **Help text** | Text below it. Options have their own. |
 | **Required** | The label ends with "(required)". Without an answer, nothing is added to the cart, whatever sends the request. |
-| **Selected at first**, **Value at first**, **Text at first** | The answer that is there when the form is shown for the first time |
+| **Selected at first**, **Value at first**, **Text at first** | The answer that is there when the question appears: with the form, or when another answer shows it. See [below](#answers-that-are-there-at-first). |
 | **Example in the empty field** | A hint inside an empty field, for typed answers |
 | **Hidden from shoppers** | Takes the choice out of the form without deleting it |
 | **Private answer** | Only staff, and systems that may read orders, see the answer after the purchase. It is in no email and no receipt. See [Orders](orders.md#what-people-see). |
@@ -90,13 +90,21 @@ Shoppers write numbers with the separators of the prices of the shop, **WooComme
 
 Give every rule a reason (**Reason that the shopper reads**). Shoppers read it at the disabled choice, and when an answer of theirs is removed.
 
+## Answers that are there at first
+
+A question gets the answer that you set whenever it comes into the form: when the page opens, when another answer shows it, and when it comes back after it was hidden. Such an answer can show the next question, which then gets its own. The new price is shown, and read by screen readers, as after any other change.
+
+- A field that the shopper emptied stays empty as long as it is in the form. A question that was only disabled was in the form all the time.
+- An answer that is sold out, or that a rule does not allow, is not selected. Neither is one that would remove an answer of the shopper.
+- Only the form does this. A purchase through a script or the Store API without the answer is taken, or refused, as it is. A configured product that is opened from the cart, and an order that is bought again, are not changed.
+- Without JavaScript, the question and its answer are there after the first press of the button, together with the price to confirm.
+
 ## Answers that are no longer possible
 
 When a changed answer rules out others, the form removes exactly those. It lists each one with the reason, right below the changed answer, and screen readers read the list once.
 
-- Nothing takes the place of a removed choice, and it does not come back when the rule no longer applies. The shopper chooses again.
+- Nothing takes the place of a removed choice while its question is in the form, and it does not come back when the rule no longer applies. The shopper chooses again. A question that was hidden starts again with [the answer that you set](#answers-that-are-there-at-first), or empty.
 - A choice that is only out of stock stays selected, with an error. It may be available again in a moment.
-- Defaults are there when the form is shown for the first time. A field that the shopper emptied stays empty.
 - Without JavaScript, the first press of the button says above the fields what was removed. The next one shows the price, and the one after that buys.
 - A purchase that still contains such an answer is refused, whether it comes from the form, a script or the Store API.
 

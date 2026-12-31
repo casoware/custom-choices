@@ -15,13 +15,13 @@ import {
 	firstChoice,
 	type FormControl,
 	type Offered,
-	type Trial,
+	type Tried,
 } from './trial';
 
 interface ControlProps {
 	control: FormControl;
 	/** What is sent for it now. */
-	selection: Trial;
+	selection: Tried;
 	onAnswer: ( control: FormControl, answer: Json ) => void;
 	onChoices: ( path: string, choices: Choice[] ) => void;
 	onAttributes: (

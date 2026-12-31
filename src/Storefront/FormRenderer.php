@@ -8,7 +8,6 @@ use Casoware\CustomChoices\Cart\GroupCart;
 use Casoware\CustomChoices\Cart\Reorders;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
-use Casoware\CustomChoices\Quote\Preselection;
 use Casoware\CustomChoices\Quote\QuoteLimit;
 use Casoware\CustomChoices\Quote\QuoteService;
 use Casoware\CustomChoices\Quote\Rejection;
@@ -35,6 +34,8 @@ final class FormRenderer {
 
 	private readonly Dependents $dependents;
 
+	private readonly Defaults $defaults;
+
 	public function __construct(
 		private readonly QuoteService $quotes,
 		private readonly QuoteLimit $limit,
@@ -45,6 +46,7 @@ final class FormRenderer {
 		private readonly Reorders $reorders,
 	) {
 		$this->dependents = new Dependents( $quotes );
+		$this->defaults   = new Defaults( $quotes, $this->dependents );
 	}
 
 	public function register(): void {
@@ -124,8 +126,8 @@ final class FormRenderer {
 		}
 
 		wc_nocache_headers();
-		$submission = $this->opened( $submission );
-		$this->show( $product, $this->submitted( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ) ) );
+		list( $submission, $shown ) = $this->opened( $submission, FormHandler::shown( $fields ) );
+		$this->show( $product, $this->submitted( $submission, $this->offer( $submission, $group ), $group, (int) ( $fields['cwchoice_version'] ?? 0 ), $shown ) );
 		wp_die( '', '', array( 'response' => 200 ) );
 	}
 
@@ -212,7 +214,7 @@ final class FormRenderer {
 		$quote  = new OfferView( $state->offer );
 		$errors = $form->errors();
 
-		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ) ) as $message ) {
+		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ), $form->settled() ) as $message ) {
 			array_unshift( $errors, self::error( $message ) );
 		}
 
@@ -222,7 +224,10 @@ final class FormRenderer {
 				'id'      => FormView::id( $id, 'form' ),
 				'product' => $id,
 				'config'  => self::config( $state->is_fresh && ( 0 !== $state->submission->host_id() || in_array( true, array_column( $quote->issues(), 'soldOut' ), true ) ), $state->again ),
-				'hidden'  => array_filter(
+				'hidden'  => array(
+					// Always there, because without it every question counts as one that the shopper has seen.
+					FormHandler::SHOWN => implode( ' ', array_column( array_filter( $offer->plan?->form() ?? array(), static fn( array $control ): bool => $control['visible'] ), 'path' ) ),
+				) + array_filter(
 					array(
 						'cwchoice[hostId]'             => (string) $id,
 						'cwchoice[definitionRevision]' => (string) $offer->plan?->revisions,
@@ -301,26 +306,28 @@ final class FormRenderer {
 	 * Options can belong to only some variations of a product. The page then opened without any, and the choice of such a
 	 * variation comes without the revision. The form shows its options for the first time, with the defaults of the
 	 * merchant. Anything else stays as it was submitted.
+	 *
+	 * @param list<string>|null $shown See submitted().
+	 * @return array{Submission, list<string>|null} With what was shown before.
 	 */
-	private function opened( Submission $submission ): Submission {
+	private function opened( Submission $submission, ?array $shown ): array {
 		$selection = json_decode( $submission->json() );
 
 		if ( ! $selection instanceof stdClass || isset( $selection->definitionRevision ) || 0 === $submission->host_id() ) {
-			return $submission;
+			return array( $submission, $shown );
 		}
 
 		$plan = $this->form_of( $submission->host_id(), $submission )->plan;
 
 		if ( null === $plan || '' === $plan->revisions ) {
-			return $submission;
+			return array( $submission, $shown );
 		}
 
-		$controls                      = $plan->form();
 		$selection->definitionRevision = $plan->revisions;
-		$selection->answers            = (object) Preselection::answers( $controls );
-		$selection->choices            = Preselection::data( $controls );
+		$selection->answers            = new stdClass();
+		$selection->choices            = array();
 
-		return Submission::from_json( (string) wp_json_encode( $selection ) );
+		return array( Submission::from_json( (string) wp_json_encode( $selection ) ), array() );
 	}
 
 	/** What the form shows for the chosen variation, whatever else was submitted. */
@@ -355,9 +362,10 @@ final class FormRenderer {
 			$review = $this->reviews->find( $token );
 
 			if ( $review && $product_id === $review['product'] ) {
-				list( $submission, $adjusted ) = self::with_possible_quantity( $this->opened( Submission::from_json( $review['selection'] ) ) );
+				list( $submission, $shown )    = $this->opened( Submission::from_json( $review['selection'] ), $review['shown'] ?? null );
+				list( $submission, $adjusted ) = self::with_possible_quantity( $submission );
 
-				$state = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $token, $review['messages'], $review['again'], $adjusted );
+				$state = $this->submitted( $submission, $this->offer( $submission, $review['group'] ), $review['group'], $review['version'], $shown, $token, $review['messages'], $review['again'], $adjusted );
 
 				return $review['is_first'] ? $this->compared( $state ) : $state;
 			}
@@ -384,20 +392,28 @@ final class FormRenderer {
 			// Under the revisions that are in force, for what is asked about it later.
 			$submission = null === $offer->plan ? $submission : Submission::from_json( $offer->plan->selection->canonical_json() );
 
-			return $this->submitted( $submission, $offer, $group->id, $group->version, adjusted: $adjusted );
+			return $this->submitted( $submission, $offer, $group->id, $group->version, null, adjusted: $adjusted );
 		}
 
 		return $this->fresh( $product_id );
 	}
 
 	/**
-	 * The form with these choices, without those that the others made impossible.
+	 * The form with these choices, without those that the others made impossible, and with the defaults of what it did not
+	 * show before.
 	 *
+	 * @param list<string>|null                       $shown    Paths of the controls that the shopper has seen. Null when
+	 *                                                          nobody knows, as for a build that was bought: nothing is
+	 *                                                          added to it.
 	 * @param list<string>                            $messages
 	 * @param list<array{path: string, text: string}> $adjusted See FormState.
 	 */
-	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, string $token = '', array $messages = array(), string $again = '', array $adjusted = array() ): FormState {
+	private function submitted( Submission $submission, Offer $offer, ?string $group, int $version, ?array $shown, string $token = '', array $messages = array(), string $again = '', array $adjusted = array() ): FormState {
 		list( $left, $current, $removed, $units ) = $this->dependents->clear( $submission, $offer, $group );
+
+		if ( null !== $shown ) {
+			list( $left, $current ) = $this->defaults->fill( $left, $current, $group, $shown );
+		}
 
 		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed, adjusted: array( ...$adjusted, ...$units ), again: $again );
 	}
@@ -442,17 +458,19 @@ final class FormRenderer {
 	}
 
 	/**
-	 * The form with the defaults of the merchant. Only here: whatever the shopper empties later stays empty.
+	 * The form with the defaults of the merchant.
 	 *
 	 * @param list<string> $messages
 	 */
 	private function fresh( int $product_id, array $messages = array() ): FormState {
 		$offer      = $this->quotes->form( $product_id );
-		$submission = Submission::of_defaults( $product_id, (string) $offer->plan?->revisions, $offer->plan?->form() ?? array() );
+		$controls   = $offer->plan?->form() ?? array();
+		$submission = Submission::of_defaults( $product_id, (string) $offer->plan?->revisions, $controls );
 
-		// A default can make another one impossible.
+		// A default can make another one impossible, or show the next question.
 		if ( 0 !== $submission->host_id() ) {
 			list( $submission, $offer ) = $this->dependents->clear( $submission, $this->offer( $submission, null ), null );
+			list( $submission, $offer ) = $this->defaults->fill( $submission, $offer, null, array_column( array_filter( $controls, static fn( array $control ): bool => $control['visible'] ), 'path' ) );
 		}
 
 		return new FormState( $submission, $offer, messages: $messages, is_fresh: true );

@@ -96,18 +96,52 @@ final readonly class Submission {
 	 * @param list<array<string, mixed>> $controls Of the form.
 	 */
 	public static function of_defaults( int $product_id, string $revisions, array $controls ): self {
-		$answers = Preselection::answers( $controls );
-		$choices = Preselection::data( $controls );
-
-		return array() === $answers && array() === $choices ? self::none() : new self(
+		return ( new self(
 			(object) array(
 				'hostId'             => $product_id,
 				'quantity'           => 1,
 				'definitionRevision' => $revisions,
-				'answers'            => (object) $answers,
-				'choices'            => $choices,
+				'answers'            => new stdClass(),
+				'choices'            => array(),
 			)
-		);
+		) )->with_defaults( $controls ) ?? self::none();
+	}
+
+	/**
+	 * The same with what is preselected in some questions, where they have no answer.
+	 *
+	 * @param list<array<string, mixed>> $controls Of the form, those questions.
+	 * @return self|null Null when nothing is.
+	 */
+	public function with_defaults( array $controls ): ?self {
+		$selection = Preselection::add( $this->selection, $controls );
+
+		return null === $selection ? null : new self( $selection );
+	}
+
+	/** Whether every answer and every product of another one is still in this one. */
+	public function contains( self $other ): bool {
+		return array() === array_diff_assoc( $other->flat(), $this->flat() );
+	}
+
+	/**
+	 * @return array<string, string> What was chosen as JSON, by its place.
+	 */
+	private function flat(): array {
+		$choices = array_filter( (array) ( $this->selection->choices ?? array() ), static fn( mixed $choice ): bool => $choice instanceof stdClass );
+		$found   = array();
+
+		foreach ( array( '' => $this->selection ) + array_column( $choices, null, 'path' ) as $path => $part ) {
+			foreach ( get_object_vars( $part ) as $name => $value ) {
+				foreach ( 'answers' === $name && $value instanceof stdClass ? get_object_vars( $value ) : array( '' => $value ) as $node => $answer ) {
+					if ( 'choices' !== $name ) {
+						$found[ "$path $name $node" ] = (string) wp_json_encode( $answer );
+					}
+				}
+			}
+		}
+
+		return $found;
 	}
 
 	public function json(): string {

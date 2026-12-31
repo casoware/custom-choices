@@ -55,6 +55,27 @@ export class View {
 		this.live = this.part( 'live' );
 		this.fields = this.part( 'fields' );
 		this.removed = this.part( 'removed' );
+		this.noteShown();
+	}
+
+	/** Tell the server which questions the shopper has seen. Only others get their defaults in newer markup. */
+	private noteShown(): void {
+		let field = this.root.querySelector< HTMLInputElement >( SHOWN );
+
+		if ( ! field ) {
+			field = document.createElement( 'input' );
+			field.type = 'hidden';
+			field.name = 'cwchoice_shown';
+			this.part( 'hidden' ).append( field );
+		}
+
+		field.value = [
+			...this.fields.querySelectorAll< HTMLElement >(
+				'[data-cwchoice-control]'
+			),
+		]
+			.map( pathOf )
+			.join( ' ' );
 	}
 
 	/**
@@ -80,7 +101,7 @@ export class View {
 		const states = statesOf( quote );
 		const shown = this.controls( this.fields );
 
-		return (
+		const isOutdated =
 			quote.revision !== this.revision()?.value ||
 			quote.issues.some( ( { error } ) => LEAVE_OUT.has( error ) ) ||
 			shown.length !== states.size ||
@@ -88,8 +109,15 @@ export class View {
 				( control ) =>
 					states.get( pathOf( control ) ) !==
 					control.dataset.cwchoiceState
-			)
-		);
+			);
+
+		// Newer markup can have defaults, and then more questions than the state that it was asked for. When that state is
+		// back, it is another change.
+		if ( ! isOutdated ) {
+			this.signature = '';
+		}
+
+		return isOutdated;
 	}
 
 	/**
@@ -145,6 +173,7 @@ export class View {
 		// The text about removed choices can be among the controls.
 		this.fields.before( this.removed );
 		this.exchange( [ ...current.values() ], wanted );
+		this.noteShown();
 
 		if ( this.hasNewRemoved || removed?.childElementCount ) {
 			this.addRemoved( removed, used ? pathOf( used ) : '' );
@@ -543,6 +572,7 @@ export class View {
 }
 
 const REVISION = 'input[name="cwchoice[definitionRevision]"]';
+const SHOWN = 'input[name="cwchoice_shown"]';
 const REMOVED = '[data-cwchoice-removed]';
 
 const isText = (

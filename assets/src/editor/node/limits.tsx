@@ -145,7 +145,7 @@ export function Limits( { type, ...node }: PartProps & { type: NodeType } ) {
 }
 
 /**
- * The answer that is there when the form is shown for the first time.
+ * The answer that is there when the question appears.
  *
  * @param props
  * @param props.type Of the node.
