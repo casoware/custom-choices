@@ -15,6 +15,8 @@ final readonly class ControlView {
 	 * @param string                $reason         Why a rule disabled or hid it, in the words of the merchant.
 	 * @param array<string, mixed>  $details        Of its kind: options, products, limits.
 	 * @param array<string, string> $hidden_options Why a rule hid an option, by option ID.
+	 * @param bool                  $is_as_preset   Whether the answer is the default of the merchant and costs nothing.
+	 *                                              When the question goes, the shopper loses nothing with it.
 	 */
 	public function __construct(
 		public string $path,
@@ -29,6 +31,7 @@ final readonly class ControlView {
 		public string $reason,
 		public array $details,
 		public array $hidden_options = array(),
+		public bool $is_as_preset = false,
 	) {}
 
 	/**

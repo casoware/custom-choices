@@ -17,8 +17,8 @@ use Casoware\CustomChoices\Quote\QuoteService;
  * The one exception is a number of units that only the merchant decides. The form has no field for it, so an older
  * number takes the value of today, and the shopper reads it.
  *
- * @phpstan-type Refusal array{path: string, option: string|null, choices: string|null, text: string}
- * @phpstan-type Removed array{path: string, text: string}
+ * @phpstan-type Refusal array{path: string, option: string|null, choices: string|null, text: string, preset?: string}
+ * @phpstan-type Removed array{path: string, text: string, preset?: string}
  */
 final readonly class Dependents {
 	/** Each round takes out at least one answer. What is left after the last one is refused with its message. */
@@ -35,7 +35,9 @@ final readonly class Dependents {
 	/**
 	 * @param string|null $group The group in the cart that is edited.
 	 * @return array{Submission, Offer, list<Removed>, list<Removed>} What is left, what it costs, what went, and the units
-	 *                                                                that took the only number there is.
+	 *                                                                that took the only number there is. An answer that went
+	 *                                                                with its question, and was no more than the default,
+	 *                                                                has its path as `preset`.
 	 */
 	public function clear( Submission $submission, Offer $offer, ?string $group ): array {
 		$removed  = array();
@@ -68,7 +70,7 @@ final readonly class Dependents {
 				$removed[]  = array(
 					'path' => (string) strtok( $refusal['path'], '/' ),
 					'text' => $refusal['text'],
-				);
+				) + array_intersect_key( $refusal, array( 'preset' => true ) );
 			}
 
 			$offer = $this->quotes->quote( $submission->json(), $group );
@@ -236,7 +238,7 @@ final readonly class Dependents {
 					$inside[]   = $view->path;
 					$refusals[] = self::refusal( $view->path, null, $view->path, self::text( $view->label, $view->reason ) );
 				} elseif ( self::is_answer( $answer ) ) {
-					$refusals[] = self::refusal( $view->path, null, null, self::text( $view->label, $view->reason ) );
+					$refusals[] = self::refusal( $view->path, null, null, self::text( $view->label, $view->reason ) ) + ( ! $view->visible && $view->is_as_preset ? array( 'preset' => $view->path ) : array() );
 				}
 
 				continue;

@@ -104,6 +104,7 @@ A question gets the answer that you set whenever it comes into the form: when th
 When a changed answer rules out others, the form removes exactly those. It lists each one with the reason, right below the changed answer, and screen readers read the list once.
 
 - Nothing takes the place of a removed choice while its question is in the form, and it does not come back when the rule no longer applies. The shopper chooses again. A question that was hidden starts again with [the answer that you set](#answers-that-are-there-at-first), or empty.
+- An answer that you set, that costs nothing and that goes because its question is hidden is not listed. It comes back with the question.
 - A choice that is only out of stock stays selected, with an error. It may be available again in a moment.
 - Without JavaScript, the first press of the button says above the fields what was removed. The next one shows the price, and the one after that buys.
 - A purchase that still contains such an answer is refused, whether it comes from the form, a script or the Store API.

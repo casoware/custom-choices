@@ -117,24 +117,8 @@ final readonly class FormView {
 					'message' => $issue['message'],
 				);
 			},
-			array_values( array_filter( ( new OfferView( $this->judged ) )->issues(), fn( array $issue ): bool => ! $this->is_settled( $issue ) ) )
+			( new OfferView( $this->judged ) )->issues()
 		);
-	}
-
-	/**
-	 * What an answer said about questions that came into the form with it and have their defaults by now.
-	 *
-	 * @return list<string> Messages.
-	 */
-	public function settled(): array {
-		return null === $this->judged ? array() : array_column( array_filter( ( new OfferView( $this->judged ) )->issues(), $this->is_settled( ... ) ), 'message' );
-	}
-
-	/**
-	 * @param array<string, mixed> $issue
-	 */
-	private function is_settled( array $issue ): bool {
-		return 'required' === $issue['error'] && ( null !== $this->values->answer( $issue['path'] ) || array() !== $this->values->choices( $issue['path'] ) );
 	}
 
 	/**

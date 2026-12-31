@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Engine;
 
+use Casoware\CustomChoices\Engine\Definition\FieldNode;
 use Casoware\CustomChoices\Engine\Evaluation\Control;
 use Casoware\CustomChoices\Engine\Evaluation\Evaluation;
 use Casoware\CustomChoices\Engine\Evaluation\PackagePlan;
@@ -144,8 +145,42 @@ final readonly class Evaluator {
 			$control->is_required(),
 			$control->reason(),
 			$is_visible ? $details : array(),
-			$control->hidden_options()
+			$control->hidden_options(),
+			$node instanceof FieldNode && self::is_as_preset( $control, $node, $details )
 		);
+	}
+
+	/**
+	 * See ControlView. A product with attributes that the shopper chose is more than the default.
+	 *
+	 * @param array<string, mixed> $details
+	 */
+	private static function is_as_preset( Control $control, FieldNode $node, array $details ): bool {
+		$is_number = in_array( $node->type, array( 'number', 'amount' ), true );
+		$given     = array_map(
+			static function ( mixed $value ) use ( $is_number ): mixed {
+				is_array( $value ) && sort( $value );
+
+				// 1.50 and 1.5 are the same number.
+				return $is_number && is_numeric( $value ) ? (float) $value : $value;
+			},
+			array( $control->value, $node->default )
+		);
+
+		if ( null === $control->value || $given[0] !== $given[1] ) {
+			return false;
+		}
+
+		$products = $details['products'] ?? array();
+
+		foreach ( $details['options'] ?? array() as $option ) {
+			if ( in_array( $option['id'], (array) $control->value, true ) ) {
+				array_push( $products, ...$option['products'] );
+			}
+		}
+
+		// Zero units of a product are none.
+		return 0.0 === $given[0] || array() === array_filter( $products, static fn( array $product ): bool => 0 !== $product['unitAmount'] || array() !== get_object_vars( $product['ask'] ) );
 	}
 
 	private static function fingerprint( Evaluation $evaluation, Selection $selection ): string {

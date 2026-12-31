@@ -214,7 +214,7 @@ final class FormRenderer {
 		$quote  = new OfferView( $state->offer );
 		$errors = $form->errors();
 
-		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ), $form->settled() ) as $message ) {
+		foreach ( array_diff( $state->messages, array_column( $errors, 'message' ) ) as $message ) {
 			array_unshift( $errors, self::error( $message ) );
 		}
 
@@ -413,6 +413,13 @@ final class FormRenderer {
 
 		if ( null !== $shown ) {
 			list( $left, $current ) = $this->defaults->fill( $left, $current, $group, $shown );
+
+			// A default comes back with its question, so nothing is lost and nothing has to be said.
+			$answered = array_filter( array_column( $offer->issues, 'path' ), static fn( string $path ): bool => null !== $left->answer( $path ) || array() !== $left->choices( $path ) );
+			$open     = $offer->without_settled( array_column( $removed, 'preset' ), array_values( $answered ) );
+			$messages = array_values( array_diff( $messages, array_diff( $offer->messages(), $open->messages() ) ) );
+			$removed  = array_values( array_filter( $removed, static fn( array $choice ): bool => ! isset( $choice['preset'] ) ) );
+			$offer    = $open;
 		}
 
 		return new FormState( $left, $current, $group, $version, $token, $messages, refused: array() === $removed ? null : $offer, removed: $removed, adjusted: array( ...$adjusted, ...$units ), again: $again );

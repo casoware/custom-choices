@@ -289,17 +289,26 @@ final class FormTest extends StoreTestCase {
 		$this->assertSame( 'BENCH', $form->fields()['cwchoice']['answers']['label'] );
 	}
 
-	/** The label is not asked for with a long cable. A question that was in view belongs to the shopper, also when it is empty. */
+	/**
+	 * The label, which is free here, and the sleeve are not asked for with a long cable. A question that was in view belongs
+	 * to the shopper, also when it is empty. A default that costs nothing goes without a word, because it comes back.
+	 */
 	public function test_a_default_is_there_whenever_its_question_appears(): void {
 		$definition = json_decode( DefinitionStore::fixture( 'cable@7' ), false );
 
 		$definition->nodes[0]->default = 'long';
+		$definition->nodes[1]->default = true;
 		$definition->nodes[2]->default = 'BENCH';
+		unset( $definition->nodes[2]->bindings );
+		$is_long = array( 'eq' => array( array( 'field' => 'length' ), 'long' ) );
 		DefinitionStore::publish(
 			'cable@7',
 			array(
 				'nodes' => $definition->nodes,
-				'rules' => array( self::rule( 'label', array( 'eq' => array( array( 'field' => 'length' ), 'long' ) ), array( 'hide' => array( 'field' => 'label' ) ), 'There is no room for it.' ) ),
+				'rules' => array(
+					self::rule( 'sleeve', $is_long, array( 'hide' => array( 'field' => 'sleeve' ) ), 'It has one.' ),
+					self::rule( 'label', $is_long, array( 'hide' => array( 'field' => 'label' ) ), 'There is no room for it.' ),
+				),
 			)
 		);
 		$form = $this->channel->show( 100 );
@@ -308,15 +317,18 @@ final class FormTest extends StoreTestCase {
 		$this->assertSame( array(), $form->errors() );
 		$this->assertArrayNotHasKey( 'toggles', $form->fields()['cwchoice'] );
 
-		$answers = function ( ?string $shown, string $length, string $label ): array {
+		$answer  = function ( ?string $shown, string $length, string $label, bool $has_sleeve = false ): Form {
 			$fields                        = Form::fields_of( json_decode( Selections::cable() ) );
 			$fields['cwchoice']['answers'] = array(
 				'length' => $length,
 				'label'  => $label,
 			);
+			$fields['cwchoice']['toggles'] = array( 'sleeve' => $has_sleeve ? '1' : '0' );
 
-			return Form::read( "<form class='cart'>{$this->fragment( $fields + ( null === $shown ? array() : array( 'cwchoice_shown' => $shown ) ) )['output']}</form>" )->fields()['cwchoice']['answers'];
+			return Form::read( "<form class='cart'>{$this->fragment( $fields + ( null === $shown ? array() : array( 'cwchoice_shown' => $shown ) ) )['output']}</form>" );
 		};
+		$answers = static fn( ?string $shown, string $length, string $label ): array => $answer( $shown, $length, $label )->fields()['cwchoice']['answers'];
+		$removed = static fn( Form $form ): array => $form->texts( '//*[@data-cwchoice-removed]//*[self::p or self::li]' );
 
 		$this->assertSame(
 			array(
@@ -338,6 +350,25 @@ final class FormTest extends StoreTestCase {
 			)
 		);
 
+		$title = 'This choice was removed:';
+		$this->assertSame(
+			array(
+				'only the default' => array(),
+				'what was written' => array( $title, 'Label text: There is no room for it.' ),
+				'one with a price' => array( $title, 'Sleeve: It has one.' ),
+				'nobody knows'     => array( $title, 'Label text: There is no room for it.' ),
+			),
+			array_map(
+				$removed,
+				array(
+					'only the default' => $answer( 'length sleeve label offer', 'long', 'BENCH' ),
+					'what was written' => $answer( 'length sleeve label offer', 'long', 'MINE' ),
+					'one with a price' => $answer( 'length sleeve label offer', 'long', 'BENCH', true ),
+					'nobody knows'     => $answer( null, 'long', 'BENCH' ),
+				)
+			)
+		);
+
 		// Without JavaScript, the page after the press of the button has it, with the price that is agreed to.
 		$fields = array( 'cwchoice_shown' => $form->fields()['cwchoice_shown'] ) + Form::fields_of( json_decode( Selections::cable() ) );
 
@@ -348,6 +379,16 @@ final class FormTest extends StoreTestCase {
 		$this->assertSame( array(), $page->errors() );
 		$this->submit( $page->fields(), false );
 		$this->assertSame( 'BENCH', json_decode( array_values( LiveCart::groups()->groups() )[0]->selection )->answers->label );
+
+		// Whatever the shopper agreed to before, the next page has nothing to say about a default that went.
+		$fields = $this->submit( $fields )->fields();
+		unset( $fields['cwchoice']['toggles'] );
+
+		$fields['cwchoice']['answers']['length'] = 'long';
+
+		$next = $this->submit( $fields );
+		$this->assertSame( array( array(), array() ), array( $next->errors(), $removed( $next ) ) );
+		$this->assertArrayHasKey( 'cwchoice_quote', $next->fields() );
 	}
 
 	/** Missing is not "off". The page with the price may not make one of the other, or it would not be the same offer. */

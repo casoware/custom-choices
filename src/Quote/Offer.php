@@ -65,6 +65,17 @@ final readonly class Offer {
 	}
 
 	/**
+	 * The same without what the form has put right since: questions that went without a loss, and those that came with their
+	 * default.
+	 *
+	 * @param list<string> $gone     Their paths.
+	 * @param list<string> $answered Paths of questions and lists that have an answer by now.
+	 */
+	public function without_settled( array $gone, array $answered ): self {
+		return new self( $this->plan, array_values( array_filter( $this->issues, static fn( Issue $issue ): bool => ! in_array( $issue->path, IssueCode::Required === $issue->error ? $answered : $gone, true ) ) ) );
+	}
+
+	/**
 	 * What is wrong, in the language of the shopper.
 	 *
 	 * @return list<string>
