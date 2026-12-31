@@ -36,6 +36,25 @@ A system that reads orders line by line, such as one for production, finds the a
 - The metadata `_cwchoice_answers` of the item says which entries these are. Leave it as it is.
 - They say what was bought. Orders from before this version do not have them and stay as they are.
 
+### The record of a configured product
+
+What was bought is also in the metadata of the order, once for each configured product, as `_cwchoice_snapshot_` with the `group` behind it. A system that wants to know what to pick and to pack can read the [work order](api.md#work-orders), which follows refunds and corrections. The record says what was ordered:
+
+- The value is JSON text with `"schema": 1`. New keys can be added without a new number, so ignore those that you do not know. A changed or removed key raises it.
+- Each of `lines` belongs to the item of the order whose `_cwchoice_group` has the same `group` and `path`. There is none for a line with `"independent": true`, which became an ordinary item, and for an item that staff deleted.
+- `units` are for all main products of that line together, as ordered. Refunds do not change them.
+- `fulfillment` says how a part is supplied. It is `null` for the main product.
+
+    | `fulfillment` | To pick | To pack |
+    |---|---|---|
+    | `installed` | Take it off the shelf and build it into the main product | It goes with the main product. When the package `separate` in `packages` has its path, it travels as a part of its own: the main product is not shipped, or only stands for its parts. |
+    | `loose` | Take it off the shelf | Put it beside the main product |
+    | `virtual` | Nothing, it is a service | Nothing |
+
+- `shownIn` is the path of the line that shows this one as a choice. It is missing when the line is an item of its own, and in orders from before this key existed. It says what the customer sees, not what has to be packed: a loose part can have it.
+- The record stays as it is when staff change a paid order. When an unpaid order is made again from the cart, it is replaced.
+- It holds private answers, until they are [erased](operate.md#personal-data). Take out what you need, and do not copy the record as a whole.
+
 ## Orders that staff or other systems change
 
 The order screen of WooCommerce has no place to choose parts, so it does not let a configured product get out of step:

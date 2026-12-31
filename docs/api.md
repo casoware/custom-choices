@@ -198,7 +198,7 @@ Each of `items` is a definition with `editUrl` and `targets`, the names of what 
 { "key": "Arm", "value": "Long", "display_key": "Arm", "display_value": "Long" }
 ```
 
-[Orders](orders.md#answers-for-other-systems) has the value for each type of question. The names are those that the shop gives its questions, so they change when somebody rewrites a question, and another extension can have an entry with the same name. `_cwchoice_group` ties the items of a configured product together: `group` is the same for all of them, and `path` is `host` for the main product. Private answers and those to optional questions that were left empty are only in the [work order](#work-orders).
+[Orders](orders.md#answers-for-other-systems) has the value for each type of question. The names are those that the shop gives its questions, so they change when somebody rewrites a question, and another extension can have an entry with the same name. `_cwchoice_group` ties the items of a configured product together: `group` is the same for all of them, and `path` is `host` for the main product. Both also lead to its line in the [record of the purchase](orders.md#the-record-of-a-configured-product). Private answers and those to optional questions that were left empty are only in the [work order](#work-orders).
 
 ## Work orders
 
