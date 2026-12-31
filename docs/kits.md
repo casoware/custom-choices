@@ -55,7 +55,10 @@ A kit or box with required parts that cost extra cannot be bought at the price o
 | Are all included | The price of the product, as always |
 | Cost extra, and there is no choice | The price with these parts |
 | Cost extra, and the shopper chooses between them | The lowest and the highest price that is possible |
-| Can be changed by a [rule](first-configuration.md#5-add-a-rule), or have questions of their own | "Configure for price" |
+| Are asked for, or have fewer options, depending on the answer to a dropdown, radio buttons, swatches, or a yes or no | The lowest and the highest price of all answers that go together |
+| Depend on anything else, or have questions of their own | "Configure for price" |
+
+Such an answer can open any number of questions, and these can open others. What the answer costs and what the questions after it cost is added up. "Anything else" is a [rule](first-configuration.md#5-add-a-rule) for a required choice with a price that reads the quantity, a date, the customer, a variation, a product that was chosen or a question with several answers, or that changes the products or the units that can be chosen. Rules for other choices do not matter.
 
 The same goes for every product with a required choice that can cost something, such as a dropdown with a longer cable. An optional extra never changes this price, and neither does what is in stock.
 

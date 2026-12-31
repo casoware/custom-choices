@@ -23,7 +23,7 @@ final readonly class RequiredParts {
 
 			foreach ( $definition->nodes as $node ) {
 				// What follows one option is asked for only together with the choice of that option.
-				if ( self::is_asked( $follow[ $node->id ]['field'] ?? $node, $demanded ) && self::brings_product( $node, $demanded ) ) {
+				if ( self::is_asked( $follow[ $node->id ] ?? $node, $demanded ) && self::brings_product( $node, $demanded ) ) {
 					return true;
 				}
 			}

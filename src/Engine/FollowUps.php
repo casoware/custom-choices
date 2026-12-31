@@ -4,89 +4,89 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Engine;
 
-use Casoware\CustomChoices\Engine\Definition\EffectType;
 use Casoware\CustomChoices\Engine\Definition\FieldNode;
-use Casoware\CustomChoices\Engine\Definition\Node;
-use Casoware\CustomChoices\Engine\Definition\OperandSource;
-use Casoware\CustomChoices\Engine\Definition\Operator;
-use Casoware\CustomChoices\Engine\Definition\Predicate;
-use Casoware\CustomChoices\Engine\Definition\Rule;
 
 /**
- * Choices that belong to one option of another one, such as "Which color?" to "With a shade": a rule hides them unless
- * that option is chosen, and nothing else is said about them. Whoever asks what a product costs at least, or whether it
- * can be sold without choices, can count them as a part of the option.
+ * Questions that belong to an answer to another one, such as "Which color?" and "Which size?" to "With a shade": rules
+ * ask for them only together with that answer, and it cannot be bought without them.
  */
 final class FollowUps {
 	/**
-	 * @return array<string, array{field: FieldNode, option: string, rule: Rule}> By ID of the choice that follows.
+	 * For whoever asks what can be sold without any choice: what follows an optional question is not asked either.
+	 *
+	 * @return array<string, FieldNode> The question before, by ID of the one that is only asked after an answer to it.
 	 */
 	public static function of( Definition $definition ): array {
-		$nodes   = array_column( $definition->nodes, null, 'id' );
-		$touched = array_count_values( array_merge( ...array_map( static fn( Rule $rule ): array => array_column( $rule->effects, 'node' ), $definition->rules ) ) );
-		$found   = array();
-
-		foreach ( $definition->rules as $rule ) {
-			$effect = $rule->effects[0];
-			$answer = self::answer( $rule->when );
-
-			if ( null !== $answer && EffectType::Hide === $effect->type && null === $effect->option && 1 === count( $rule->effects ) && 1 === $touched[ $effect->node ]
-				&& self::is_one_choice( $nodes[ $answer['field'] ] ?? null ) && self::is_one_choice( $nodes[ $effect->node ] ?? null ) && $nodes[ $effect->node ]->required && $nodes[ $effect->node ]->visible ) {
-				$found[ $effect->node ] = array(
-					'field'  => $nodes[ $answer['field'] ],
-					'option' => $answer['option'],
-					'rule'   => $rule,
-				);
-			}
-		}
-
-		return array_filter( $found, static fn( array $follow_up ): bool => ! isset( $found[ $follow_up['field']->id ] ) );
+		return array_column( array_filter( self::keyed( $definition ), static fn( array $follow_up ): bool => ! $follow_up['first'] ), 'field', 'id' );
 	}
 
 	/**
-	 * The option without which a condition holds: no answer at all, or another one.
-	 *
-	 * @return array{field: string, option: string}|null
-	 */
-	private static function answer( Predicate $when ): ?array {
-		list( $unset, $other ) = $when->parts + array( null, null );
-
-		return Operator::Any === $when->operator && 2 === count( $when->parts )
-			&& Operator::IsUnset === $unset?->operator && Operator::Ne === $other?->operator
-			&& OperandSource::Field === $unset->operand?->source && OperandSource::Field === $other->operand?->source
-			&& $unset->operand->name === $other->operand->name && is_string( $other->literal )
-			? array(
-				'field'  => $unset->operand->name,
-				'option' => $other->literal,
-			) : null;
-	}
-
-	/** @phpstan-assert-if-true FieldNode $node */
-	private static function is_one_choice( ?Node $node ): bool {
-		return $node instanceof FieldNode && array() !== $node->options && ! $node->is_multiple();
-	}
-
-	/**
-	 * Tell each option what comes after it, so that a form can show its price before anybody chooses it.
+	 * Tell each answer what comes after it, so that a form can show its price, and whether it can be had, before anybody
+	 * chooses it.
 	 *
 	 * @param list<Definition>                    $definitions
 	 * @param array<string, array<string, mixed>> $details     Of the controls, by ID of the node.
-	 * @return array<string, array<string, mixed>>
+	 * @return array<string, array<string, mixed>> With `next` at an option, or at a yes or no: every question that follows.
 	 */
 	public static function attach( array $definitions, array $details ): array {
 		foreach ( $definitions as $definition ) {
-			foreach ( self::of( $definition ) as $id => $follow_up ) {
-				foreach ( $details[ $follow_up['field']->id ]['options'] ?? array() as $at => $option ) {
-					if ( $option['id'] === $follow_up['option'] && isset( $details[ $id ]['options'] ) ) {
-						$details[ $follow_up['field']->id ]['options'][ $at ]['next'] = array(
-							'node'    => $id,
-							'options' => $details[ $id ]['options'],
-						);
-					}
+			$open = self::keyed( $definition );
+
+			// The last ones first, because a question that follows can have others after it.
+			while ( array() !== $open ) {
+				$last = array_diff_key( $open, array_flip( array_map( static fn( array $follow_up ): string => $follow_up['field']->id, $open ) ) );
+				$open = array() === $last ? array() : array_diff_key( $open, $last );
+
+				foreach ( $last as $id => $follow_up ) {
+					$details = self::attach_one( $id, $follow_up['field'], $follow_up['answers'], $details );
 				}
 			}
 		}
 
 		return $details;
+	}
+
+	/**
+	 * @param list<string|true>                   $answers
+	 * @param array<string, array<string, mixed>> $details
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function attach_one( string $id, FieldNode $field, array $answers, array $details ): array {
+		if ( ! isset( $details[ $id ], $details[ $field->id ] ) ) {
+			return $details;
+		}
+
+		// Not what other answers make of it: this one may change that.
+		$needed = static fn( array $part ): array => array_diff_key( $part, array_flip( array( 'enabled', 'reason' ) ) );
+		$next   = array( 'node' => $id ) + array_intersect_key( $details[ $id ], array_flip( array( 'products', 'minSelected', 'select' ) ) );
+
+		if ( isset( $next['products'] ) ) {
+			$next['products'] = array_map( $needed, $next['products'] );
+		}
+
+		if ( isset( $details[ $id ]['options'] ) ) {
+			$next['options'] = array_map( static fn( array $option ): array => array_intersect_key( $option, array_flip( array( 'id', 'products', 'next' ) ) ), $details[ $id ]['options'] );
+		}
+
+		if ( array( true ) === $answers ) {
+			$details[ $field->id ]['next'][] = $next;
+		}
+
+		foreach ( $details[ $field->id ]['options'] ?? array() as $at => $option ) {
+			if ( in_array( $option['id'], $answers, true ) ) {
+				$details[ $field->id ]['options'][ $at ]['next'][] = $next;
+			}
+		}
+
+		return $details;
+	}
+
+	/**
+	 * @return array<string, array{id: string, field: FieldNode, answers: list<string|true>, first: bool}> See Ways::after_one().
+	 */
+	private static function keyed( Definition $definition ): array {
+		$found = Ways::after_one( $definition );
+
+		return array_combine( array_keys( $found ), array_map( static fn( string|int $id, array $follow_up ): array => array( 'id' => (string) $id ) + $follow_up, array_keys( $found ), $found ) );
 	}
 }

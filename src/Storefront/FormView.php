@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Casoware\CustomChoices\Storefront;
 
+use Casoware\CustomChoices\Quote\AnswerParts;
 use Casoware\CustomChoices\Quote\Offer;
 use Casoware\CustomChoices\Quote\OfferView;
 use Casoware\CustomChoices\Quote\PriceText;
@@ -40,6 +41,9 @@ final readonly class FormView {
 	private Limits $limits;
 	private OffersText $offers;
 
+	/** @var array<string, array<string, list<array<string, mixed>>>> See priced(). */
+	private array $priced;
+
 	/** @var array<string, string> Messages by path of the control that has the issue. */
 	private array $errors;
 
@@ -60,6 +64,7 @@ final readonly class FormView {
 		$this->offers   = new OffersText( $this->prices );
 		$this->added    = new AddedProducts( $this->prices );
 		$this->limits   = new Limits( $this->numbers, $this->prices, $this->decimals );
+		$this->priced   = $this->priced();
 		$errors         = array();
 
 		foreach ( $this->issues() as $issue ) {
@@ -186,10 +191,11 @@ final readonly class FormView {
 		$value     = is_scalar( $answer ) && ! is_bool( $answer ) ? (string) $answer : '';
 		$is_chosen = 'toggle' === $type ? true === $answer : '' !== $value;
 		$products  = $control['products'] ?? array();
+		$missing   = AnswerParts::missing( $control );
 		$common    = array(
 			'price'   => $this->added->price( $products ),
-			'enabled' => $control['enabled'] && ( $is_chosen || AddedProducts::are_available( $products ) ),
-			'reason'  => AddedProducts::reason( $control['reason'], $products ),
+			'enabled' => $control['enabled'] && ( $is_chosen || array() === $missing ),
+			'reason'  => AddedProducts::reason( $control['reason'], $missing ),
 		);
 
 		if ( 'toggle' === $type ) {
@@ -233,14 +239,10 @@ final readonly class FormView {
 		$answer      = (array) $this->values->answer( $path );
 		$is_multiple = in_array( $control['type'], array( 'checkboxes', 'multiselect', 'images' ), true );
 		$options     = array();
-		$is_said     = $this->is_said( $control['node'] );
 
 		foreach ( $control['options'] as $option ) {
 			$is_chosen = in_array( $option['id'], $answer, true );
-			$next      = $option['next']['options'] ?? array();
-			$offered   = array_filter( $next, static fn( array $one ): bool => $one['enabled'] && AddedProducts::are_available( $one['products'] ) );
-			// The products of a choice that follows, as long as nothing of it can be had.
-			$missing   = array() === $offered ? $next[0]['products'] ?? array() : array();
+			$missing   = AnswerParts::missing( $option );
 			$options[] = array(
 				'key'      => $option['id'],
 				'id'       => "$id-option-{$option['id']}",
@@ -248,10 +250,9 @@ final readonly class FormView {
 				'help'     => $option['help'],
 				'color'    => $option['color'] ?? '',
 				'image'    => self::image( $option['imageId'], 'images' === $control['type'] ? 'woocommerce_thumbnail' : 'thumbnail' ),
-				// One amount for whatever follows belongs to the option.
-				'price'    => $this->next_price( $option ) ?? ( $is_said ? '' : $this->added->price( $option['products'] ) ),
-				'enabled'  => $option['enabled'] && AddedProducts::are_available( array( ...$option['products'], ...$missing ) ),
-				'reason'   => AddedProducts::reason( $option['reason'], array( ...$option['products'], ...$missing ) ),
+				'price'    => $this->added->price( $this->priced[ $control['node'] ][ $option['id'] ] ?? $option['products'] ),
+				'enabled'  => $option['enabled'] && array() === $missing,
+				'reason'   => AddedProducts::reason( $option['reason'], $missing ),
 				'selected' => $is_chosen,
 				'asks'     => AddedProducts::asks( self::scope( $path ), "$id-option-{$option['id']}", $option['products'], $is_chosen, $this->values ),
 			);
@@ -267,28 +268,66 @@ final readonly class FormView {
 	}
 
 	/**
-	 * The one amount that every answer to the choice after an option adds.
+	 * Where the price of an option is not that of its own products. One amount for every answer to the questions after an
+	 * option belongs to the option. Said there and at each of them, it would look as if it was paid twice.
 	 *
-	 * @param array<string, mixed> $option
-	 * @return string|null Null when nothing follows, or when the answers differ.
+	 * @return array<string, array<string, list<array<string, mixed>>>> Products whose price an option names, by node and
+	 *                                                                  option.
 	 */
-	private function next_price( array $option ): ?string {
-		$prices = array_unique( array_map( fn( array $one ): string => $this->added->price( $one['products'] ), $option['next']['options'] ?? array() ) );
+	private function priced(): array {
+		$options = array();
+		$silent  = array();
+		$loud    = array();
 
-		return array() === $option['products'] && 1 === count( $prices ) ? $prices[0] : null;
-	}
-
-	/** Whether the option that a choice follows names its price already. Twice, it would look as if it was paid twice. */
-	private function is_said( string $node ): bool {
 		foreach ( $this->offer->plan?->form() ?? array() as $control ) {
 			foreach ( $control['options'] ?? array() as $option ) {
-				if ( ( $option['next']['node'] ?? null ) === $node ) {
-					return null !== $this->next_price( $option );
+				if ( isset( $option['next'] ) ) {
+					$options[] = array( $control['node'], $option );
 				}
 			}
 		}
 
-		return false;
+		// A question that names its own prices after one option names them after every other one as well.
+		do {
+			$known = $loud;
+
+			foreach ( $options as list( , $option ) ) {
+				$names = array_column( $option['next'], 'node' );
+
+				if ( array() !== array_intersect_key( $loud, array_flip( $names ) ) || ! $this->has_one_price( $option ) ) {
+					$loud += array_fill_keys( $names, true );
+				}
+			}
+		} while ( $known !== $loud );
+
+		foreach ( $options as list( $node, $option ) ) {
+			foreach ( $option['next'] as $question ) {
+				if ( ! isset( $loud[ $question['node'] ] ) ) {
+					$silent[ $node ][ $option['id'] ] = array( ...$silent[ $node ][ $option['id'] ] ?? array(), ...$question['options'][0]['products'] );
+
+					foreach ( $question['options'] as $one ) {
+						$silent[ $question['node'] ][ $one['id'] ] ??= array();
+					}
+				}
+			}
+		}
+
+		return $silent;
+	}
+
+	/**
+	 * Whether whatever is answered after an option adds the same to the price, and the option itself nothing.
+	 *
+	 * @param array<string, mixed> $option
+	 */
+	private function has_one_price( array $option ): bool {
+		foreach ( $option['next'] as $question ) {
+			if ( 1 !== count( array_unique( array_map( fn( array $one ): string => $this->added->price( $one['products'] ), $question['options'] ?? array() ) ) ) ) {
+				return false;
+			}
+		}
+
+		return array() === $option['products'];
 	}
 
 	/**
