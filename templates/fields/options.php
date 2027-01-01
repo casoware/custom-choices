@@ -3,11 +3,11 @@
  * Options to choose one or several of, all in view: radio buttons, checkboxes, and swatches and images in a grid.
  *
  * The label is always there as text, because a color or an image alone says nothing to many people. Short options stand
- * in columns that are "columns" characters wide; with 0, each has a row.
+ * in columns that are "columns" em wide; with 0, each has a row.
  *
  * @var array{
  *     id: string, path: string, name: string, state: string, label: string, help: string, required: bool, enabled: bool, reason: string, error: string,
- *     type: 'radio'|'checkboxes'|'multiselect'|'swatch'|'images', multiple: bool, is_empty: bool, limits: string, columns: int,
+ *     type: 'radio'|'checkboxes'|'multiselect'|'swatch'|'images', multiple: bool, is_empty: bool, limits: string, columns: float,
  *     options: list<array{key: string, id: string, label: string, help: string, color: string, image: string, price: string, enabled: bool, reason: string, selected: bool, asks: list<array<string, mixed>>}>
  * } $view
  */
@@ -31,7 +31,7 @@ $cwchoice_columns = ! $cwchoice_grid && $view['columns'] > 0;
 	Template::render( 'parts/hint', array( 'price' => '' ) + $view );
 	Template::render( 'parts/foot', $view );
 	?>
-	<div class="cwchoice-options<?php echo $cwchoice_grid ? ' cwchoice-options--grid' : ( $cwchoice_columns ? ' cwchoice-options--columns' : '' ); ?>"<?php echo ! $cwchoice_columns ? '' : ' style="--cwchoice-column:' . esc_attr( (string) $view['columns'] ) . '"'; ?>>
+	<div class="cwchoice-options<?php echo $cwchoice_grid ? ' cwchoice-options--grid' : ( $cwchoice_columns ? ' cwchoice-options--columns' : '' ); ?>"<?php echo ! $cwchoice_columns ? '' : ' style="--cwchoice-column:' . esc_attr( "{$view['columns']}em" ) . '"'; ?>>
 		<?php if ( ! $view['multiple'] && ! $view['required'] ) : ?>
 			<div class="cwchoice-option">
 				<label class="cwchoice-choice">

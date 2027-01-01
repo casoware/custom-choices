@@ -34,6 +34,14 @@ final readonly class FormView {
 	/** Kinds whose answer is one or more products of a list. */
 	public const LISTS = array( 'slot', 'box' );
 
+	/** Letters that are wider or narrower than most, and by how much, in hundredths of an em. */
+	private const WIDTHS = array(
+		'/(?![IMW])\p{Lu}/u'       => 15,
+		'/[mwMW@%&]/u'             => 31,
+		'/[frt()*"\/-]/u'          => -17,
+		'/[\sijlI.,:;!|\[\]\'’]/u' => -31,
+	);
+
 	private int $decimals;
 	private PriceText $prices;
 	private NumberFormat $numbers;
@@ -266,7 +274,7 @@ final readonly class FormView {
 			'is_empty' => ! in_array( true, array_column( $options, 'selected' ), true ),
 			'limits'   => $this->limits->of( $control ),
 			'options'  => $options,
-			'columns'  => self::column_width( $options ),
+			'columns'  => self::column_width( $options, ! $is_multiple && ! $control['required'] ),
 		);
 	}
 
@@ -275,17 +283,39 @@ final readonly class FormView {
 	 * as the longest one, whatever the language.
 	 *
 	 * @param list<array<string, mixed>> $options
-	 * @return int In characters. 0 when something more is said or shown at one of them.
+	 * @return float In em. 0 when something more is said or shown at one of them, and for one option alone.
 	 */
-	private static function column_width( array $options ): int {
-		$width = mb_strwidth( __( 'No choice', 'casoware-custom-choices' ) );
+	private static function column_width( array $options, bool $has_none ): float {
+		if ( count( $options ) + ( $has_none ? 1 : 0 ) < 2 ) {
+			return 0;
+		}
+
+		$width = $has_none ? self::text_width( __( 'No choice', 'casoware-custom-choices' ) ) : 0;
 
 		foreach ( $options as $option ) {
 			if ( '' !== $option['help'] . $option['reason'] . $option['image'] . $option['color'] || array() !== $option['asks'] ) {
 				return 0;
 			}
 
-			$width = max( $width, mb_strwidth( rtrim( "{$option['label']}  {$option['price']}" ) ) );
+			$price = '' === $option['price'] ? 0 : 50 + self::text_width( $option['price'] );
+			$width = max( $width, self::text_width( $option['label'] ) + $price );
+		}
+
+		return ceil( $width / 10 ) / 10;
+	}
+
+	/**
+	 * About how wide a text is, rather too wide than too narrow. The server does not know the font. In Arial and Manrope,
+	 * the fonts of the default themes, no letter is much wider than its group here.
+	 *
+	 * @return int In hundredths of an em.
+	 */
+	private static function text_width( string $text ): int {
+		// Wide characters, as in Chinese and Japanese, count twice.
+		$width = 59 * mb_strlen( $text ) + 43 * ( mb_strwidth( $text ) - mb_strlen( $text ) );
+
+		foreach ( self::WIDTHS as $letters => $more ) {
+			$width += $more * (int) preg_match_all( $letters, $text );
 		}
 
 		return $width;

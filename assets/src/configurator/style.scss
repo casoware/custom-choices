@@ -158,8 +158,8 @@
 // then down, as one reads. The longest text decides the width; where the font
 // of the theme needs more, the price goes below the name.
 .cwchoice-options--columns {
-	--cwchoice-text: calc(var(--cwchoice-column) * 0.46em + 1em);
-	--cwchoice-width: min(100%, var(--cwchoice-text) + 1.5rem);
+	// With the button before the name, and the room that the name leaves free.
+	--cwchoice-width: min(100%, var(--cwchoice-column) + 2rem);
 
 	display: grid;
 	grid-template-columns: repeat(auto-fill, var(--cwchoice-width));
