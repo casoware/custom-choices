@@ -193,7 +193,7 @@ final readonly class FormView {
 		$products  = $control['products'] ?? array();
 		$missing   = AnswerParts::missing( $control );
 		$common    = array(
-			'price'   => $this->added->price( $products ),
+			'price'   => 'amount' === $type ? AddedProducts::of_amount( $products ) : $this->added->price( $products ),
 			'enabled' => $control['enabled'] && ( $is_chosen || array() === $missing ),
 			'reason'  => AddedProducts::reason( $control['reason'], $missing ),
 		);

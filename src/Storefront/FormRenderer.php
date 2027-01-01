@@ -29,6 +29,9 @@ use stdClass;
 final class FormRenderer {
 	private const HANDLE = 'cwchoice-configurator';
 
+	/** Path of the main product in an offer. */
+	private const HOST = 'host';
+
 	/** @var array<int, FormState> By product. */
 	private array $states = array();
 
@@ -250,9 +253,43 @@ final class FormRenderer {
 				'fields'  => $form->fields(),
 				'removed' => $state->removed,
 				'numbers' => $state->adjusted,
-				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : $quote->summary(),
+				'summary' => $state->is_fresh || ( null !== $state->refused && $state->is_submitted() ) ? null : self::summary( $quote ),
 			)
 		);
+	}
+
+	/**
+	 * The form shows the total. Beside it stands what nothing else on the page says: that it is for several units, and the
+	 * notes of the lines, each with the name of its product or choice. View.showSummary() writes the same.
+	 *
+	 * @return array{lines: list<array<string, mixed>>, total: string, suffix: string, title: string, notes: list<string>}|null
+	 */
+	private static function summary( OfferView $quote ): ?array {
+		$summary = $quote->summary();
+
+		if ( null === $summary ) {
+			return null;
+		}
+
+		$title = __( 'Subtotal', 'casoware-custom-choices' );
+		$notes = array();
+
+		foreach ( $summary['lines'] as $line ) {
+			$is_host = self::HOST === $line['path'];
+			$name    = null !== $line['units'] || in_array( $line['label'], array( '', $line['name'] ), true ) ? $line['name'] : "{$line['label']}: {$line['name']}";
+			$title   = $is_host && $line['units'] > 1 ? sprintf( self::total_for(), number_format_i18n( $line['units'] ) ) : $title;
+			$notes   = array( ...$notes, ...array_map( static fn( string $note ): string => $is_host ? $note : "$name: $note", $line['notes'] ) );
+		}
+
+		return $summary + array(
+			'title' => $title,
+			'notes' => $notes,
+		);
+	}
+
+	private static function total_for(): string {
+		/* translators: %s: number of units of the main product that the price is for. */
+		return __( 'Subtotal for %s', 'casoware-custom-choices' );
 	}
 
 	/**
@@ -524,6 +561,8 @@ final class FormRenderer {
 			'texts'         => array(
 				/* translators: %s: price of the product with all choices. */
 				'total'    => __( 'Subtotal: %s', 'casoware-custom-choices' ),
+				'forOne'   => __( 'Subtotal', 'casoware-custom-choices' ),
+				'forMany'  => self::total_for(),
 				'check'    => __( 'Please check your choices:', 'casoware-custom-choices' ),
 				'busy'     => __( 'One moment…', 'casoware-custom-choices' ),
 				'added'    => __( 'Added to your cart.', 'casoware-custom-choices' ),

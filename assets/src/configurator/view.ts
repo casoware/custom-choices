@@ -1,6 +1,6 @@
 import { openAsks } from './fields/asks';
 import { countAt, countBoxes } from './kit/box';
-import type { Issue, Quote, Texts } from './server';
+import type { Issue, Line, Quote, Texts } from './server';
 
 /** Announcements closer together than this are joined, so that a screen reader is not interrupted all the time. */
 const QUIET_MS = 1000;
@@ -10,6 +10,9 @@ const LEAVE_OUT = new Set( [ 'inactive_answer', 'incompatible_choice' ] );
 
 /** The stock of the main product is not a matter of any choice. */
 const STOCK = new Set( [ 'out_of_stock', 'insufficient_stock' ] );
+
+/** Path of the main product. */
+const HOST = 'host';
 
 /** Where WooCommerce writes the stock of the chosen variation: in its template, and in its block. */
 const NATIVE_STOCK =
@@ -293,6 +296,8 @@ export class View {
 	}
 
 	/**
+	 * The total, and what nothing else on the page says: that it is for several units, and the notes of the lines.
+	 *
 	 * @param quote Null while there is no price.
 	 */
 	showSummary( quote: Quote | null ): void {
@@ -303,39 +308,19 @@ export class View {
 			return;
 		}
 
-		this.part( 'lines' ).replaceChildren(
-			...summary.lines.map( ( line ) => {
-				const name = element( 'span', 'cwchoice-line__name' );
-				name.append(
-					line.label === '' || line.label === line.name
-						? line.name
-						: `${ line.label }: ${ line.name }`
-				);
-
-				if ( line.units !== null ) {
-					name.append(
-						' ',
-						element(
-							'span',
-							'cwchoice-line__units',
-							`×\u00a0${ line.units }`
-						)
-					);
-				}
-
-				const item = element( 'li', 'cwchoice-line' );
-				item.append(
-					name,
-					element( 'span', 'cwchoice-line__price', line.price ),
-					...line.notes.map( ( note ) =>
-						element( 'span', 'cwchoice-line__note', note )
-					)
-				);
-				return item;
-			} )
-		);
+		const host = summary.lines.find( ( { path } ) => path === HOST );
+		const units = host?.units ?? 1;
+		this.part( 'title' ).textContent =
+			units > 1
+				? this.texts.forMany.replace( '%s', () => String( units ) )
+				: this.texts.forOne;
 		this.part( 'total' ).textContent = summary.total;
 		this.part( 'suffix' ).textContent = summary.suffix;
+		this.part( 'notes' ).replaceChildren(
+			...summary.lines
+				.flatMap( notesOf )
+				.map( ( note ) => element( 'p', '', note ) )
+		);
 	}
 
 	/**
@@ -582,7 +567,23 @@ const isText = (
 	( field instanceof HTMLInputElement && field.type === 'text' );
 
 export const isAboutHost = ( { error, path, place = path }: Issue ): boolean =>
-	place === 'host' && STOCK.has( error );
+	place === HOST && STOCK.has( error );
+
+/**
+ * What the shopper has to know about one line, with the name of its product or choice. The page is about the main
+ * product anyway.
+ *
+ * @param line Of the price.
+ */
+function notesOf( line: Line ): string[] {
+	const name =
+		line.units !== null || [ '', line.name ].includes( line.label )
+			? line.name
+			: `${ line.label }: ${ line.name }`;
+	return line.path === HOST
+		? line.notes
+		: line.notes.map( ( note ) => `${ name }: ${ note }` );
+}
 
 /**
  * What to mark when the answer is wrong. Radio buttons cannot be wrong, only their group can.

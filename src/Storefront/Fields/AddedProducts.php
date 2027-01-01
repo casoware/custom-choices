@@ -31,6 +31,15 @@ final readonly class AddedProducts {
 	}
 
 	/**
+	 * The shopper decides the amount, so nobody knows it in advance, but how often it is charged.
+	 *
+	 * @param list<array<string, mixed>> $products
+	 */
+	public static function of_amount( array $products ): string {
+		return in_array( 'group', array_column( $products, 'per' ), true ) ? __( 'charged once', 'casoware-custom-choices' ) : '';
+	}
+
+	/**
 	 * What each option of one question adds. As soon as one of them costs something, those that cost nothing say so in the
 	 * same form. When none does, there is nothing to compare.
 	 *

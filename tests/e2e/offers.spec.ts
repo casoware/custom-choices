@@ -53,7 +53,13 @@ for ( const form of FORMS ) {
 			const offer = page.locator( '[data-cwchoice-control="offer"]' );
 			const total = page.locator( '[data-cwchoice-total]' );
 
+			const notes = page.locator( '[data-cwchoice-notes]' );
+
 			await expect( total ).toHaveText( '$121.20' );
+			await expect( notes ).toHaveText(
+				'You save $4.00 because of your choices.'
+			);
+			await expect( page.getByText( 'Subtotal for 2' ) ).toBeVisible();
 			await expect(
 				offer.getByText( 'instead of $18.00' )
 			).toBeVisible();
@@ -63,9 +69,9 @@ for ( const form of FORMS ) {
 
 			await offer.getByLabel( OWN ).check();
 			await expect( total ).toHaveText( '$127.00' );
-			await expect(
-				page.getByText( 'Added to the cart as an item of its own.' )
-			).toBeVisible();
+			await expect( notes ).toHaveText(
+				'Adapter: Added to the cart as an item of its own.'
+			);
 			await expect( offer.getByLabel( OWN ) ).toBeChecked();
 
 			await offer.getByLabel( OWN ).uncheck();

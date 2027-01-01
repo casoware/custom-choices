@@ -58,7 +58,7 @@ A rule changes the form after an answer. Press **Add a rule**, then choose when 
 
 ## 6. Try it
 
-The preview beside the settings is a working form of the draft. Choose a variation, a quantity and the kind of customer, and answer like a shopper. Below the total you find what only staff sees: which rules apply, how each price came about, the SKUs, and where stock is counted.
+The preview beside the settings is a working form of the draft. Choose a variation, a quantity and the kind of customer, and answer like a shopper. The preview lists the price in lines; shoppers read each price at its choice, and the total. Below the total you find what only staff sees: which rules apply, how each price came about, the SKUs, and where stock is counted.
 
 ![The preview with answers and a total of $71.20](images/first-preview.png)
 

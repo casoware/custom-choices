@@ -11,7 +11,7 @@
  *     changes: array{id: string, order: string, texts: list<string>}|null,
  *     fields: list<array<string, mixed>>, removed: list<array{path: string, text: string}>,
  *     numbers: list<array{path: string, text: string}>,
- *     summary: array{lines: list<array<string, mixed>>, total: string, suffix: string}|null
+ *     summary: array{lines: list<array<string, mixed>>, total: string, suffix: string, title: string, notes: list<string>}|null
  * } $view
  */
 

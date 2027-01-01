@@ -53,6 +53,10 @@ export interface Quote {
 export interface Texts {
 	/** With %s for the price. */
 	total: string;
+	/** Above the price of one main product. */
+	forOne: string;
+	/** The same for several, with %s for their number. */
+	forMany: string;
 	check: string;
 	busy: string;
 	added: string;

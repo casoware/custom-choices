@@ -168,7 +168,7 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `parts/hint.php` | What an answer may be, and what it costs |
 | `parts/asks.php` | Attributes of a product that comes with a choice, such as its color |
 | `parts/details.php` | Quantity and questions of a chosen product |
-| `parts/messages.php`, `parts/summary.php` | What is wrong; the price in lines |
+| `parts/messages.php`, `parts/summary.php` | What is wrong; the price and its notes |
 | `parts/removed.php` | Answers that the form had to remove, with the reasons, and numbers that are others now |
 | `parts/changes.php` | What is different since the order that is [repeated](orders.md#order-again) |
 | `reorder.php` | Above the cart: configured products of an earlier order that wait for a review |
@@ -177,6 +177,8 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 | `on-hold.php` | In place of the choices while a definition that brings needed parts [is paused](operate.md#pause-or-remove-one-definition) |
 
 Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.
+
+`parts/summary.php` shows the price without its lines. They are in `$view['summary']['lines']` for a theme that wants them, as in the [quote](api.md#quote). The script writes the total, its title and its notes into the elements with `data-cwchoice-total`, `-title`, `-suffix` and `-notes`, and no lines: a theme that shows them updates them with the event `cwchoice:quote`.
 
 ## Events in the browser
 

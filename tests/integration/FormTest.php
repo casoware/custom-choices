@@ -92,7 +92,10 @@ final class FormTest extends StoreTestCase {
 		DefinitionStore::publish( 'cable@7' );
 		$this->channel->quote( 'A', Selections::cable() );
 
-		$this->assertSame( array( '$121.20' ), $this->page( 'A' )->texts( '//*[@data-cwchoice-total]' ) );
+		$form = $this->page( 'A' );
+		$this->assertSame( array( '$121.20' ), $form->texts( '//*[@data-cwchoice-total]' ) );
+		$this->assertSame( array( 'Subtotal for 2' ), $form->texts( '//*[@data-cwchoice-title]' ) );
+		$this->assertSame( array( 'You save $4.00 because of your choices.' ), $form->texts( '//*[@data-cwchoice-notes]/p' ) );
 		$this->assertSame( array(), WC()->cart->get_cart() );
 	}
 
