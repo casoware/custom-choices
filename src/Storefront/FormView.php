@@ -266,7 +266,29 @@ final readonly class FormView {
 			'is_empty' => ! in_array( true, array_column( $options, 'selected' ), true ),
 			'limits'   => $this->limits->of( $control ),
 			'options'  => $options,
+			'columns'  => self::column_width( $options ),
 		);
+	}
+
+	/**
+	 * Options that are only a few words and a price stand in columns, as many as there is room for. Each column is as wide
+	 * as the longest one, whatever the language.
+	 *
+	 * @param list<array<string, mixed>> $options
+	 * @return int In characters. 0 when something more is said or shown at one of them.
+	 */
+	private static function column_width( array $options ): int {
+		$width = mb_strwidth( __( 'No choice', 'casoware-custom-choices' ) );
+
+		foreach ( $options as $option ) {
+			if ( '' !== $option['help'] . $option['reason'] . $option['image'] . $option['color'] || array() !== $option['asks'] ) {
+				return 0;
+			}
+
+			$width = max( $width, mb_strwidth( rtrim( "{$option['label']}  {$option['price']}" ) ) );
+		}
+
+		return $width;
 	}
 
 	/**

@@ -178,6 +178,8 @@ Since 0.1.0. A theme can replace each part of the form with a file of the same n
 
 Each file gets its data in the array `$view`, which its first comment describes. Keep the names of the fields and every attribute that starts with `data-cwchoice`: the server and the script rely on them. A field for a number is named `cwchoice[numbers][...]`, which is read with the separators of the shop, and one for several answers ends in `[]`.
 
+In `fields/options.php`, `columns` is the width of a column in characters, or 0 when each option has a row.
+
 `parts/summary.php` shows the price without its lines. They are in `$view['summary']['lines']` for a theme that wants them, as in the [quote](api.md#quote). The script writes the total, its title and its notes into the elements with `data-cwchoice-total`, `-title`, `-suffix` and `-notes`, and no lines: a theme that shows them updates them with the event `cwchoice:quote`.
 
 ## Events in the browser

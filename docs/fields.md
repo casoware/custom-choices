@@ -26,6 +26,7 @@ Set them up in the [editor](first-configuration.md): press **Add** beside **Choi
 
 - Every option has its label as visible text, a swatch or image too. A color or a picture alone says nothing to many people.
 - A choice of one option that is not required offers **No choice**.
+- Radio buttons and checkboxes stand in columns, as many as there is room for, as long as every option is only a label and a price. With a help text, a picture, a reason or an open attribute at one of them, each option has a row.
 - An option, a toggle, a text or a number can add products. Their prices are shown at the option, and each is an item of its own in the order. In the cart, the shopper sees it as [a choice of the main product](cart.md). When such a product has an open attribute, such as its color, the form asks for it below the answer.
 - An amount of money is the price of a virtual product, for example a service or a donation. Give the product the **Price** "Amount that the shopper enters" and the **Supply** "Service, nothing to ship".
 
