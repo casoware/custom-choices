@@ -3,7 +3,7 @@
  * Plugin Name:       Casoware Custom Choices
  * Description:       Product options and accessories for WooCommerce, in which every paid or supplied choice is a real product with its own SKU, price and stock.
  * x-release-please-start-version
- * Version:           0.1.0
+ * Version:           0.2.0
  * x-release-please-end
  * Plugin URI:        https://github.com/casoware/custom-choices
  * Author:            casoware
@@ -23,7 +23,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CWCHOICE_VERSION', '0.1.0' ); // x-release-please-version
+define( 'CWCHOICE_VERSION', '0.2.0' ); // x-release-please-version
 define( 'CWCHOICE_FILE', __FILE__ );
 define( 'CWCHOICE_PATH', plugin_dir_path( __FILE__ ) );
 

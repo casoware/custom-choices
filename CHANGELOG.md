@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0](https://github.com/casoware/custom-choices/compare/v0.1.0...v0.2.0) (2027-01-01)
+
+
+### Features
+
+* make the form on the product page take less room ([1f018a2](https://github.com/casoware/custom-choices/commit/1f018a2ed40798e5cc9b578f278cc0321e79ed7a))
+* select the default of a question whenever it appears ([4c754dc](https://github.com/casoware/custom-choices/commit/4c754dc495a7b93a237977c3e9d4841d448deb91))
+* show an amount at every option of a question with prices ([e6240f5](https://github.com/casoware/custom-choices/commit/e6240f59306729a79fd5f37a74c82c1ed7518f77))
+* show only the total below the form, with what nothing else says ([9bbe539](https://github.com/casoware/custom-choices/commit/9bbe539c5f03123a160b09fa60048d3cc2de8af8))
+* show the amounts of a question relative to one of its options ([20a598f](https://github.com/casoware/custom-choices/commit/20a598fc9d14086b44a90a98f8abe4a2f2b47a9c))
+
+
+### Bug Fixes
+
+* a free default that goes with its question goes without a message ([7c47341](https://github.com/casoware/custom-choices/commit/7c47341ed8c1a95573a9b86005716e1265d281c9))
+* keep the names of short options on one line in columns ([7e58b0d](https://github.com/casoware/custom-choices/commit/7e58b0d37d382442a7e128ac75fa51120f243e90))
+* show the right price range when an answer opens several questions ([17c0cbf](https://github.com/casoware/custom-choices/commit/17c0cbf97e7e089687a2d93745d9049fcc034457))
+
+
+### Documentation
+
+* link to the page of all projects ([7afa985](https://github.com/casoware/custom-choices/commit/7afa9854134f1bb631a0d8695274c645e84eafff))
+* say what other systems find in the record of an order ([f683c35](https://github.com/casoware/custom-choices/commit/f683c35772a1bdf3e6e1734f6719b2ce595aa6e0))
+
 ## 0.1.0 (2026-12-28)
 
 
